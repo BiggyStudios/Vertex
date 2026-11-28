@@ -17,6 +17,7 @@ namespace Vertex.Tests
             InputSystem.Reset();
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
+            ProductKeys.Reset();
         }
 
         /// <summary>Runs <paramref name="frames"/> frames of <paramref name="game"/>, each <paramref name="deltaTime"/> seconds long.</summary>
@@ -36,6 +37,7 @@ namespace Vertex.Tests
             InputSystem.Reset();
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
+            ProductKeys.Reset();
         }
     }
 

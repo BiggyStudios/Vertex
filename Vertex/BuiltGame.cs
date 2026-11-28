@@ -83,7 +83,14 @@ namespace Vertex
         /// Opens the game's window and runs it until it's closed. <paramref name="gameAssembly"/> names the game's code: its
         /// <see cref="Game"/> class, if it has one, runs; otherwise it opens in its start scene.
         /// </summary>
-        public static void Run(string? gameAssembly)
+        public static void Run(string? gameAssembly) => Run(gameAssembly, null, null);
+
+        /// <summary>
+        /// As <see cref="Run(string?)"/>, for a build made for one tester: <paramref name="key"/> says who it's for and the
+        /// last day it works, and <paramref name="keyCheck"/> is the half of the game's signing key that checks it (see
+        /// <see cref="ProductKeys"/>). Past that day, or with the key changed, it says why it can't start instead.
+        /// </summary>
+        public static void Run(string? gameAssembly, string? key, string? keyCheck)
         {
             Application.BaseDirectory = AppContext.BaseDirectory;
             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
@@ -92,18 +99,39 @@ namespace Vertex
 
             string file = Path.Combine(AppContext.BaseDirectory, SettingsFile);
             PlayerSettings settings = File.Exists(file) ? PlayerSettings.FromJson(File.ReadAllText(file)) : new PlayerSettings();
-            Run(settings, gameAssembly);
+            Run(settings, gameAssembly, key, keyCheck);
         }
 
         /// <summary>Runs a game with <paramref name="settings"/>, as <see cref="Run(string?)"/> does with its settings file.</summary>
-        public static void Run(PlayerSettings settings, string? gameAssembly)
+        public static void Run(PlayerSettings settings, string? gameAssembly) => Run(settings, gameAssembly, null, null);
+
+        /// <summary>Runs a game with <paramref name="settings"/>, as <see cref="Run(string?, string?, string?)"/> does with its settings file.</summary>
+        public static void Run(PlayerSettings settings, string? gameAssembly, string? key, string? keyCheck)
         {
             Apply(settings);
-            Game game = CreateGame(settings, gameAssembly);
+            Game game = GameFor(settings, gameAssembly, key, keyCheck);
             var window = new VertexWindow(game, settings);
             window.Renderer.ShadowResolution = Math.Clamp(settings.ShadowResolution, 256, 4096);
             window.Run();
         }
+
+        /// <summary>The game to run: the game itself, unless the build has a key that doesn't let it start, when it's a screen saying why.</summary>
+        internal static Game GameFor(PlayerSettings settings, string? gameAssembly, string? key, string? keyCheck)
+        {
+            if (key != null)
+            {
+                KeyProblem problem = ProductKeys.Use(key, keyCheck ?? "");
+                if (problem != KeyProblem.None) return new CantStart(WhyNot(key, keyCheck ?? "", problem));
+            }
+
+            return CreateGame(settings, gameAssembly);
+        }
+
+        /// <summary>What a build whose key doesn't let it start tells its player.</summary>
+        internal static string WhyNot(string key, string keyCheck, KeyProblem problem) =>
+            problem == KeyProblem.Expired && ProductKeys.Read(key, keyCheck) is { Expires: { } last } made
+                ? $"This test build of {Application.Name} was made for {made.Name} to play until {last:d MMMM yyyy}, and that's passed. Ask for a new one."
+                : $"This test build of {Application.Name} has been changed or damaged, so it can't start. Ask for a new one.";
 
         /// <summary>What the settings say about the game as a whole: its name, whether it's a debug build, how often physics steps.</summary>
         internal static void Apply(PlayerSettings settings)

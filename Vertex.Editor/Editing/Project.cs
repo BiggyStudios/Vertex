@@ -70,6 +70,20 @@ namespace Vertex.Editor.Editing
         /// </summary>
         [HideInInspector] public bool AssetsAsFolder { get; set; }
 
+        // Builds for one tester (Build Game › For a Tester; File › Tester Builds): see ProductKeys and TesterKeys.
+
+        /// <summary>Builds are made for one tester, with a key in them saying who and until when.</summary>
+        [HideInInspector] public bool TesterBuild { get; set; }
+
+        /// <summary>Who the next tester build is for.</summary>
+        [HideInInspector] public string TesterName { get; set; } = "";
+
+        /// <summary>How many days a tester build works for, from the day it's made; 0 for as long as it's kept.</summary>
+        [HideInInspector] public int TesterDays { get; set; } = 30;
+
+        /// <summary>The half of the game's signing key that checks keys; the secret half is kept on the computer that made it (<see cref="TesterKeys"/>).</summary>
+        [HideInInspector] public string KeyCheck { get; set; } = "";
+
         /// <summary>What the built game reads when it starts (its game.json).</summary>
         public PlayerSettings ToPlayerSettings() => new()
         {

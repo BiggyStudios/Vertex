@@ -48,11 +48,16 @@ namespace Vertex.Editor.Editing
             _ => "macOS"
         };
 
-        /// <summary>Where a build for <paramref name="platform"/> goes: a folder of its own in the project's build folder.</summary>
+        /// <summary>
+        /// Where a build for <paramref name="platform"/> goes: a folder of its own in the project's build folder, inside
+        /// Testers/(their name) for a build made for one tester.
+        /// </summary>
         public static string FolderFor(Project project, BuildPlatform platform)
         {
-            string root = project.Settings.BuildFolder.Trim().Length > 0 ? project.Settings.BuildFolder.Trim() : "Builds";
-            return Path.GetFullPath(Path.Combine(project.Directory, root, FolderNameOf(platform)));
+            ProjectSettings settings = project.Settings;
+            string root = Path.Combine(project.Directory, settings.BuildFolder.Trim().Length > 0 ? settings.BuildFolder.Trim() : "Builds");
+            if (settings.TesterBuild) root = Path.Combine(root, "Testers", FileName(settings.TesterName));
+            return Path.GetFullPath(Path.Combine(root, FolderNameOf(platform)));
         }
 
         /// <summary>The game's name as a file name: what can't be in one taken out.</summary>
@@ -65,8 +70,10 @@ namespace Vertex.Editor.Editing
         /// <summary>
         /// Builds <paramref name="project"/> for <paramref name="platform"/> into its build folder. Slow (tens of seconds),
         /// so run it off the main thread; <paramref name="progress"/> hears what it's doing.
+        /// A tester build (<see cref="ProjectSettings.TesterBuild"/>) has <paramref name="testerKey"/> put in its program, or
+        /// a key made for it now.
         /// </summary>
-        public static Result Build(Project project, BuildPlatform platform, Action<string>? progress = null)
+        public static Result Build(Project project, BuildPlatform platform, Action<string>? progress = null, IssuedKey? testerKey = null)
         {
             ProjectSettings settings = project.Settings;
             string name = settings.Name.Trim().Length > 0 ? settings.Name.Trim() : project.Name;
@@ -75,6 +82,11 @@ namespace Vertex.Editor.Editing
             var notes = new List<string>();
 
             if (Problem(project) is { } problem) return new Result(false, problem, final, notes);
+            if (settings.TesterBuild)
+            {
+                testerKey ??= TesterKeys.MakeForBuild(settings);
+                notes.Add(testerKey.Expires is { } last ? $"Made for {testerKey.Name}, to play until {last:d MMMM yyyy}." : $"Made for {testerKey.Name}, with no end.");
+            }
 
             // Where the program's made: somewhere of its own, outside the project, so the game's code doesn't take it in.
             string work = WorkFolder(project, rid);
@@ -107,7 +119,7 @@ namespace Vertex.Editor.Editing
             }
 
             File.WriteAllText(Path.Combine(work, PlayerAssembly + ".csproj"), PlayerProject(settings, rid, gameProject, windowsIcon));
-            File.WriteAllText(Path.Combine(work, "Program.cs"), PlayerProgram(gameAssembly));
+            File.WriteAllText(Path.Combine(work, "Program.cs"), PlayerProgram(gameAssembly, testerKey?.Key, settings.TesterBuild ? settings.KeyCheck : null));
 
             // Made against the editor's own engine, as the game's code is in the editor.
             progress?.Invoke($"Building for {FolderNameOf(platform)}…");
@@ -232,6 +244,7 @@ namespace Vertex.Editor.Editing
             string scene = project.Settings.StartupScene;
             if (scene.Length == 0 && !hasCode) return "The game has nowhere to start: choose a Startup Scene in Project Settings.";
             if (scene.Length > 0 && !File.Exists(Path.Combine(project.AssetsDirectory, scene))) return $"The Startup Scene ({scene}) isn't in the Assets folder any more: choose it again in Project Settings.";
+            if (project.Settings.TesterBuild && TesterKeys.Problem(project.Settings) is { } tester) return tester;
             return null;
         }
 
@@ -299,11 +312,19 @@ namespace Vertex.Editor.Editing
                 """;
         }
 
-        internal static string PlayerProgram(string? gameAssembly) => $"""
-            // Starts the game: made by the Vertex editor when it built it.
-            Vertex.BuiltGame.Run({(gameAssembly != null ? "\"" + gameAssembly.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : "null")});
+        /// <summary>The program's code: it starts the game, with the key saying who it's for if it's a tester build.</summary>
+        internal static string PlayerProgram(string? gameAssembly, string? testerKey = null, string? keyCheck = null)
+        {
+            static string Quoted(string? text) => text != null ? "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : "null";
+            string run = testerKey != null && keyCheck != null
+                ? $"Vertex.BuiltGame.Run({Quoted(gameAssembly)}, {Quoted(testerKey)}, {Quoted(keyCheck)});"
+                : $"Vertex.BuiltGame.Run({Quoted(gameAssembly)});";
+            return $"""
+                // Starts the game: made by the Vertex editor when it built it.
+                {run}
 
-            """;
+                """;
+        }
 
         /// <summary>A version the program's details can take (numbers and dots): "0.1" stays, "1.2 beta" is 1.2.</summary>
         internal static string NumericVersion(string version)

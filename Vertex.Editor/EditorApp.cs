@@ -475,6 +475,7 @@ namespace Vertex.Editor
                     items.Add(MenuItem.Separator);
                     items.Add(new MenuItem("Rebuild Game Code", Context.BuildGame) { Shortcut = "Ctrl+R", Enabled = Context.Project?.GameProjectFile != null && Context.Busy == null });
                     items.Add(new MenuItem("Build Game…", ShowBuildGame) { Shortcut = "Ctrl+Shift+B", Enabled = Context.Project != null, Icon = Icons.Package });
+                    items.Add(new MenuItem("Tester Builds…", ShowTesterBuilds) { Enabled = Context.Project != null, Icon = Icons.UnlockKey });
                     items.Add(new MenuItem("Project Settings…", ShowProjectSettings) { Enabled = Context.Project != null });
                     items.Add(MenuItem.Separator);
                     items.Add(new MenuItem("Exit", RequestExit) { Shortcut = "Alt+F4" });
@@ -624,7 +625,7 @@ namespace Vertex.Editor
         {
             if (Context.Project is not { } project) return;
 
-            Dialog.Show("Build Game", new Vector2(600f, 542f), rect =>
+            Dialog.Show("Build Game", new Vector2(600f, 600f), rect =>
             {
                 ProjectSettings settings = project.Settings;
                 float y = rect.Y;
@@ -701,6 +702,43 @@ namespace Vertex.Editor
                     Theme.TextFaint, size: Theme.SmallTextSize);
                 y += 36f;
 
+                // For everyone, or for one tester with a key in it saying who and until when.
+                Ui.Text(new Rect(rect.X, y, 110f, 24f), "Who for", Theme.TextDim);
+                bool tester = settings.TesterBuild;
+                const string testerTip = "A build for one person to test: who it's for and the last day it works are signed into its program, "
+                    + "and it won't start after that day. Nobody types a key. The builds made are listed in File › Tester Builds";
+                if (Widgets.Checkbox(Ui.Id("build.tester"), new Rect(rect.X + 120f, y + 3f, 18f, 18f), ref tester, testerTip)) settings.TesterBuild = tester;
+                after = rect.X + 146f + Ui.Text("One Tester", new Vector2(rect.X + 146f, y + 3f), Theme.Text) + 14f;
+                string whoNote;
+                if (tester)
+                {
+                    string testerName = settings.TesterName;
+                    if (TextInput.Draw(Ui.Id("build.testerName"), new Rect(after, y, rect.Right - after - 150f, 26f), ref testerName, "Their name", live: true))
+                    {
+                        settings.TesterName = testerName;
+                    }
+
+                    Ui.Tooltip(Ui.Id("build.testerName"), "Who it's for: the game can show it, and File › Tester Builds lists who has which");
+                    int length = Array.FindIndex(_testerLengths, l => l.Days == settings.TesterDays);
+                    if (Widgets.Dropdown(Ui.Id("build.testerDays"), new Rect(rect.Right - 140f, y, 140f, 26f), _testerLengths.Select(l => l.Label).ToList(), length,
+                            "How long it works for, from the day it's built") is { } picked)
+                    {
+                        settings.TesterDays = _testerLengths[picked].Days;
+                    }
+
+                    string who = settings.TesterName.Trim().Length > 0 ? GameBuilder.FileName(settings.TesterName) : "(their name)";
+                    whoNote = settings.TesterDays > 0
+                        ? $"Into Testers/{who} in the build folder. It won't start after {DateTime.Now.AddDays(settings.TesterDays):d MMM yyyy}"
+                        : $"Into Testers/{who} in the build folder. It works for as long as it's kept";
+                }
+                else
+                {
+                    whoNote = "Anyone with the build can play it";
+                }
+
+                Ui.Text(new Rect(rect.X + 120f, y + 30f, rect.Width - 120f, 18f), whoNote, Theme.TextFaint, size: Theme.SmallTextSize);
+                y += 58f;
+
                 // Into which folder.
                 Ui.Text(new Rect(rect.X, y, 110f, 26f), "Into", Theme.TextDim);
                 string folder = settings.BuildFolder;
@@ -760,6 +798,67 @@ namespace Vertex.Editor
                     Context.BuildForPlayers(chosen);
                 }
             }, closed: project.Save);
+        }
+
+        private static readonly (string Label, int Days)[] _testerLengths =
+            [("For a week", 7), ("For two weeks", 14), ("For a month", 30), ("For three months", 91), ("With no end", 0)];
+
+        /// <summary>
+        /// File › Tester Builds: the builds made for one tester each (Build Game › One Tester), newest first: who for, when,
+        /// and till when, and where the signing key that made them is kept.
+        /// </summary>
+        private void ShowTesterBuilds()
+        {
+            if (Context.Project is not { } project) return;
+
+            List<IssuedKey> issued = TesterKeys.Issued(project.Settings);
+            Dialog.Show("Tester Builds", new Vector2(600f, 480f), rect =>
+            {
+                ProjectSettings settings = project.Settings;
+                float y = rect.Y;
+                foreach (string line in Ui.Wrap("A tester build is made for one person, with who it's for and the last day it works signed into its program: "
+                                                + "after that day it won't start. Make one in Build Game, with Who For: One Tester.", rect.Width))
+                {
+                    Ui.Text(new Rect(rect.X, y, rect.Width, 18f), line, Theme.TextDim);
+                    y += 18f;
+                }
+
+                y += 14f;
+                Rect bottom = rect.TakeBottom(30f);
+                var list = new Rect(rect.X, y, rect.Width, bottom.Y - 10f - y);
+                if (issued.Count == 0)
+                {
+                    Ui.Text(new Rect(list.X, list.Y, list.Width, 22f), "None made yet", Theme.TextFaint);
+                }
+
+                var scroll = ScrollView.Begin(Ui.Id("testers.list"), list);
+                float rowY = scroll.Top;
+                DateOnly today = DateOnly.FromDateTime(DateTime.Now);
+                foreach (IssuedKey key in issued)
+                {
+                    bool ran = key.Expires is { } last && today > last;
+                    Ui.Text(new Rect(list.X, rowY + 4f, 40f, 20f), $"#{key.Number}", Theme.TextFaint, size: Theme.SmallTextSize);
+                    Ui.Text(new Rect(list.X + 42f, rowY + 3f, 200f, 20f), key.Name.Length > 0 ? key.Name : "No name", ran ? Theme.TextFaint : Theme.Text);
+                    string about = key.Expires is { } end
+                        ? (ran ? $"Made {key.Made:d MMM yyyy}, ran out {end:d MMM yyyy}" : $"Made {key.Made:d MMM yyyy}, works to {end:d MMM yyyy}")
+                        : $"Made {key.Made:d MMM yyyy}, with no end";
+                    Ui.Text(new Rect(list.X + 250f, rowY + 4f, list.Width - 260f, 20f), about, Theme.TextFaint, size: Theme.SmallTextSize);
+                    rowY += 28f;
+                }
+
+                scroll.End(rowY - scroll.Top);
+
+                // Where the signing key is.
+                if (settings.KeyCheck.Length > 0)
+                {
+                    Ui.Text(new Rect(bottom.X, bottom.Y + 6f, bottom.Width - 100f, 18f), "Their signing key is kept on this computer, never in the project.",
+                        Theme.TextFaint, size: Theme.SmallTextSize);
+                    if (Widgets.Button(Ui.Id("testers.show"), bottom.TakeRight(88f), "Show", ButtonStyle.Subtle, "Show the signing key's folder", Icons.Folder))
+                    {
+                        NativeDialogs.ShowInFolder(TesterKeys.FolderFor(settings));
+                    }
+                }
+            });
         }
 
         private void ShowPreferences()

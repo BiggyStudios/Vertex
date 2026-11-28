@@ -631,6 +631,9 @@ namespace Vertex.Editor
             if (Dirty && ScenePath != null) SaveScene();
             SaveChangedMaterials();
             SaveChangedGraphs();
+
+            // A tester build's key is made once, for every system built now (and a signing key, the first time).
+            IssuedKey? testerKey = project.Settings.TesterBuild ? TesterKeys.MakeForBuild(project.Settings) : null;
             project.Save();
 
             LastGameBuild = [];
@@ -646,7 +649,7 @@ namespace Vertex.Editor
                     GameBuilder.Result result;
                     try
                     {
-                        result = GameBuilder.Build(project, platform, step => Volatile.Write(ref _gameBuildStep, step));
+                        result = GameBuilder.Build(project, platform, step => Volatile.Write(ref _gameBuildStep, step), testerKey);
                     }
                     catch (Exception exception)
                     {

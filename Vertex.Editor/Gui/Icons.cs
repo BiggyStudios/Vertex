@@ -317,6 +317,17 @@ namespace Vertex.Editor.Gui
             Ui.Rect(body, color, 2.5f);
         }
 
+        /// <summary>A door key, lying across: a ring, its shaft, and two teeth. For keys that unlock a game.</summary>
+        public static void UnlockKey(Vector2 centre, float size, Color color)
+        {
+            var ring = centre + new Vector2(-size * 0.22f, 0f);
+            Vertex.UI.Canvas.DrawCircleOutline(ring, size * 0.15f, Ui.Fade(color), 1.4f);
+            float from = ring.X + size * 0.15f, to = centre.X + size * 0.4f;
+            Ui.Line(new Vector2(from, centre.Y), new Vector2(to, centre.Y), color, 1.4f);
+            Ui.Line(new Vector2(to - size * 0.02f, centre.Y), new Vector2(to - size * 0.02f, centre.Y + size * 0.16f), color, 1.4f);
+            Ui.Line(new Vector2(to - size * 0.16f, centre.Y), new Vector2(to - size * 0.16f, centre.Y + size * 0.12f), color, 1.4f);
+        }
+
         /// <summary>A picture: a frame with a hill and a sun.</summary>
         public static void Image(Vector2 centre, float size, Color color)
         {
