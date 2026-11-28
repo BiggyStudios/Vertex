@@ -118,9 +118,10 @@ namespace Vertex.Editor.Gui
         /// <summary>Picks the open menu's item labelled <paramref name="label"/>, as a click would, for tests. False if there's none, or it's off.</summary>
         internal static bool Pick(string label)
         {
-            if (!IsAnyOpen || _items!.FirstOrDefault(i => i.Label == label) is not { Enabled: true } item) return false;
-            Close();
-            item.Action?.Invoke();
+            if (!IsAnyOpen) return false;
+            int index = _items!.ToList().FindIndex(i => i.Label == label);
+            if (index < 0 || !_items![index].Enabled) return false;
+            Pick(index);
             return true;
         }
 
