@@ -108,8 +108,8 @@ namespace Vertex.Rendering.Shaders
             data.Horizon = new Vector4(horizon, environment.CelShading);
             data.Zenith = new Vector4(zenith, kind);
             data.GroundColor = new Vector4(groundColor, environment.CloudCover);
-            // Stars and the sun's size; the clouds' tint (white where nothing set it).
-            data.SkyDetail = new Vector4(environment.Stars, environment.SunSize > 0f ? environment.SunSize : 1f, 0f, 0f);
+            // Stars, the sun's size and the haze; the clouds' tint (white where nothing set it).
+            data.SkyDetail = new Vector4(environment.Stars, environment.SunSize > 0f ? environment.SunSize : 1f, orthographic ? 0f : environment.FogHaze, 0f);
             data.CloudColor = Linear(environment.CloudColor.A > 0f ? environment.CloudColor : Color.White, 0f);
             data.Retro = new Vector4(orthographic ? 0f : environment.VertexSnapping, environment.AffineTextures, environment.PixelatedTextures ? 1f : 0f, 0f);
 
@@ -302,6 +302,7 @@ namespace Vertex.Rendering.Shaders
         public Vector2 Direction;
         public float Orthographic;   // 1 for an orthographic camera: depth is then linear
         public float Transparent;    // 1 to leave where nothing's drawn see-through (see RenderView.Transparent)
+        public Vector2 Fog;          // the fog's density and haze, so outlines fade into it as what they edge does
 
         /// <summary>
         /// How bright (after exposure) something must be before it blooms: brighter than a white surface in full sun, so
@@ -330,6 +331,7 @@ namespace Vertex.Rendering.Shaders
                 Projection = new Vector4(projection.M11, projection.M22, projection.M33, projection.M43),
                 Orthographic = projection.M44 > 0.5f ? 1f : 0f,
                 Transparent = frame.Transparent ? 1f : 0f,
+                Fog = projection.M44 > 0.5f ? Vector2.Zero : new Vector2(environment.FogDensity, environment.FogHaze),
                 Exposure = environment.Exposure,
                 Outlines = environment.Outlines,
                 Vignette = environment.Vignette,

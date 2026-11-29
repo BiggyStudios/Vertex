@@ -158,7 +158,7 @@ namespace Vertex.Rendering.Shaders
                 mat4 localShadowMatrix[16];   // into each spot light's shadow map (see LocalShadows)
                 vec4 localShadowParams[16];   // x: its first layer, y: a texel's size a unit from the light, z: near, w: far (negative for a point light)
                 uvec4 lightShadows[16];       // a byte for each point and spot light, four to a word: which of those it has plus one (0 for none) in the low 5 bits, a baked one's shadow mask channel plus one in the top 3
-                vec4 skyDetail;         // x: how bright the stars are (0 for none), y: how big the sun looks (1 as it is)
+                vec4 skyDetail;         // x: how bright the stars are (0 for none), y: how big the sun looks (1 as it is), z: the haze (see fogAmount)
                 vec4 cloudColor;        // the clouds' tint (linear)
             } frame;
 
@@ -280,10 +280,16 @@ namespace Vertex.Rendering.Shaders
             // How much glowing things add to bloom, on top of what they show.
             const float GLOW_STRENGTH = 2.0;
 
+            // How much of something this far away the fog hides: the fog, which leaves near things clear and thickens
+            // with distance, and the haze, which starts right at the camera.
             float fogAmount(float distance)
             {
-                return 1.0 - exp(-pow(frame.groundLight.w * distance, 2.0));
+                return 1.0 - exp(-pow(frame.groundLight.w * distance, 2.0) - frame.skyDetail.z * distance);
             }
+
+            // How deep the haze lies over the ground, for how much of the sky it hides: the lower the view, the more of
+            // it there is to look through.
+            const float HAZE_DEPTH = 25.0;
 
             // Soft light from all around: the sky's from above, the ground's from below.
             vec3 ambientLight(vec3 normal)
@@ -1419,6 +1425,13 @@ namespace Vertex.Rendering.Shaders
 
                 color = addClouds(color, direction);
 
+                // Low down, the sky (and the sun and clouds) is hidden by the haze, as far-off things are.
+                if (frame.skyDetail.z > 0.0)
+                {
+                    float through = HAZE_DEPTH / max(direction.y, 0.02);
+                    color = mix(color, fogColor(direction), 1.0 - exp(-frame.skyDetail.z * through));
+                }
+
                 // Seen through all of the volumetric fog.
                 vec4 haze = fogBetween(NDC_TO_UV(vScreen), 1e9);
                 FragColor = vec4(color * haze.a + haze.rgb, 1.0);
@@ -1792,6 +1805,7 @@ namespace Vertex.Rendering.Shaders
                 vec2 direction;        // blur: which way
                 float orthographic;    // 1 for an orthographic camera, whose depth is linear
                 float transparent;     // 1 to leave where nothing's drawn see-through
+                vec2 fog;              // the fog's density and haze (see fogAmount)
             #ifdef VERTEX_VULKAN
             } post;
             #else
@@ -1973,7 +1987,9 @@ namespace Vertex.Rendering.Shaders
                 float strength = max(abs(across), abs(down)) / max(centre, 1e-6);
 
                 float distance = 1.0 / max(centre, 1e-6);
-                return smoothstep(0.003, 0.02, strength) * (1.0 - smoothstep(25.0, 80.0, distance));
+                // Fainter as what it edges fades into the fog.
+                float fog = 1.0 - exp(-pow(post.fog.x * distance, 2.0) - post.fog.y * distance);
+                return smoothstep(0.003, 0.02, strength) * (1.0 - smoothstep(25.0, 80.0, distance)) * (1.0 - fog);
             }
 
             // Ambient occlusion is worked out at half size. Each pixel blends the four nearest, as a smooth scaling up

@@ -90,6 +90,24 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void The_haze_reaches_the_shaders_and_the_outlines_but_not_an_orthographic_view()
+        {
+            var lighting = new Lighting { FogDensity = 0.003f, FogHaze = 0.01f };
+            var frame = new RenderFrame { Width = 1280, Height = 720, Environment = EnvironmentData.From(lighting) };
+            frame.ProjectionMatrix = Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 500f);
+            Assert.Equal(0.01f, FrameUniforms.Create(frame, null).SkyDetail.Z);
+            Assert.Equal(new Vector2(0.003f, 0.01f), PostUniforms.ForView(frame).Fog);
+
+            // An orthographic camera has no distance to fade over.
+            frame.ProjectionMatrix = Matrix4x4.CreateOrthographic(20f, 10f, 0.1f, 500f);
+            Assert.Equal(0f, FrameUniforms.Create(frame, null).SkyDetail.Z);
+            Assert.Equal(Vector2.Zero, PostUniforms.ForView(frame).Fog);
+
+            // None unless it's asked for.
+            Assert.Equal(0f, new Lighting().FogHaze);
+        }
+
+        [Fact]
         public void Outlines_get_thicker_with_their_width_and_with_the_screen()
         {
             var lighting = new Lighting { Outlines = 1f, OutlineWidth = 3f };
@@ -136,13 +154,14 @@ namespace Vertex.Tests
         [Fact]
         public void Lighting_settings_are_kept_in_range_for_the_renderer()
         {
-            var lighting = new Lighting { CloudCover = 3f, AmbientOcclusion = -1f, Vignette = 2f, FogDensity = -0.5f };
+            var lighting = new Lighting { CloudCover = 3f, AmbientOcclusion = -1f, Vignette = 2f, FogDensity = -0.5f, FogHaze = -1f };
             EnvironmentData environment = EnvironmentData.From(lighting);
 
             Assert.Equal(1f, environment.CloudCover);
             Assert.Equal(0f, environment.AmbientOcclusion);
             Assert.Equal(1f, environment.Vignette);
             Assert.Equal(0f, environment.FogDensity);
+            Assert.Equal(0f, environment.FogHaze);
         }
     }
 }

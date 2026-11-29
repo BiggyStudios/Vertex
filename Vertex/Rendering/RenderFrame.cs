@@ -75,6 +75,7 @@ namespace Vertex.Rendering
         public float SunSize { get; init; }
         public float AmbientIntensity { get; init; }
         public float FogDensity { get; init; }
+        public float FogHaze { get; init; }
         public float Exposure { get; init; }
         public bool DrawSky { get; init; }
         public float CelShading { get; init; }
@@ -111,6 +112,7 @@ namespace Vertex.Rendering
             SunSize = Math.Clamp(lighting.SunSize, 0.25f, 12f),
             AmbientIntensity = MathF.Max(lighting.AmbientIntensity, 0f),
             FogDensity = MathF.Max(lighting.FogDensity, 0f),
+            FogHaze = MathF.Max(lighting.FogHaze, 0f),
             Exposure = MathF.Max(lighting.Exposure, 0f),
             DrawSky = lighting.DrawSky,
             CelShading = Math.Clamp(lighting.CelShading, 0f, 1f),

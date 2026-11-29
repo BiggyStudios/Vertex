@@ -92,6 +92,7 @@ namespace Vertex.Rendering.OpenGL
             SetVector2("post.direction", post.Direction);
             SetFloat("post.orthographic", post.Orthographic);
             SetFloat("post.transparent", post.Transparent);
+            SetVector2("post.fog", post.Fog);
         }
 
         private int GetLocation(string name)

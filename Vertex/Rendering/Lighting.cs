@@ -71,6 +71,13 @@ namespace Vertex.Rendering
         /// <summary>How quickly distant things fade into the sky. 0 is no fog; at 0.004, things 300 units away are mostly gone.</summary>
         public float FogDensity { get; set; } = 0.002f;
 
+        /// <summary>
+        /// A thin haze that starts right at the camera, on top of <see cref="FogDensity"/>'s fog (which keeps near things
+        /// clear): it softens everything a little and the distance a lot, and hides the sky low down too. 0 is none; at
+        /// 0.01, half of something 70 units away is hidden.
+        /// </summary>
+        public float FogHaze { get; set; }
+
         /// <summary>Overall brightness, like a camera's exposure. Bright areas roll off smoothly rather than clipping to white.</summary>
         public float Exposure { get; set; } = 1f;
 
