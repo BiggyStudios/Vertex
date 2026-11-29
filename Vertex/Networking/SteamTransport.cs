@@ -73,10 +73,15 @@ namespace Vertex.Networking
         private double _joinStarted;
         private double _lastJoinSent;
 
+        // The lobby our Steam rich presence says friends can join (and how many are in it), or 0.
+        private ulong _joinableLobby;
+        private int _joinableCount;
+
         // Steam calls these back from SteamAPI.RunCallbacks, during Update. They must be kept alive.
         private readonly Callback<LobbyEnter_t> _lobbyEntered;
         private readonly Callback<LobbyChatUpdate_t> _lobbyMembersChanged;
         private readonly Callback<GameLobbyJoinRequested_t> _joinRequested;
+        private readonly Callback<GameRichPresenceJoinRequested_t> _presenceJoinRequested;
         private readonly Callback<SteamNetworkingMessagesSessionRequest_t> _sessionRequested;
         private readonly CallResult<LobbyCreated_t> _lobbyCreated;
         private readonly CallResult<LobbyMatchList_t> _lobbyListReceived;
@@ -118,6 +123,10 @@ namespace Vertex.Networking
             _lobbyEntered = Callback<LobbyEnter_t>.Create(OnLobbyEntered);
             _lobbyMembersChanged = Callback<LobbyChatUpdate_t>.Create(OnLobbyMembersChanged);
             _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(request => JoinLobby(request.m_steamIDLobby.m_SteamID));
+            _presenceJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(request =>
+            {
+                if (LobbyIn(request.m_rgchConnect) is ulong lobby and not 0) JoinLobby(lobby);
+            });
             _sessionRequested = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequested);
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
             _lobbyListReceived = CallResult<LobbyMatchList_t>.Create(OnLobbyListReceived);
@@ -273,6 +282,7 @@ namespace Vertex.Networking
             _admitted = false;
             _pingListed = false;
             _bans.Clear();
+            ShowJoinable();
 
             foreach (PeerId peer in _peers.ToArray())
             {
@@ -315,6 +325,7 @@ namespace Vertex.Networking
             while (count == _messages.Length);
 
             if (InSession && !_pingListed && Owner == LocalPeer) ListPingLocation();
+            ShowJoinable();
 
             // Waiting to be let in: ask again now and then (whoever owns the lobby now), and give up eventually.
             if (_lobby != CSteamID.Nil && !_admitted)
@@ -648,6 +659,43 @@ namespace Vertex.Networking
             return cleaned.Length > RoomSettings.MaxNameLength ? cleaned[..RoomSettings.MaxNameLength] : cleaned;
         }
 
+        /// <summary>
+        /// What friends of everyone in the room see on Steam: while we're in one, our rich presence says how to join it
+        /// ("connect"), so a friend of any player in the room can join from Steam's friends list, without knowing the host,
+        /// and it groups us with the others there. Cleared when we leave. Only touches Steam when something's changed.
+        /// </summary>
+        private void ShowJoinable()
+        {
+            ulong lobby = InSession ? _lobby.m_SteamID : 0;
+            int count = lobby != 0 ? SteamMatchmaking.GetNumLobbyMembers(_lobby) : 0;
+            if (lobby == _joinableLobby && count == _joinableCount) return;
+
+            if (lobby == 0) SteamFriends.ClearRichPresence();
+            else
+            {
+                SteamFriends.SetRichPresence("connect", ConnectString(lobby));
+                SteamFriends.SetRichPresence("steam_player_group", lobby.ToString());
+                SteamFriends.SetRichPresence("steam_player_group_size", count.ToString());
+            }
+
+            _joinableLobby = lobby;
+            _joinableCount = count;
+        }
+
+        /// <summary>
+        /// How Steam is told to start the game to join <paramref name="lobby"/>: it adds this to the command line when the
+        /// game isn't running ("+connect_lobby 1234", which games read with <see cref="LobbyIn"/>), or hands it over if it is.
+        /// </summary>
+        public static string ConnectString(ulong lobby) => $"+connect_lobby {lobby}";
+
+        /// <summary>The lobby a connect string or command line names ("+connect_lobby 1234"), or 0 if none.</summary>
+        public static ulong LobbyIn(string? connect)
+        {
+            string[] words = (connect ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int at = Array.FindIndex(words, w => w.Equals("+connect_lobby", StringComparison.OrdinalIgnoreCase));
+            return at >= 0 && at + 1 < words.Length && ulong.TryParse(words[at + 1], out ulong lobby) ? lobby : 0;
+        }
+
         private static SteamNetworkingIdentity Identity(PeerId peer)
         {
             var identity = new SteamNetworkingIdentity();
@@ -662,6 +710,7 @@ namespace Vertex.Networking
             _lobbyEntered.Dispose();
             _lobbyMembersChanged.Dispose();
             _joinRequested.Dispose();
+            _presenceJoinRequested.Dispose();
             _sessionRequested.Dispose();
             _lobbyCreated.Dispose();
             _lobbyListReceived.Dispose();
