@@ -118,7 +118,7 @@ namespace Vertex.Tests
             Assert.Contains($"depth <= {LightClusters.Near:0.0#} ? 0", ShaderLibrary.Frame);
             Assert.Contains($"pointColor[{ShaderLibrary.MaxPointLights}]", ShaderLibrary.Frame);
 
-            // The frame's data fits the smallest a uniform block can be in OpenGL.
+            // The frame's block fits the 16 KB Vulkan promises a uniform block can be on any GPU (the lights are in a buffer of their own).
             Assert.True(System.Runtime.CompilerServices.Unsafe.SizeOf<FrameUniforms>() <= 16384);
         }
     }

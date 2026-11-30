@@ -85,7 +85,7 @@ namespace Vertex.Tests
             Assert.Equal(1f, empty.SkyDetail.Y);
             Assert.Equal(1f, empty.CloudColor.X);
 
-            // The frame's data still fits the least uniform block OpenGL promises.
+            // The frame's block still fits the 16 KB Vulkan promises a uniform block can be on any GPU.
             Assert.True(System.Runtime.CompilerServices.Unsafe.SizeOf<FrameUniforms>() <= 16384, $"{System.Runtime.CompilerServices.Unsafe.SizeOf<FrameUniforms>()} bytes");
         }
 

@@ -118,9 +118,6 @@ namespace Vertex.Rendering.Shaders
                 ivec4 lightCounts;      // x: directional, y: point and spot, z: fog volumes, w: reflection probes
                 vec4 directionalDirection[4];   // w: 0 realtime, 1 baked, 2 to 5 baked with shadow mask channel w - 2
                 vec4 directionalColor[4];   // w: how brightly it shows in volumetric fog
-                vec4 pointPositionRange[256];
-                vec4 pointColor[256];   // w: how brightly it shows in volumetric fog
-                vec4 pointSpot[256];    // a spot light's cone: see pointLight
                 mat4 previousViewProjection;   // last frame's, for the fog to find where it was
                 vec4 fogShape;          // x: density, y: the height it thins above, z: how quickly, w: how patchy
                 vec4 fogColor;          // linear; w: forward scattering
@@ -140,6 +137,15 @@ namespace Vertex.Rendering.Shaders
                 vec4 probeMax[16];      // w: how far in from the box's sides it fades in
                 vec4 probeCentre[16];   // where its picture was taken; w: how bright, negative if it isn't box projected
             } frame;
+
+            // The point and spot lights reaching into the view (see Renderer.KeepLightsInView), as many as lightCounts.y.
+            // Kept in a storage buffer rather than the frame's block, which GPUs may cap at 16 KB.
+            layout (set = 0, binding = 12, std430) readonly buffer PointLightData
+            {
+                vec4 pointPositionRange[256];   // w: the range, negative for a baked light (which only lights fog)
+                vec4 pointColor[256];   // w: how brightly it shows in volumetric fog
+                vec4 pointSpot[256];    // a spot light's cone: see pointLight
+            } lights;
 
             TEXTURE(0, 1) sampler2DArrayShadow shadowMap;
 
@@ -359,16 +365,16 @@ namespace Vertex.Rendering.Shaders
             // dot product here; a point light has 0, 0, 0, 1, which is full every way.
             vec3 pointLight(int i, vec3 position, out vec3 L)
             {
-                vec3 toLight = frame.pointPositionRange[i].xyz - position;
-                float range = abs(frame.pointPositionRange[i].w);   // negative for a baked light, which only lights fog
+                vec3 toLight = lights.pointPositionRange[i].xyz - position;
+                float range = abs(lights.pointPositionRange[i].w);   // negative for a baked light, which only lights fog
                 float distanceSquared = dot(toLight, toLight);
                 L = toLight * inversesqrt(max(distanceSquared, 1e-8));
                 if (distanceSquared >= range * range) return vec3(0.0);
 
                 float falloff = 1.0 - sqrt(distanceSquared) / range;
-                vec4 spot = frame.pointSpot[i];
+                vec4 spot = lights.pointSpot[i];
                 float cone = clamp(dot(-L, spot.xyz) + spot.w, 0.0, 1.0);
-                return frame.pointColor[i].rgb * (falloff * falloff * cone * cone);
+                return lights.pointColor[i].rgb * (falloff * falloff * cone * cone);
             }
 
             // The point and spot lights that can reach a point: where its cluster's list starts (x) and how many are in it
@@ -630,12 +636,12 @@ namespace Vertex.Rendering.Shaders
                 for (int k = 0; k < cluster.y; k++)
                 {
                     int i = clusterLight(cluster.x + k);
-                    if (frame.pointColor[i].w <= 0.0) continue;
+                    if (lights.pointColor[i].w <= 0.0) continue;
                     vec3 L;
                     vec3 color = pointLight(i, p, L);
                     int shadow = lightShadow(i);
-                    if (shadow >= 0 && color.r + color.g + color.b > 0.0) color *= localShadow(shadow, frame.pointPositionRange[i].xyz, p, vec3(0.0), false);
-                    light += color * (frame.pointColor[i].w * scattering(dot(L, view)));
+                    if (shadow >= 0 && color.r + color.g + color.b > 0.0) color *= localShadow(shadow, lights.pointPositionRange[i].xyz, p, vec3(0.0), false);
+                    light += color * (lights.pointColor[i].w * scattering(dot(L, view)));
                 }
 
                 return light;
@@ -1318,7 +1324,7 @@ namespace Vertex.Rendering.Shaders
                 for (int k = 0; k < cluster.y; k++)
                 {
                     int i = clusterLight(cluster.x + k);
-                    if (frame.pointPositionRange[i].w < 0.0)
+                    if (lights.pointPositionRange[i].w < 0.0)
                     {
                         int shadow = lightShadow(i);
                         int channel = lightMaskChannel(i);
@@ -1328,14 +1334,14 @@ namespace Vertex.Rendering.Shaders
                         float facing = max(dot(worldNormal, L), 0.0);
                         if (facing > 0.0 && color.r + color.g + color.b > 0.0)
                         {
-                            blocked += color * (facing * bakedReach[channel] * (1.0 - localShadow(shadow, frame.pointPositionRange[i].xyz, vWorldPosition, worldNormal, true)));
+                            blocked += color * (facing * bakedReach[channel] * (1.0 - localShadow(shadow, lights.pointPositionRange[i].xyz, vWorldPosition, worldNormal, true)));
                         }
                         continue;
                     }
                     vec3 L;
                     vec3 color = pointLight(i, vWorldPosition, L);
                     int shadow = lightShadow(i);
-                    if (shadow >= 0 && color.r + color.g + color.b > 0.0) color *= localShadow(shadow, frame.pointPositionRange[i].xyz, vWorldPosition, worldNormal, true);
+                    if (shadow >= 0 && color.r + color.g + color.b > 0.0) color *= localShadow(shadow, lights.pointPositionRange[i].xyz, vWorldPosition, worldNormal, true);
                     if (color.r + color.g + color.b > 0.0) addLight(N, V, L, color, F0, roughness);
                 }
 

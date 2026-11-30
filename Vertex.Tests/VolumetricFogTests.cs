@@ -91,9 +91,10 @@ namespace Vertex.Tests
             // std140 puts every vec4 and mat4 on a 16-byte boundary; the C# side has to match it exactly.
             Assert.Equal(0, Unsafe.SizeOf<FrameUniforms>() % 16);
             int lights = ShaderLibrary.MaxPointLights * 16;
-            int offsetOfSpot = (int)Marshal.OffsetOf<FrameUniforms>(nameof(FrameUniforms.PointSpot));
-            int offsetOfColor = (int)Marshal.OffsetOf<FrameUniforms>(nameof(FrameUniforms.PointColor));
+            int offsetOfSpot = (int)Marshal.OffsetOf<PointLightConstants>(nameof(PointLightConstants.Spot));
+            int offsetOfColor = (int)Marshal.OffsetOf<PointLightConstants>(nameof(PointLightConstants.Color));
             Assert.Equal(lights, offsetOfSpot - offsetOfColor);
+            Assert.Equal(lights * 3, Unsafe.SizeOf<PointLightConstants>());
         }
 
         [Fact]
@@ -113,7 +114,7 @@ namespace Vertex.Tests
             Assert.Equal(MathF.Cos(15f * MathF.PI / 180f), data.SpotInner, 4);
 
             // Packed for the shader: straight down the middle is full, at the edge nothing.
-            Vector4 cone = _backend.LastUniforms.PointSpot[0];
+            Vector4 cone = _backend.LastLights.Spot[0];
             float Cone(Vector3 towards) => Math.Clamp(Vector3.Dot(towards, new Vector3(cone.X, cone.Y, cone.Z)) + cone.W, 0f, 1f);
             Assert.Equal(1f, Cone(-Vector3.UnitY), 3);
             Assert.Equal(0f, Cone(Vector3.Normalize(new Vector3(MathF.Sin(0.6f), -MathF.Cos(0.6f), 0f))), 3);
@@ -127,7 +128,7 @@ namespace Vertex.Tests
             Render();
 
             Assert.False(Assert.Single(_backend.LastPointLights).IsSpot);
-            Assert.Equal(new Vector4(0f, 0f, 0f, 1f), _backend.LastUniforms.PointSpot[0]);
+            Assert.Equal(new Vector4(0f, 0f, 0f, 1f), _backend.LastLights.Spot[0]);
         }
 
         [Fact]
@@ -193,7 +194,7 @@ namespace Vertex.Tests
 
             Render();
 
-            Assert.Equal(0.25f, _backend.LastUniforms.PointColor[0].W);
+            Assert.Equal(0.25f, _backend.LastLights.Color[0].W);
         }
 
         [Fact]

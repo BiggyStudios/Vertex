@@ -215,6 +215,9 @@ namespace Vertex.Rendering.Vulkan
         private Sampler _decalSampler;
         private (VkBuffer Buffer, ulong Offset, ulong Size) _decals;
 
+        // The view's point and spot lights (see PointLightConstants).
+        private (VkBuffer Buffer, ulong Offset) _pointLights;
+
         private readonly ConditionalWeakTable<Mesh, VkMesh> _meshes = new();
         private readonly ConditionalWeakTable<Texture, VkTexture> _textures = new();
 
@@ -381,7 +384,8 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.StorageBuffer, fragment),
-                (DescriptorType.CombinedImageSampler, fragment));
+                (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.StorageBuffer, fragment));
             _materialSetLayout = VkDescriptors.CreateLayout(_context,
                 // Read by surface shaders' vertex functions too (see Shader.MovesVertices).
                 (DescriptorType.UniformBuffer, vertexAndFragment),
@@ -857,6 +861,7 @@ namespace Vertex.Rendering.Vulkan
                 _clusters = _frame.Uploads.Write(frame.Clusters.Words);
                 _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
                 _decals = WriteDecals(frame);
+                _pointLights = _frame.Uploads.Write(PointLightConstants.Create(frame));
                 _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
                 _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
                 _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
@@ -1014,6 +1019,7 @@ namespace Vertex.Rendering.Vulkan
             _clusters = _frame.Uploads.Write(frame.Clusters.Words);
             _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
             _decals = WriteDecals(frame);
+            _pointLights = _frame.Uploads.Write(PointLightConstants.Create(frame));
             _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
             _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
             _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
@@ -1620,6 +1626,7 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 9, _probeImage.View, _probeSampler);
             VkDescriptors.WriteBuffer(_context, set, 10, DescriptorType.StorageBuffer, _decals.Buffer, _decals.Offset, _decals.Size);
             VkDescriptors.WriteImage(_context, set, 11, (_decalAtlas.Image ?? _noDecals).View, _decalSampler);
+            VkDescriptors.WriteBuffer(_context, set, 12, DescriptorType.StorageBuffer, _pointLights.Buffer, _pointLights.Offset, (ulong)sizeof(PointLightConstants));
             return set;
         }
 

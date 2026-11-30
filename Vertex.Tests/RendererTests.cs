@@ -39,6 +39,7 @@ namespace Vertex.Tests
             /// <summary>How many post effects each frame had, in the order drawn.</summary>
             public readonly List<int> EffectCounts = new();
             internal Rendering.Shaders.FrameUniforms LastUniforms;
+            internal Rendering.Shaders.PointLightConstants LastLights;
 
             /// <summary>Reflection probe faces drawn (slot * 6 + face, and what was in each), and the probes the last view reflected.</summary>
             public readonly List<(int Face, List<DrawCall> Draws, Vector3 Forward)> ProbeFaces = new();
@@ -88,6 +89,7 @@ namespace Vertex.Tests
                 LastPostEffects = frame.PostEffects.ToList();
                 EffectCounts.Add(frame.PostEffects.Count);
                 if (frame.HasCamera) LastUniforms = Rendering.Shaders.FrameUniforms.Create(frame, frame.HasShadows ? frame.Cascades : null);
+                if (frame.HasCamera) LastLights = Rendering.Shaders.PointLightConstants.Create(frame);
                 LastShadowCasters = frame.HasShadows
                     ? Enumerable.Range(0, Rendering.Shaders.ShadowCascades.Count).Select(i => frame.ShadowCasters(i).ToList()).ToList()
                     : new List<List<DrawCall>>();

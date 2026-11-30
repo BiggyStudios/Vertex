@@ -32,9 +32,6 @@ namespace Vertex.Rendering.Shaders
         public int DirectionalCount, PointCount, FogVolumeCount, ReflectionProbeCount;
         public Vectors4 DirectionalDirection;
         public Vectors4 DirectionalColor;
-        public LightVectors PointPositionRange;
-        public LightVectors PointColor;
-        public LightVectors PointSpot;
         public Matrix4x4 PreviousViewProjection;
         public Vector4 FogShape;
         public Vector4 FogColor;
@@ -154,24 +151,6 @@ namespace Vertex.Rendering.Shaders
                 int mask = light.Baked ? light.ShadowMask + 1 : 0;
                 data.LightShadows[i / 4] |= (uint)((shadow + 1) | (mask << 5)) << (i % 4 * 8);
             }
-            for (int i = 0; i < data.PointCount; i++)
-            {
-                PointLightData light = frame.PointLights[i];
-                // A baked light's range is negative: it only lights volumetric fog.
-                data.PointPositionRange[i] = new Vector4(light.Position, light.Baked ? -light.Range : light.Range);
-                data.PointColor[i] = new Vector4(light.Color.R, light.Color.G, light.Color.B, light.FogStrength);
-
-                // The cone packed so the shader needs one dot product: see ShaderLibrary's pointLight.
-                if (light.IsSpot)
-                {
-                    float scale = 1f / MathF.Max(light.SpotInner - light.SpotOuter, 1e-4f);
-                    data.PointSpot[i] = new Vector4(Vector3.Normalize(light.Direction) * scale, -light.SpotOuter * scale);
-                }
-                else
-                {
-                    data.PointSpot[i] = new Vector4(0f, 0f, 0f, 1f);
-                }
-            }
 
             // Volumetric fog. Not for orthographic cameras, for the same reason as the fog above. Where it was last
             // frame, and how much of that to keep, are the backend's to fill in (see VolumetricFog).
@@ -245,6 +224,45 @@ namespace Vertex.Rendering.Shaders
     }
 
 
+
+    /// <summary>
+    /// The point and spot lights reaching into a view, as the shaders read them (PointLightData in ShaderLibrary): a
+    /// storage buffer of their own, as the frame's block (<see cref="FrameUniforms"/>) has to stay within the 16 KB some
+    /// GPUs allow it, and these alone would be 12 KB of it.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PointLightConstants
+    {
+        public LightVectors PositionRange;
+        public LightVectors Color;
+        public LightVectors Spot;
+
+        public static PointLightConstants Create(RenderFrame frame)
+        {
+            var data = new PointLightConstants();
+            int count = Math.Min(frame.PointLights.Count, ShaderLibrary.MaxPointLights);
+            for (int i = 0; i < count; i++)
+            {
+                PointLightData light = frame.PointLights[i];
+                // A baked light's range is negative: it only lights volumetric fog.
+                data.PositionRange[i] = new Vector4(light.Position, light.Baked ? -light.Range : light.Range);
+                data.Color[i] = new Vector4(light.Color.R, light.Color.G, light.Color.B, light.FogStrength);
+
+                // The cone packed so the shader needs one dot product: see ShaderLibrary's pointLight.
+                if (light.IsSpot)
+                {
+                    float scale = 1f / MathF.Max(light.SpotInner - light.SpotOuter, 1e-4f);
+                    data.Spot[i] = new Vector4(Vector3.Normalize(light.Direction) * scale, -light.SpotOuter * scale);
+                }
+                else
+                {
+                    data.Spot[i] = new Vector4(0f, 0f, 0f, 1f);
+                }
+            }
+
+            return data;
+        }
+    }
     /// <summary>A decal as the scene shaders read it (DecalData in ShaderLibrary, 128 bytes): see <see cref="Rendering.DecalData"/>.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct DecalConstants
