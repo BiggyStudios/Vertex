@@ -29,7 +29,7 @@ namespace Vertex
         public int Width => _window.FramebufferSize.X;
         public int Height => _window.FramebufferSize.Y;
 
-        /// <param name="backend">The graphics API backend to render with. Defaults to <see cref="RenderBackends.CreateDefault"/>: Vulkan where it can, otherwise OpenGL.</param>
+        /// <param name="backend">The graphics API backend to render with. Defaults to <see cref="RenderBackends.CreateDefault"/>: Vulkan.</param>
         public VertexWindow(int sizeX, int sizeY, Game game, string title = "Window", IRenderBackend? backend = null)
             : this(game, new PlayerSettings { Name = title, Width = sizeX, Height = sizeY }, backend)
         {
@@ -43,7 +43,7 @@ namespace Vertex
         {
             Terminal.Attach();
             _loop = new GameLoop(game);
-            Renderer = new Renderer(backend ?? RenderBackends.Create(settings.Renderer));
+            Renderer = new Renderer(backend ?? RenderBackends.CreateDefault());
             _icon = settings.Icon;
 
             WindowOptions options = Renderer.ConfigureWindow(WindowOptions.Default with
@@ -84,7 +84,7 @@ namespace Vertex
             Sound.Initialise();
             Application.QuitRequested += Close;
 
-            DevConsole.AddCommand("r_backend", "Says which graphics API is rendering. Start with -opengl or -vulkan to choose.",
+            DevConsole.AddCommand("r_backend", "Says which graphics API and GPU are rendering.",
                 _ => DevConsole.Print(Renderer.Backend is VulkanRenderBackend vulkan ? $"Vulkan on {vulkan.DeviceName}" : Renderer.Backend.Name));
 
             _stats = new RenderStatsOverlay(Renderer);

@@ -223,7 +223,6 @@ namespace Vertex.Editor.Tests
             Project project = Project.Create(path, "Game");
             project.Settings.Icon = "Icon.png";
             project.Settings.WindowMode = WindowMode.Maximized;
-            project.Settings.Renderer = RendererChoice.OpenGL;
             project.Settings.BuildLinux = true;
             project.Save();
             Assert.Contains("\"Maximized\"", File.ReadAllText(path));
@@ -232,7 +231,7 @@ namespace Vertex.Editor.Tests
             Assert.Equal(WindowMode.Maximized, loaded.Settings.WindowMode);
             Assert.True(loaded.Settings.BuildLinux);
             PlayerSettings player = loaded.Settings.ToPlayerSettings();
-            Assert.Equal(("Game", "Icon.png", RendererChoice.OpenGL), (player.Name, player.Icon, player.Renderer));
+            Assert.Equal(("Game", "Icon.png"), (player.Name, player.Icon));
 
             // A debug build says so to the game, and builds its code for debugging.
             Assert.Equal("Release", GameBuilder.Configuration(loaded.Settings));

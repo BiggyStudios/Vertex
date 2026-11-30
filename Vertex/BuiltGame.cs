@@ -21,16 +21,6 @@ namespace Vertex
         Fullscreen
     }
 
-    /// <summary>Which graphics API a game prefers. Players can still choose by starting it with <c>-vulkan</c> or <c>-opengl</c>.</summary>
-    public enum RendererChoice
-    {
-        /// <summary>Vulkan wherever the GPU supports it, otherwise OpenGL.</summary>
-        Automatic,
-
-        /// <summary>OpenGL, for a game that wants to run the same on every computer it can.</summary>
-        OpenGL
-    }
-
     /// <summary>
     /// What a built game is (its name and version) and how it opens: its window, its icon, the scene it starts in. The
     /// editor writes it beside the game's program when it builds it (game.json), from the project's settings; see
@@ -52,7 +42,6 @@ namespace Vertex
         public int Width { get; set; } = 1280;
         public int Height { get; set; } = 720;
         public bool Resizable { get; set; } = true;
-        public RendererChoice Renderer { get; set; } = RendererChoice.Automatic;
         public int PhysicsRate { get; set; } = 60;
         public int ShadowResolution { get; set; } = 2048;
 
@@ -110,7 +99,17 @@ namespace Vertex
         {
             Apply(settings);
             Game game = GameFor(settings, gameAssembly, key, keyCheck);
-            var window = new VertexWindow(game, settings);
+            VertexWindow window;
+            try
+            {
+                window = new VertexWindow(game, settings);
+            }
+            catch (PlatformNotSupportedException problem)
+            {
+                Platform.ErrorBox.Show(settings.Name, problem.Message);
+                return;
+            }
+
             window.Renderer.ShadowResolution = Math.Clamp(settings.ShadowResolution, 256, 4096);
             window.Run();
         }

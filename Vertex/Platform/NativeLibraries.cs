@@ -34,16 +34,19 @@ namespace Vertex.Platform
 
         /// <summary>
         /// Where library <paramref name="name"/> is for the kind of computer <paramref name="runtimeId"/> (see
-        /// <see cref="RuntimeId"/>): the newer Assimp first. Only files that are there.
+        /// <see cref="RuntimeId"/>): the newer Assimp first. Only files that are there. Some packages put a library for
+        /// every processor in one folder for the system ("runtimes/osx", as MoltenVK does), which is looked in too.
         /// </summary>
         internal static IEnumerable<string> Find(string name, string runtimeId)
         {
             if (Path.GetDirectoryName(name) is { Length: > 0 }) yield break;
 
             string folder = AppContext.BaseDirectory;
+            string system = runtimeId.Split('-')[0];
             foreach (string candidate in Names(name))
             {
-                foreach (string path in (string[])[Path.Combine(folder, candidate), Path.Combine(folder, "runtimes", runtimeId, "native", candidate)])
+                foreach (string path in (string[])[Path.Combine(folder, candidate), Path.Combine(folder, "runtimes", runtimeId, "native", candidate),
+                                                   Path.Combine(folder, "runtimes", system, "native", candidate)])
                 {
                     if (File.Exists(path)) yield return path;
                 }

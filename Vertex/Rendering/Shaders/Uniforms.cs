@@ -282,8 +282,7 @@ namespace Vertex.Rendering.Shaders
     internal struct ShaderValues { private Vector4 _first; }
 
     /// <summary>
-    /// The post-processing passes' settings, as <see cref="ShaderLibrary.Post"/>'s PostBlock has them: push constants in
-    /// Vulkan, a uniform struct in OpenGL.
+    /// The post-processing passes' settings, as <see cref="ShaderLibrary.Post"/>'s PostBlock has them: its push constants.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct PostUniforms

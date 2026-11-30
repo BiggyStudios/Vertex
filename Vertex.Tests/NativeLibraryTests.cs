@@ -16,6 +16,15 @@ namespace Vertex.Tests
         }
 
         [Theory]
+        [InlineData("osx-arm64")]
+        [InlineData("osx-x64")]
+        public void MoltenVK_is_found_for_every_mac_in_the_folder_for_all_of_them(string runtimeId)
+        {
+            string found = Assert.Single(NativeLibraries.Find("libMoltenVK.dylib", runtimeId));
+            Assert.Equal(Path.Combine(AppContext.BaseDirectory, "runtimes", "osx", "native", "libMoltenVK.dylib"), found);
+        }
+
+        [Theory]
         [InlineData("linux-x64", "libassimp.so.5", "libassimp.so.6")]
         [InlineData("osx-arm64", "libassimp.5.dylib", "libassimp.6.dylib")]
         public void Assimp_6_is_used_where_silk_asks_for_5(string runtimeId, string asked, string given)

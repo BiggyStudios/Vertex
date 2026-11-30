@@ -13,8 +13,8 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 namespace Vertex.Rendering.Vulkan
 {
     /// <summary>
-    /// The Vulkan 1.3 implementation of <see cref="IRenderBackend"/>, and Vertex's main renderer. It draws exactly what the
-    /// OpenGL backend does, with the same shaders (see <see cref="ShaderLibrary"/>), into the screen or render textures:
+    /// The Vulkan 1.3 implementation of <see cref="IRenderBackend"/>: Vertex's renderer, on every system (through MoltenVK
+    /// on macOS; see <see cref="MacVulkan"/>). It draws with the shaders in <see cref="ShaderLibrary"/>, into the screen or render textures:
     /// the sun's shadow cascades, the sky, physically based lighting with fog, particles, ambient occlusion, bloom, tone
     /// mapping and anti-aliasing, then the 2D canvas. It also simulates <see cref="GpuParticleSystem"/>s with compute
     /// shaders. Two frames are in flight: the CPU records one while the GPU draws the other.
@@ -210,6 +210,7 @@ namespace Vertex.Rendering.Vulkan
 
         public WindowOptions ConfigureWindow(WindowOptions options)
         {
+            MacVulkan.PrepareWindows();
             return options with { API = GraphicsAPI.DefaultVulkan };
         }
 
@@ -317,7 +318,7 @@ namespace Vertex.Rendering.Vulkan
         }
 
         /// <summary>One of the shared shaders, built for Vulkan.</summary>
-        private ShaderModule Shader(string name, ShaderKind kind, string source) => Module(name, kind, ShaderLibrary.Build(ShaderTarget.Vulkan, source));
+        private ShaderModule Shader(string name, ShaderKind kind, string source) => Module(name, kind, ShaderLibrary.Build(source));
 
         private ShaderModule Module(string name, ShaderKind kind, string fullSource)
         {
@@ -1635,7 +1636,7 @@ namespace Vertex.Rendering.Vulkan
 
                 try
                 {
-                    built.Module = _compiler.Create(shader.Name, ShaderKind.FragmentShader, ShaderLibrary.Build(ShaderTarget.Vulkan, ShaderLibrary.EffectFragment(shader)));
+                    built.Module = _compiler.Create(shader.Name, ShaderKind.FragmentShader, ShaderLibrary.Build(ShaderLibrary.EffectFragment(shader)));
                 }
                 catch (InvalidOperationException exception)
                 {
@@ -1689,12 +1690,12 @@ namespace Vertex.Rendering.Vulkan
                 try
                 {
                     string source = lit ? ShaderLibrary.LitFragmentWith(surface) : ShaderLibrary.UnlitFragmentWith(surface);
-                    ShaderModule module = _compiler.Create(surface.Name, ShaderKind.FragmentShader, ShaderLibrary.Build(ShaderTarget.Vulkan, source));
+                    ShaderModule module = _compiler.Create(surface.Name, ShaderKind.FragmentShader, ShaderLibrary.Build(source));
                     built.Module = module;
                     VkPipelineDescription description = _sceneDescription(module);
                     if (surface.MovesVertices)
                     {
-                        built.VertexModule = _compiler.Create(surface.Name, ShaderKind.VertexShader, ShaderLibrary.Build(ShaderTarget.Vulkan, ShaderLibrary.MeshVertexWith(surface)));
+                        built.VertexModule = _compiler.Create(surface.Name, ShaderKind.VertexShader, ShaderLibrary.Build(ShaderLibrary.MeshVertexWith(surface)));
                         description.Vertex = built.VertexModule.Value;
                     }
 

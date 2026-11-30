@@ -72,7 +72,7 @@ namespace Vertex.Tests
         private static byte[] CompileForVulkan(string name, string fragment)
         {
             using var compiler = new VkShaderCompiler(null!);
-            return compiler.CompileNow(name, ShaderKind.FragmentShader, ShaderLibrary.Build(ShaderTarget.Vulkan, fragment));
+            return compiler.CompileNow(name, ShaderKind.FragmentShader, ShaderLibrary.Build(fragment));
         }
 
         /// <summary>The fragment shader a shader is drawn with: a surface shader's lit one, or a post effect's.</summary>
@@ -168,7 +168,7 @@ namespace Vertex.Tests
         private static byte[] CompileVertexForVulkan(string name, string vertex)
         {
             using var compiler = new VkShaderCompiler(null!);
-            return compiler.CompileNow(name, ShaderKind.VertexShader, ShaderLibrary.Build(ShaderTarget.Vulkan, vertex));
+            return compiler.CompileNow(name, ShaderKind.VertexShader, ShaderLibrary.Build(vertex));
         }
 
         [Fact]

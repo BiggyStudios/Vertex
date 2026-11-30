@@ -19,7 +19,6 @@ namespace Vertex.Tests
                 Width = 1600,
                 Height = 900,
                 Resizable = false,
-                Renderer = RendererChoice.OpenGL,
                 PhysicsRate = 120,
                 DebugBuild = true
             };
@@ -34,6 +33,9 @@ namespace Vertex.Tests
             Assert.Equal("Old", old.Name);
             Assert.Equal(WindowMode.Windowed, old.WindowMode);
             Assert.Equal(60, old.PhysicsRate);
+
+            // One saved when games could choose OpenGL, which has gone: the choice is passed over.
+            Assert.Equal("Older", PlayerSettings.FromJson("""{ "Name": "Older", "Renderer": "OpenGL" }""").Name);
         }
 
         [Fact]

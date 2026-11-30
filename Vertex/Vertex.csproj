@@ -30,7 +30,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://biggystudios.github.io/Vertex/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/BiggyStudios/Vertex</RepositoryUrl>
-    <PackageTags>game engine;3d;games;vulkan;opengl</PackageTags>
+    <PackageTags>game engine;3d;games;vulkan</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -55,7 +55,7 @@
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL.Soft.Native" Version="1.23.1" />
-    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.MoltenVK.Native" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Shaderc" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Shaderc.Native" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Vulkan" Version="2.23.0" />

@@ -3,7 +3,7 @@ using Silk.NET.Windowing;
 namespace Vertex.Rendering
 {
     /// <summary>
-    /// The contract every graphics API backend (Vulkan, OpenGL, ...) implements.
+    /// The contract every graphics API backend (Vulkan, or a stand-in in tests) implements.
     /// Only <see cref="Renderer"/> talks to the backend, so backends can be swapped
     /// without changing game code, components, meshes, textures or materials.
     /// <para>
@@ -14,7 +14,7 @@ namespace Vertex.Rendering
     /// </summary>
     public interface IRenderBackend : IDisposable
     {
-        /// <summary>A short name for logs and the console, like "Vulkan" or "OpenGL".</summary>
+        /// <summary>A short name for logs and the console, like "Vulkan".</summary>
         string Name { get; }
 
         /// <summary>

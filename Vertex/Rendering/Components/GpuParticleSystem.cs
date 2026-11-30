@@ -9,9 +9,9 @@ namespace Vertex.Rendering
     /// <para>
     /// Unlike <see cref="ParticleSystem"/>, alpha-blended ones aren't sorted back to front, so they suit sparks, embers,
     /// muzzle flashes and other additive effects best, and thin dust or haze where the order hardly shows. Past
-    /// <see cref="ParticleEmitter.MaxParticles"/>, new particles replace the oldest. On graphics APIs without compute
-    /// shaders (OpenGL 3.3, WebGL) the engine runs the same simulation on the CPU instead, so effects look the same
-    /// everywhere. See <see cref="ParticleEmitter"/> for the settings.
+    /// <see cref="ParticleEmitter.MaxParticles"/>, new particles replace the oldest. Where a backend can't simulate them
+    /// (the tests' stand-in) the engine runs the same simulation on the CPU instead, so effects look the same everywhere.
+    /// See <see cref="ParticleEmitter"/> for the settings.
     /// </para>
     /// </summary>
     public class GpuParticleSystem : ParticleEmitter

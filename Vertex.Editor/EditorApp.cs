@@ -527,7 +527,7 @@ namespace Vertex.Editor
                     return
                     [
                         new MenuItem("Controls", ShowControls),
-                        new MenuItem("About Vertex", () => Dialog.Message("About Vertex", "Vertex Editor\nA game engine in C#, drawn with Vulkan or OpenGL."))
+                        new MenuItem("About Vertex", () => Dialog.Message("About Vertex", "Vertex Editor\nA game engine in C#, drawn with Vulkan."))
                     ];
             }
         }

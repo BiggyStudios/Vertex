@@ -1,18 +1,10 @@
 namespace Vertex.Rendering.Shaders
 {
-    /// <summary>Which graphics API a shader is being built for.</summary>
-    internal enum ShaderTarget
-    {
-        OpenGL,
-        Vulkan
-    }
-
     /// <summary>
-    /// The scene and post-processing shaders, written once for both backends. <see cref="Build"/> puts a header in front
-    /// that bridges the APIs: OpenGL 3.3 has no descriptor sets, push constants or locations on what passes between
-    /// stages, and stores depth (and reads its images) differently. Each backend binds the same data the same way:
-    /// <see cref="FrameUniforms"/> at set 0 binding 0, <see cref="MaterialUniforms"/> at set 1, and <see cref="PostUniforms"/>
-    /// as push constants (a uniform struct called <c>post</c> in OpenGL).
+    /// The scene and post-processing shaders. <see cref="Build"/> puts a header in front with the GLSL version and the
+    /// macros they're written with (where each block and texture is bound, how depth is stored). The data is bound the
+    /// same way throughout: <see cref="FrameUniforms"/> at set 0 binding 0, <see cref="MaterialUniforms"/> at set 1, and
+    /// <see cref="PostUniforms"/> as push constants.
     /// <para>
     /// Lighting is done in linear light and kept there (in half-float images) until the end, so very bright things stay
     /// bright: they bloom, and tone mapping rolls them off smoothly. Colours the game picks are sRGB; the CPU converts
@@ -34,7 +26,7 @@ namespace Vertex.Rendering.Shaders
 
         /// <summary>
         /// How much of a canvas pixel a quad covers, 0 to 1: its rounded-rectangle shape (a smooth edge, so curves don't
-        /// look jagged) and its clip rectangle. Shared by both backends' canvas shaders; see <see cref="CanvasQuad"/>.
+        /// look jagged) and its clip rectangle. Used by the canvas shaders; see <see cref="CanvasQuad"/>.
         /// </summary>
         public const string CanvasShape = """
             float roundedBox(vec2 p, vec2 halfSize, float radius)
@@ -84,10 +76,9 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
-        public static string Build(ShaderTarget target, params string[] parts) =>
-            (target == ShaderTarget.Vulkan ? VulkanHeader : OpenGLHeader) + string.Concat(parts);
+        public static string Build(params string[] parts) => Header + string.Concat(parts);
 
-        private const string VulkanHeader = """
+        private const string Header = """
             #version 450
             #define VERTEX_VULKAN 1
             #define UNIFORM_BLOCK(s, b) layout (set = s, binding = b, std140) uniform
@@ -100,21 +91,6 @@ namespace Vertex.Rendering.Shaders
             // 3D passes use a flipped viewport, so the first row of what they draw is the top of the view (+Y).
             #define UV_TO_NDC(uv) vec2((uv).x * 2.0 - 1.0, 1.0 - (uv).y * 2.0)
             #define NDC_TO_UV(ndc) vec2((ndc).x * 0.5 + 0.5, 0.5 - (ndc).y * 0.5)
-
-            """;
-
-        private const string OpenGLHeader = """
-            #version 330 core
-            #define UNIFORM_BLOCK(s, b) layout (std140) uniform
-            #define TEXTURE(s, b) uniform
-            #define VARYING(n)
-            #define VERTEX_ID gl_VertexID
-            // OpenGL stores the projection's 0 to 1 as 0.5 to 1.
-            #define NDC_DEPTH(stored) ((stored) * 2.0 - 1.0)
-            #define STORED_DEPTH(ndc) ((ndc) * 0.5 + 0.5)
-            // Images start at the bottom row.
-            #define UV_TO_NDC(uv) ((uv) * 2.0 - 1.0)
-            #define NDC_TO_UV(ndc) ((ndc) * 0.5 + 0.5)
 
             """;
 
@@ -169,13 +145,8 @@ namespace Vertex.Rendering.Shaders
 
             // Which point and spot lights reach each part of the view (see LightClusters): a word for each cluster, then
             // the lists of lights, four to a word.
-            #ifdef VERTEX_VULKAN
             layout (set = 0, binding = 4, std430) readonly buffer LightClusterData { uint lightClusterWords[]; };
             #define CLUSTER_WORD(i) lightClusterWords[i]
-            #else
-            uniform usamplerBuffer lightClusterWords;
-            #define CLUSTER_WORD(i) texelFetch(lightClusterWords, i).r
-            #endif
 
             // The scene's baked light (see BakedLighting): RGBM, a square root of light over LIGHTMAP_RANGE.
             TEXTURE(0, 5) sampler2D lightmap;
@@ -445,14 +416,9 @@ namespace Vertex.Rendering.Shaders
         // sends towards the camera; FogTotalFragment adds them up from the camera outwards. The scene's shaders then
         // look up what's in front of each thing they draw (fogBetween).
 
-        // Which slices a fog pass draws: push constants in Vulkan, a uniform struct in OpenGL.
+        // Which slices a fog pass draws, in its push constants.
         public const string FogPass = """
-            #ifdef VERTEX_VULKAN
             layout (push_constant) uniform FogPassBlock { vec4 settings; } fogPass;
-            #else
-            struct FogPassBlock { vec4 settings; };
-            uniform FogPassBlock fogPass;
-            #endif
 
             // How far in front of the camera slice boundary t is (t from 0 to the number of slices).
             float sliceDepth(float t)
@@ -713,7 +679,6 @@ namespace Vertex.Rendering.Shaders
         private const string DrawConstants = """
             // Each draw's: where it is, and its baked light (lightmap.x is 1 for the lightmap, lightmap.y 1 for probes;
             // probe is the probes' light round it, for red, green and blue: see ProbeLight).
-            #ifdef VERTEX_VULKAN
             // Each copy's own, from the instance buffer: every copy of a mesh with the same material is one draw.
             layout (location = 8) in vec4 iModel0;
             layout (location = 9) in vec4 iModel1;
@@ -729,30 +694,15 @@ namespace Vertex.Rendering.Shaders
             VARYING(7) flat out vec4 vProbeRed;
             VARYING(8) flat out vec4 vProbeGreen;
             VARYING(9) flat out vec4 vProbeBlue;
-            #else
-            struct DrawBlock { mat4 model; vec4 lightmap; vec4 probe[3]; };
-            uniform DrawBlock draw;
-            #define DRAW_MODEL draw.model
-            #endif
 
             """;
 
-        // The draw's baked light, as the fragment shader reads it: from the vertex shader in Vulkan (where it comes with each
-        // copy), straight from the draw's constants in OpenGL.
+        // The draw's baked light, as the fragment shader reads it: handed on by the vertex shader, which has it with each copy.
         private const string FragmentDrawConstants = """
-            #ifdef VERTEX_VULKAN
             VARYING(6) flat in vec4 vBaked;
             VARYING(7) flat in vec4 vProbeRed;
             VARYING(8) flat in vec4 vProbeGreen;
             VARYING(9) flat in vec4 vProbeBlue;
-            #else
-            struct DrawBlock { mat4 model; vec4 lightmap; vec4 probe[3]; };
-            uniform DrawBlock draw;
-            #define vBaked draw.lightmap
-            #define vProbeRed draw.probe[0]
-            #define vProbeGreen draw.probe[1]
-            #define vProbeBlue draw.probe[2]
-            #endif
 
             """;
 
@@ -802,12 +752,10 @@ namespace Vertex.Rendering.Shaders
             void main()
             {
                 mat4 model = DRAW_MODEL;
-            #ifdef VERTEX_VULKAN
                 vBaked = iLightmap;
                 vProbeRed = iProbeRed;
                 vProbeGreen = iProbeGreen;
                 vProbeBlue = iProbeBlue;
-            #endif
                 vec4 worldPosition = model * vec4(aPosition, 1.0);
 
                 // Normals turn with the object but stay square to its surface however it's stretched: by the cofactors of
@@ -1290,18 +1238,12 @@ namespace Vertex.Rendering.Shaders
 
         // Depth only, as seen from the sun. The light-space and model matrices come already multiplied.
         public const string ShadowVertex = """
-            #ifdef VERTEX_VULKAN
             // Each copy's matrix comes with it, so every copy of a mesh is one draw.
             layout (location = 12) in vec4 iLightModel0;
             layout (location = 13) in vec4 iLightModel1;
             layout (location = 14) in vec4 iLightModel2;
             layout (location = 15) in vec4 iLightModel3;
             #define LIGHT_MODEL mat4(iLightModel0, iLightModel1, iLightModel2, iLightModel3)
-            #else
-            struct ShadowDraw { mat4 lightModel; };
-            uniform ShadowDraw draw;
-            #define LIGHT_MODEL draw.lightModel
-            #endif
 
             layout (location = 0) in vec3 aPosition;
 
@@ -1756,22 +1698,15 @@ namespace Vertex.Rendering.Shaders
 
         // ---- Post-processing ----------------------------------------------------------------------------------------
 
-        // One triangle covering the image. vUV (0, 0) is the image's first row in both APIs, so images read here line up
-        // with the ones being written. In OpenGL, flipY reads upside down, to put the top row first in a render texture.
+        // One triangle covering the image. vUV (0, 0) is the image's first row, so images read here line up with the ones
+        // being written.
         public const string FullscreenVertex = """
             VARYING(0) out vec2 vUV;
-
-            #ifndef VERTEX_VULKAN
-            uniform bool flipY;
-            #endif
 
             void main()
             {
                 vec2 corner = vec2((VERTEX_ID << 1) & 2, VERTEX_ID & 2) * 2.0 - 1.0;
                 vUV = corner * 0.5 + 0.5;
-            #ifndef VERTEX_VULKAN
-                if (flipY) vUV.y = 1.0 - vUV.y;
-            #endif
                 gl_Position = vec4(corner, 0.0, 1.0);
             }
             """;
@@ -1784,13 +1719,8 @@ namespace Vertex.Rendering.Shaders
             TEXTURE(0, 3) sampler2D occlusionImage;
             TEXTURE(0, 4) sampler2D ambientImage;
 
-            #ifdef VERTEX_VULKAN
             layout (push_constant) uniform PostBlock
             {
-            #else
-            struct PostBlock
-            {
-            #endif
                 vec2 texelSize;        // one texel of the source
                 float bloomStrength;
                 float outlines;
@@ -1806,12 +1736,7 @@ namespace Vertex.Rendering.Shaders
                 float orthographic;    // 1 for an orthographic camera, whose depth is linear
                 float transparent;     // 1 to leave where nothing's drawn see-through
                 vec2 fog;              // the fog's density and haze (see fogAmount)
-            #ifdef VERTEX_VULKAN
             } post;
-            #else
-            };
-            uniform PostBlock post;
-            #endif
 
             VARYING(0) in vec2 vUV;
             layout (location = 0) out vec4 FragColor;
@@ -2178,15 +2103,11 @@ namespace Vertex.Rendering.Shaders
 
         // ---- Post effects written for a game (see Shader and PostEffect) --------------------------------------------
 
-        // What a game's post effect can use. Its uv counts from the top-left of the picture in both APIs (OpenGL's images
-        // start at the bottom), and picture() and distanceAt() take the same. Its settings come in shaderValues and its
-        // textures in shaderTexture0 to 3, which each setting's name stands for (see Shader.SetCode).
+        // What a game's post effect can use. Its uv counts from the top-left of the picture, and picture() and distanceAt()
+        // take the same. Its settings come in shaderValues and its textures in shaderTexture0 to 3, which each setting's
+        // name stands for (see Shader.SetCode).
         public const string EffectHeader = Post + """
-            #ifdef VERTEX_VULKAN
             layout (set = 1, binding = 0, std140) uniform EffectData { vec4 shaderValues[16]; };
-            #else
-            uniform vec4 shaderValues[16];
-            #endif
             TEXTURE(1, 1) sampler2D shaderTexture0;
             TEXTURE(1, 2) sampler2D shaderTexture1;
             TEXTURE(1, 3) sampler2D shaderTexture2;
@@ -2195,20 +2116,11 @@ namespace Vertex.Rendering.Shaders
             vec2 screenSize;   // in pixels
             float time;        // seconds since the game started
 
-            vec2 effectToImage(vec2 uv)
-            {
-            #ifdef VERTEX_VULKAN
-                return uv;
-            #else
-                return vec2(uv.x, 1.0 - uv.y);
-            #endif
-            }
-
             // The picture so far, in screen colours (0 to 1).
-            vec4 picture(vec2 uv) { return textureLod(source, effectToImage(uv), 0.0); }
+            vec4 picture(vec2 uv) { return textureLod(source, uv, 0.0); }
 
             // How far from the camera what's drawn at uv is, along its view; very far for the sky.
-            float distanceAt(vec2 uv) { return viewDepth(effectToImage(uv)); }
+            float distanceAt(vec2 uv) { return viewDepth(uv); }
 
             """;
 
@@ -2218,18 +2130,11 @@ namespace Vertex.Rendering.Shaders
             {
                 screenSize = 1.0 / post.texelSize;
                 time = post.time;
-                FragColor = vec4(clamp(effect(effectToImage(vUV)).rgb, 0.0, 1.0), 1.0);
+                FragColor = vec4(clamp(effect(vUV).rgb, 0.0, 1.0), 1.0);
             }
             """;
 
         /// <summary>A game's post effect, built into a whole fragment shader: <see cref="EffectHeader"/>, its code, then a main that calls it.</summary>
         public static string EffectFragment(Shader shader) => EffectHeader + "#line 1\n" + shader.Body + EffectMain;
-
-        /// <summary>
-        /// An OpenGL driver's compile errors with the places in them named by <paramref name="file"/> and line, as Vulkan's
-        /// compiler names them: drivers write "0:4:" (AMD, Intel, Mesa) or "0(4) :" (NVIDIA).
-        /// </summary>
-        public static string WithFileName(string errors, string file) =>
-            System.Text.RegularExpressions.Regex.Replace(errors, @"\b0(?::(\d+):|\((\d+)\)\s*:)", match => $"{file}:{match.Groups[1].Value}{match.Groups[2].Value}:");
     }
 }

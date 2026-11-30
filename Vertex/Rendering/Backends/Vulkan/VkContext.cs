@@ -13,7 +13,8 @@ namespace Vertex.Rendering.Vulkan
 {
     /// <summary>
     /// The Vulkan instance, the chosen GPU and its device and queue, plus helpers for making buffers and images.
-    /// Needs Vulkan 1.3 (dynamic rendering and synchronization2), which every desktop GPU from the last several years has.
+    /// Needs Vulkan 1.3 (dynamic rendering and synchronization2), which every desktop GPU from the last several years has,
+    /// and Macs through MoltenVK.
     /// </summary>
     internal sealed unsafe class VkContext : IDisposable
     {
@@ -43,6 +44,26 @@ namespace Vertex.Rendering.Vulkan
 
         private const string PresentIdExtension = "VK_KHR_present_id";
         private const string PresentWaitExtension = "VK_KHR_present_wait";
+
+        // MoltenVK (Vulkan on macOS) is a "portability" driver, with nearly all of Vulkan: the Vulkan loader only lists
+        // such GPUs when asked to, and one has to be told its few gaps are understood. Asked for wherever they're there.
+        private const string PortabilityEnumerationExtension = "VK_KHR_portability_enumeration";
+        private const string PortabilitySubsetExtension = "VK_KHR_portability_subset";
+
+        private static bool HasInstanceExtension(Vk vk, string name)
+        {
+            uint count = 0;
+            vk.EnumerateInstanceExtensionProperties((byte*)null, &count, null);
+            var extensions = new ExtensionProperties[count];
+            fixed (ExtensionProperties* pointer = extensions) vk.EnumerateInstanceExtensionProperties((byte*)null, &count, pointer);
+
+            foreach (ExtensionProperties extension in extensions)
+            {
+                if (SilkMarshal.PtrToString((nint)extension.ExtensionName) == name) return true;
+            }
+
+            return false;
+        }
 
         // Silk.NET's StructureType doesn't list VK_KHR_present_id's two; these are their values from the Vulkan spec.
         public const StructureType PresentIdType = (StructureType)1000294000;
@@ -93,9 +114,20 @@ namespace Vertex.Rendering.Vulkan
             try
             {
                 Vk vk = Vk.GetApi();
+                bool portability = HasInstanceExtension(vk, PortabilityEnumerationExtension);
+                nint extensionNames = SilkMarshal.StringArrayToPtr(portability ? [PortabilityEnumerationExtension] : []);
                 ApplicationInfo app = new() { SType = StructureType.ApplicationInfo, ApiVersion = Vk.MakeVersion(1, 3) };
-                InstanceCreateInfo info = new() { SType = StructureType.InstanceCreateInfo, PApplicationInfo = &app };
-                if (vk.CreateInstance(&info, null, out Instance instance) != Result.Success)
+                InstanceCreateInfo info = new()
+                {
+                    SType = StructureType.InstanceCreateInfo,
+                    PApplicationInfo = &app,
+                    Flags = portability ? InstanceCreateFlags.EnumeratePortabilityBitKhr : 0,
+                    EnabledExtensionCount = portability ? 1u : 0u,
+                    PpEnabledExtensionNames = (byte**)extensionNames
+                };
+                Result created = vk.CreateInstance(&info, null, out Instance instance);
+                SilkMarshal.Free(extensionNames);
+                if (created != Result.Success)
                 {
                     reason = "no Vulkan 1.3 driver";
                     return false;
@@ -145,6 +177,8 @@ namespace Vertex.Rendering.Vulkan
             var extensions = new List<string>();
             for (int i = 0; i < windowExtensionCount; i++) extensions.Add(SilkMarshal.PtrToString((nint)windowExtensions[i])!);
             if (validation) extensions.Add(ExtDebugUtils.ExtensionName);
+            bool portability = HasInstanceExtension(Vk, PortabilityEnumerationExtension);
+            if (portability) extensions.Add(PortabilityEnumerationExtension);
 
             nint appName = SilkMarshal.StringToPtr("Vertex");
             nint extensionNames = SilkMarshal.StringArrayToPtr(extensions);
@@ -163,6 +197,7 @@ namespace Vertex.Rendering.Vulkan
                 {
                     SType = StructureType.InstanceCreateInfo,
                     PApplicationInfo = &app,
+                    Flags = portability ? InstanceCreateFlags.EnumeratePortabilityBitKhr : 0,
                     EnabledExtensionCount = (uint)extensions.Count,
                     PpEnabledExtensionNames = (byte**)extensionNames,
                     EnabledLayerCount = validation ? 1u : 0u,
@@ -240,9 +275,11 @@ namespace Vertex.Rendering.Vulkan
             PhysicalDevicePresentIdFeaturesKHR presentId = new() { SType = PresentIdFeaturesType, PresentId = true, PNext = &presentWait };
             if (presentTiming) features13.PNext = &presentId;
 
-            nint deviceExtensions = SilkMarshal.StringArrayToPtr(presentTiming
-                ? [KhrSwapchain.ExtensionName, PresentIdExtension, PresentWaitExtension]
-                : [KhrSwapchain.ExtensionName]);
+            var deviceExtensionList = new List<string> { KhrSwapchain.ExtensionName };
+            if (presentTiming) deviceExtensionList.AddRange([PresentIdExtension, PresentWaitExtension]);
+            // A GPU that has only part of Vulkan (MoltenVK on macOS) says so, and must be told it's understood.
+            if (HasDeviceExtension(PhysicalDevice, PortabilitySubsetExtension)) deviceExtensionList.Add(PortabilitySubsetExtension);
+            nint deviceExtensions = SilkMarshal.StringArrayToPtr(deviceExtensionList);
             // Sharper textures on surfaces seen at a slant, wherever the GPU has it (every desktop one does).
             PhysicalDeviceFeatures supported = Vk.GetPhysicalDeviceFeatures(PhysicalDevice);
             PhysicalDeviceFeatures enabled = new() { SamplerAnisotropy = supported.SamplerAnisotropy };
@@ -257,7 +294,7 @@ namespace Vertex.Rendering.Vulkan
                     PEnabledFeatures = &enabled,
                     QueueCreateInfoCount = 1,
                     PQueueCreateInfos = &queueInfo,
-                    EnabledExtensionCount = presentTiming ? 3u : 1u,
+                    EnabledExtensionCount = (uint)deviceExtensionList.Count,
                     PpEnabledExtensionNames = (byte**)deviceExtensions
                 };
 

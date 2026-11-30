@@ -8,7 +8,7 @@ namespace Vertex.Rendering.Vulkan
     /// The images a view is drawn through before it's finished: the scene in linear light (half floats, so bright
     /// things stay bright), the part of it that's soft light from all around (for ambient occlusion to take from), what glows (for bloom), depth,
     /// the occlusion itself, bloom (the bright parts halved again and again), and the finished picture before anti-aliasing.
-    /// One set for the screen and one for each render texture, as they're sized to match. Like the OpenGL backend's GLViewTargets.
+    /// One set for the screen and one for each render texture, as they're sized to match.
     /// </summary>
     internal sealed class VkViewTargets
     {

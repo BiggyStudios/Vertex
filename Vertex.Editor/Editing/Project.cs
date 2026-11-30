@@ -43,9 +43,6 @@ namespace Vertex.Editor.Editing
         [Tooltip("Whether players can resize the window by dragging its edges.")]
         public bool Resizable { get; set; } = true;
 
-        [Tooltip("Which graphics API it uses: Vulkan wherever it can (and OpenGL otherwise), or always OpenGL. Players can still choose, starting it with -vulkan or -opengl.")]
-        public RendererChoice Renderer { get; set; } = RendererChoice.Automatic;
-
         [Header("Physics and graphics")]
         [Tooltip("Physics steps a second. FixedUpdate runs this often.")]
         [Range(10f, 240f)]
@@ -96,7 +93,6 @@ namespace Vertex.Editor.Editing
             Width = Width,
             Height = Height,
             Resizable = Resizable,
-            Renderer = Renderer,
             PhysicsRate = PhysicsRate,
             ShadowResolution = ShadowResolution,
             DebugBuild = DebugBuild

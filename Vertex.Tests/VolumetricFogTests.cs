@@ -78,7 +78,7 @@ namespace Vertex.Tests
 
             foreach ((string name, ShaderKind kind, string source) in shaders)
             {
-                byte[] spirv = compiler.CompileNow(name, kind, ShaderLibrary.Build(ShaderTarget.Vulkan, source));
+                byte[] spirv = compiler.CompileNow(name, kind, ShaderLibrary.Build(source));
                 Assert.NotEmpty(spirv);
             }
         }

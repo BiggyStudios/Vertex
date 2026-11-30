@@ -3,8 +3,8 @@ using Vertex.Rendering.Shaders;
 namespace Vertex.Rendering.Vulkan
 {
     /// <summary>
-    /// The shaders only the Vulkan backend has: the GPU particle simulation (compute shaders, which OpenGL 3.3 lacks) and
-    /// the 2D canvas. The scene and post-processing shaders are shared with OpenGL; see <see cref="ShaderLibrary"/>.
+    /// The shaders kept apart from <see cref="ShaderLibrary"/>'s scene and post-processing ones: the GPU particle
+    /// simulation (compute shaders) and the 2D canvas.
     /// </summary>
     internal static class VkShaderSources
     {
