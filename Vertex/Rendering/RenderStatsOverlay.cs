@@ -24,7 +24,8 @@ namespace Vertex.Rendering
         private double _cpuTotal;
         private double _updateTotal;
         private int _gpuFrames;
-        private long _draws, _culled, _shadowDraws, _lightShadows;
+        private long _draws, _culled, _occluded, _shadowDraws, _lightShadows;
+        private double _occlusionTime;
 
         /// <summary>The key that shows and hides it in a debug build (<see cref="Application.IsDebugBuild"/>).</summary>
         public const Key ToggleKey = Key.F3;
@@ -78,6 +79,8 @@ namespace Vertex.Rendering
             _updateTotal += UpdateMilliseconds;
             _draws += stats.DrawCalls;
             _culled += stats.CulledDrawCalls;
+            _occluded += stats.OccludedDrawCalls;
+            _occlusionTime += stats.OcclusionMilliseconds;
             _shadowDraws += stats.ShadowDrawCalls;
             _lightShadows += stats.LightShadowLayers;
 
@@ -116,7 +119,7 @@ namespace Vertex.Rendering
                 _lines.Add($"GPU ({_renderer.Backend.Name})   not measured");
             }
 
-            _lines.Add($"Draws {_draws / _frames}   culled {_culled / _frames}   shadow {_shadowDraws / _frames}   light shadows redrawn {_lightShadows}");
+            _lines.Add($"Draws {_draws / _frames}   culled {_culled / _frames}   hidden {_occluded / _frames} ({_occlusionTime / _frames:0.00} ms)   shadow {_shadowDraws / _frames}   light shadows redrawn {_lightShadows}");
 
             _text.Clear();
             foreach (string line in _lines) _text.AppendLine(line);
@@ -127,7 +130,8 @@ namespace Vertex.Rendering
             _gpuFrames = 0;
             _cpuTotal = 0;
             _updateTotal = 0;
-            _draws = _culled = _shadowDraws = _lightShadows = 0;
+            _draws = _culled = _occluded = _shadowDraws = _lightShadows = 0;
+            _occlusionTime = 0;
             _passTotals.Clear();
         }
 

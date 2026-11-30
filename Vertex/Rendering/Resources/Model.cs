@@ -89,6 +89,7 @@ namespace Vertex.Rendering
             {
                 root = importer.ProcessNode(scene->MRootNode, null);
                 root.Name = Path.GetFileNameWithoutExtension(path);
+                AddLodGroups(root);
 
                 IReadOnlyList<AnimationClip> clips = scene->MNumAnimations > 0 ? LoadAnimations(full) : [];
                 if (clips.Count > 0 || importer.HasBones)
@@ -101,6 +102,29 @@ namespace Vertex.Rendering
             }, requireComplete: true);
 
             return root!;
+        }
+
+        /// <summary>
+        /// Parts named for their level of detail ("Tree_LOD0", "Tree_LOD1"...) under one parent make it a
+        /// <see cref="LodGroup"/>, most detailed first.
+        /// </summary>
+        internal static void AddLodGroups(GameObject gameObject)
+        {
+            var levels = new List<(int Level, Transform Child)>();
+            foreach (Transform child in gameObject.Transform.Children)
+            {
+                System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(child.GameObject.Name, @"[_ ]?LOD(\d)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (match.Success) levels.Add((int.Parse(match.Groups[1].Value), child));
+            }
+
+            if (levels.Count >= 2 && gameObject.GetComponent<LodGroup>() == null)
+            {
+                levels.Sort((a, b) => a.Level.CompareTo(b.Level));
+                for (int i = 0; i < levels.Count; i++) levels[i].Child.SiblingIndex = i;
+                gameObject.AddComponent<LodGroup>();
+            }
+
+            foreach (Transform child in gameObject.Transform.Children.ToList()) AddLodGroups(child.GameObject);
         }
 
         private unsafe delegate void SceneUse(AssimpScene* scene, Importer importer);

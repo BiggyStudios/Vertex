@@ -52,6 +52,11 @@ namespace Vertex.Rendering
         // The renderers to draw this frame and their meshes as drawn, then what each chunk of them gave (see Collect).
         private readonly List<MeshRenderer> _renderers = new();
         private readonly List<Mesh> _drawnMeshes = new();
+
+        // Renderers under levels of detail not shown from the view being collected (see <see cref="LodGroup"/>), and a list to
+        // gather a level's renderers in.
+        private readonly HashSet<MeshRenderer> _lodHidden = new();
+        private readonly List<MeshRenderer> _lodLevel = new();
         private readonly List<CollectChunk> _chunks = new();
 
         /// <summary>What a chunk of renderers gave: kept from frame to frame to reuse the lists.</summary>
@@ -62,10 +67,12 @@ namespace Vertex.Rendering
             public readonly List<(DrawCall Draw, Vector3 Centre, Vector3 Extents)> Casters = new();
             public readonly List<DrawCall>[] Cascades = Enumerable.Range(0, cascades).Select(_ => new List<DrawCall>()).ToArray();
             public int Culled;
+            public int Occluded;
         }
 
         /// <summary>What every chunk needs to know: the view, and the sun's cascades.</summary>
-        private readonly record struct CollectJob(Frustum Frustum, bool MovingOnly, bool HasShadows, Matrix4x4 SunTurn, Vector3[] LightScales, Vector3[] LightOffsets, Vector3 Eye, Vector3 Forward);
+        private readonly record struct CollectJob(Frustum Frustum, bool MovingOnly, bool HasShadows, Matrix4x4 SunTurn, Vector3[] LightScales, Vector3[] LightOffsets, Vector3 Eye, Vector3 Forward,
+            OcclusionBuffer? Occlusion);
 
         /// <summary>
         /// Renderers <paramref name="from"/> to <paramref name="to"/>: where each is, whether the camera sees it, and which of
@@ -79,6 +86,7 @@ namespace Vertex.Rendering
             chunk.Casters.Clear();
             foreach (List<DrawCall> list in chunk.Cascades) list.Clear();
             chunk.Culled = 0;
+            chunk.Occluded = 0;
 
             for (int i = from; i < to; i++)
             {
@@ -112,6 +120,7 @@ namespace Vertex.Rendering
                 };
 
                 if (!job.Frustum.Intersects(centre, extents)) chunk.Culled++;
+                else if (job.Occlusion != null && job.Occlusion.Hidden(centre, extents)) chunk.Occluded++;
                 else if (transparent) chunk.Transparent.Add((draw, material.SortingOrder, Vector3.Dot(centre - job.Eye, job.Forward)));
                 else (lit ? chunk.Lit : chunk.Unlit).Add(draw);
 
@@ -232,6 +241,27 @@ namespace Vertex.Rendering
         /// </summary>
         public int ShadowResolution { get; set; } = Shaders.ShadowCascades.DefaultResolution;
 
+        /// <summary>
+        /// Whether cameras that ask for it (see <see cref="Camera.OcclusionCulling"/>) leave undrawn what's wholly hidden
+        /// behind big static meshes: a switch for all of them at once (r_occlusion). On to start with.
+        /// </summary>
+        public bool OcclusionCulling { get; set; } = true;
+
+        /// <summary>
+        /// How many triangles of static meshes are drawn each frame to work out what they hide: the nearest, biggest ones
+        /// first. More hides more, for more of the CPU's time.
+        /// </summary>
+        public int OccluderTriangles { get; set; } = 8000;
+
+        // Meshes with more triangles than this are too detailed to be worth drawing to hide things with.
+        private const int _maxOccluderTriangles = 6000;
+
+        // At most this many meshes are drawn to hide things with each frame: the biggest in view.
+        private const int _maxOccluders = 32;
+
+        private readonly OcclusionBuffer _occlusion = new();
+        private readonly List<(float Size, int Index)> _occluders = new();
+
         /// <summary>Framebuffer size in pixels.</summary>
         public int Width { get; private set; }
         public int Height { get; private set; }
@@ -278,6 +308,8 @@ namespace Vertex.Rendering
             Stats.Views = 0;
             Stats.DrawCalls = 0;
             Stats.CulledDrawCalls = 0;
+            Stats.OccludedDrawCalls = 0;
+            Stats.OcclusionMilliseconds = 0;
             Stats.ShadowDrawCalls = 0;
             Stats.LightShadowLayers = 0;
 
@@ -521,6 +553,27 @@ namespace Vertex.Rendering
             _frame.CameraPosition = camera.Transform.WorldPosition;
             _frame.CameraForward = camera.Transform.Forward;
 
+            // Only those on the layers the camera draws.
+            LayerMask layers = camera.CullingMask;
+
+            // Levels of detail: the renderers under each group's levels not shown from here are left out.
+            _lodHidden.Clear();
+            foreach (LodGroup group in scene.FindComponents<LodGroup>()) HideOtherLevels(group, camera, _frame.CameraPosition);
+
+            // Each renderer's mesh first, here on this thread: a skinned one bends itself to its bones when asked.
+            _renderers.Clear();
+            _drawnMeshes.Clear();
+            foreach (MeshRenderer meshRenderer in scene.FindComponents<MeshRenderer>())
+            {
+                if (!layers.Contains(meshRenderer.GameObject.Layer)) continue;
+                if (_lodHidden.Count > 0 && _lodHidden.Contains(meshRenderer)) continue;
+                if (meshRenderer.DrawnMesh is not { } mesh) continue;
+                _renderers.Add(meshRenderer);
+                _drawnMeshes.Add(mesh);
+            }
+
+            var frustum = new Frustum(_frame.ViewMatrix * _frame.ProjectionMatrix);
+
             _baked = scene.Lighting.Baked;
             _frame.Lightmap = _baked?.Lightmap;
             _frame.ShadowMask = _baked?.ShadowMask;
@@ -537,7 +590,6 @@ namespace Vertex.Rendering
 
             // Only what the camera can see is drawn, but anything can cast a shadow into view, so shadow casters are
             // checked against each cascade instead.
-            var frustum = new Frustum(_frame.ViewMatrix * _frame.ProjectionMatrix);
             List<DrawCall>[] casters = _frame.ShadowCasterLists;
             KeepLightsInView(frustum);
             _frame.Clusters.Build(_frame.PointLightList, _frame.ViewMatrix, _frame.ProjectionMatrix);
@@ -547,20 +599,6 @@ namespace Vertex.Rendering
             Matrix4x4 sunTurn = _frame.Cascades.Rotation;
             Vector3[] lightScales = _frame.Cascades.LightScale, lightOffsets = _frame.Cascades.LightOffset;
 
-            // Only those on the layers the camera draws.
-            LayerMask layers = camera.CullingMask;
-
-            // Each renderer's mesh first, here on this thread: a skinned one bends itself to its bones when asked.
-            _renderers.Clear();
-            _drawnMeshes.Clear();
-            foreach (MeshRenderer meshRenderer in scene.FindComponents<MeshRenderer>())
-            {
-                if (!layers.Contains(meshRenderer.GameObject.Layer)) continue;
-                if (meshRenderer.DrawnMesh is not { } mesh) continue;
-                _renderers.Add(meshRenderer);
-                _drawnMeshes.Add(mesh);
-            }
-
             // Then where each is, whether it's seen, and which cascades it shadows: thousands of renderers in a big scene,
             // each on its own, so in chunks on every core. The chunks are put together in order, so the lists come out the
             // same as going through them one by one.
@@ -568,7 +606,11 @@ namespace Vertex.Rendering
             int chunks = Math.Clamp((count + 511) / 512, 1, Environment.ProcessorCount * 2);
             while (_chunks.Count < chunks) _chunks.Add(new CollectChunk(casters.Length));
             int chunkSize = (count + chunks - 1) / Math.Max(chunks, 1);
-            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward);
+            // What the big static meshes hide (see OcclusionBuffer), for cameras that ask.
+            long occlusionStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            OcclusionBuffer? occlusion = OcclusionCulling && camera.OcclusionCulling ? DrawOccluders(camera, frustum, (float)width / height) : null;
+            Stats.OcclusionMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(occlusionStart).TotalMilliseconds;
+            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward, occlusion);
             if (chunks == 1) CollectRange(_chunks[0], 0, count, job);
             else Parallel.For(0, chunks, c => CollectRange(_chunks[c], c * chunkSize, Math.Min(count, (c + 1) * chunkSize), job));
 
@@ -583,6 +625,7 @@ namespace Vertex.Rendering
                 _casters.AddRange(chunk.Casters);
                 for (int cascade = 0; cascade < casters.Length; cascade++) casters[cascade].AddRange(chunk.Cascades[cascade]);
                 Stats.CulledDrawCalls += chunk.Culled;
+                Stats.OccludedDrawCalls += chunk.Occluded;
             }
 
             // And within each, the same material and mesh together, so the backend sets each up once for all its draws.
@@ -629,6 +672,104 @@ namespace Vertex.Rendering
             Vector3 eye = _frame.CameraPosition;
             Vector3 forward = _frame.CameraForward;
             _frame.ParticleList.Sort((a, b) => Vector3.Dot(b.Position - eye, forward).CompareTo(Vector3.Dot(a.Position - eye, forward)));
+        }
+
+        /// <summary>
+        /// Draws the nearest, biggest static meshes in view into the occlusion picture (see <see cref="OcclusionBuffer"/>),
+        /// for the renderers to be checked against; null when it's off or nothing's big enough to hide anything.
+        /// </summary>
+        private OcclusionBuffer? DrawOccluders(Camera camera, in Frustum frustum, float aspect)
+        {
+            _occluders.Clear();
+            Vector3 eye = _frame.CameraPosition;
+            for (int i = 0; i < _renderers.Count; i++)
+            {
+                MeshRenderer renderer = _renderers[i];
+                if (!renderer.Static || renderer is SkinnedMeshRenderer) continue;
+                Mesh mesh = _drawnMeshes[i];
+                if (mesh.Indices.Length / 3 > _maxOccluderTriangles) continue;
+                Material material = renderer.Material;
+                if (material.Transparency != Transparency.None || material.AlphaCutoff > 0f || material.Shader is { MovesVertices: true }) continue;
+
+                renderer.WorldBounds(mesh, out _, out Vector3 centre, out Vector3 extents);
+                if (!frustum.Intersects(centre, extents)) continue;
+
+                // Roughly how much of the view it takes up: small things hide little.
+                float size = extents.Length() / MathF.Max(Vector3.Distance(eye, centre), 0.01f);
+                if (size >= 0.05f) _occluders.Add((size, i));
+            }
+
+            if (_occluders.Count == 0) return null;
+            // The biggest in view, as many as fit the budget...
+            _occluders.Sort((a, b) => b.Size.CompareTo(a.Size));
+            int budget = OccluderTriangles, kept = 0;
+            for (int i = 0; i < _occluders.Count && kept < _maxOccluders; i++)
+            {
+                int triangles = _drawnMeshes[_occluders[i].Index].Indices.Length / 3;
+                if (triangles > budget) continue;
+                budget -= triangles;
+                _occluders[kept++] = _occluders[i];
+            }
+
+            _occluders.RemoveRange(kept, _occluders.Count - kept);
+
+            // ...drawn nearest first, so the furthest find much of their picture already covered and are quicker to draw.
+            Vector3 from = _frame.CameraPosition;
+            _occluders.Sort((a, b) => DistanceTo(a.Index).CompareTo(DistanceTo(b.Index)));
+            float DistanceTo(int index) => Vector3.DistanceSquared(from, _renderers[index].Transform.WorldPosition);
+
+            _occlusion.Begin(_frame.ViewMatrix, _frame.ProjectionMatrix, aspect, camera.NearPlane);
+            foreach ((_, int index) in _occluders)
+            {
+                _occlusion.Draw(_drawnMeshes[index], _renderers[index].Transform.WorldMatrix, _renderers[index].Material.DoubleSided);
+            }
+
+            _occlusion.Finish();
+            return _occlusion.HasOccluders ? _occlusion : null;
+        }
+
+        /// <summary>
+        /// Picks which of <paramref name="group"/>'s levels <paramref name="camera"/> shows, by how much of its picture the
+        /// first level takes up, and leaves the renderers under the others out of this view.
+        /// </summary>
+        private void HideOtherLevels(LodGroup group, Camera camera, Vector3 eye)
+        {
+            IReadOnlyList<Transform> children = group.Transform.Children;
+            int levels = Math.Min(children.Count, LodGroup.MaxLevels);
+            if (levels == 0) return;
+
+            // How big it is: the box round its most detailed level.
+            _lodLevel.Clear();
+            GatherRenderers(children[0], _lodLevel);
+            Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+            foreach (MeshRenderer renderer in _lodLevel)
+            {
+                if (renderer.Mesh is not { } mesh) continue;
+                renderer.WorldBounds(mesh, out _, out Vector3 centre, out Vector3 extents);
+                min = Vector3.Min(min, centre - extents);
+                max = Vector3.Max(max, centre + extents);
+            }
+
+            if (min.X > max.X) return;
+            Vector3 size = max - min;
+            float height = LodGroup.ScreenHeight(camera, eye, (min + max) * 0.5f, MathF.Max(size.X, MathF.Max(size.Y, size.Z)));
+            int level = group.LevelFor(height, levels);
+            group.CurrentLevel = level;
+
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (i != level) GatherRenderers(children[i], _lodHidden);
+            }
+        }
+
+        private static void GatherRenderers<T>(Transform transform, T into) where T : ICollection<MeshRenderer>
+        {
+            foreach (Component component in transform.GameObject.ComponentList)
+            {
+                if (component is MeshRenderer renderer) into.Add(renderer);
+            }
+
+            foreach (Transform child in transform.Children) GatherRenderers(child, into);
         }
 
         // Sprites' and world text's quads as they're gathered, and which renderer each run of them came from, to sort.

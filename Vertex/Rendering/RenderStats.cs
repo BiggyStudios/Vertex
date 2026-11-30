@@ -21,6 +21,12 @@ namespace Vertex.Rendering
         /// <summary>Meshes not drawn because they were out of view.</summary>
         public int CulledDrawCalls { get; internal set; }
 
+        /// <summary>Meshes in view not drawn because they were wholly hidden behind static meshes (see <see cref="Camera.OcclusionCulling"/>).</summary>
+        public int OccludedDrawCalls { get; internal set; }
+
+        /// <summary>Time the CPU spent working out what's hidden (drawing the occlusion picture).</summary>
+        public double OcclusionMilliseconds { get; internal set; }
+
         /// <summary>Meshes drawn into shadow maps, counted once for each cascade they're drawn into.</summary>
         public int ShadowDrawCalls { get; internal set; }
 

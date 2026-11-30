@@ -59,6 +59,17 @@ namespace Vertex.Rendering
         public float OrthographicSize { get; set; } = 5f;
 
         public float NearPlane { get; set; } = 0.1f;
+
+        /// <summary>
+        /// Whether what's wholly hidden behind big static meshes (walls, buildings, hills: see <see cref="MeshRenderer.Static"/>)
+        /// is left undrawn, so a house full of rooms or a city of tall buildings draws only what can be seen. Worked out
+        /// each frame on the CPU (up to about a millisecond), with nothing to bake: worth it where walls hide a lot
+        /// (indoors, narrow streets), not in open country. Off to start with; r_showstats shows how much it hides and
+        /// what it costs.
+        /// </summary>
+        [Tooltip("Skips drawing what's wholly hidden behind big static meshes. Costs up to about a millisecond of CPU: for indoors and dense cities")]
+        public bool OcclusionCulling { get; set; }
+
         public float FarPlane { get; set; } = 1000f;
         public Color ClearColor { get; set; } = Color.CornflowerBlue;
 

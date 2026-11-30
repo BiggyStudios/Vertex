@@ -24,6 +24,7 @@ namespace Vertex.Editor.Gui
             [typeof(Light)] = Icons.Light,
             [typeof(MeshRenderer)] = Icons.Cube,
             [typeof(SkinnedMeshRenderer)] = Icons.Bone,
+            [typeof(LodGroup)] = Icons.Tree,
             [typeof(Vertex.Animation.Animator)] = Icons.Keyframes,
             [typeof(Vertex.Animation.TwoBoneIK)] = Icons.Reach,
             [typeof(Vertex.Animation.LookAtIK)] = Icons.Eye,

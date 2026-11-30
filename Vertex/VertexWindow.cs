@@ -93,6 +93,8 @@ namespace Vertex
                 () => _stats.Visible ? 1f : 0f, value => _stats.Visible = value >= 0.5f);
             DevConsole.AddVariable("r_shadowresolution", "How detailed the sun's shadows are: 2048 normally, 1024 for faster drawing on integrated graphics (from 256 to 4096).",
                 () => Renderer.ShadowResolution, value => Renderer.ShadowResolution = Math.Clamp((int)value, 256, 4096));
+            DevConsole.AddVariable("r_occlusion", "Whether what's wholly hidden behind big static meshes is left undrawn (occlusion culling). 1 on, 0 off.",
+                () => Renderer.OcclusionCulling ? 1f : 0f, value => Renderer.OcclusionCulling = value >= 0.5f);
 
             // A debug build's console opens whether or not the game gives it a font (its own Load can still change it).
             if (Application.IsDebugBuild)
