@@ -397,6 +397,13 @@ namespace Vertex.Editor.Editing
                 if (parts.Any(p => p is "bin" or "obj" || p.StartsWith('.'))) continue;
                 if (Path.GetExtension(file).ToLowerInvariant() is ".cs" or ".csproj") continue;
                 yield return (relative, file);
+
+                // A texture to be compressed takes its compressed copy with it, made now if it isn't kept already, so the game
+                // never waits for one.
+                if (AssetDatabase.KindOf(file) == AssetKind.Texture && Rendering.TextureCompressor.BuiltCopyFor(file) is { } compressed)
+                {
+                    yield return (relative + Rendering.TextureCompressor.BuiltExtension, compressed);
+                }
             }
         }
 

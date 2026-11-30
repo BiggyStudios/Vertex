@@ -151,7 +151,8 @@ namespace Vertex.Editor.Panels
                     Ui.Text(new Rect(x, y, width, 20f), $"{size.Width} × {size.Height} pixels", Theme.TextDim);
                     y += 26f;
                     Ui.Text(new Rect(x, y, width, 20f), "Drag onto a texture slot, or onto an object in the scene.", Theme.TextFaint, size: Theme.SmallTextSize);
-                    y += 24f;
+                    y += 30f;
+                    y = TextureSettingsOf(asset.Path, size, x, y, width);
                     break;
                 }
 
@@ -217,6 +218,69 @@ namespace Vertex.Editor.Panels
         }
 
         /// <summary>A small faint note, wrapped onto as many lines as it takes. Returns where it ends.</summary>
+        // Each texture's settings as shown, and as last saved, by path.
+        private readonly Dictionary<string, (TextureSettings Shown, string Saved)> _textureSettings = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// A texture file's settings (see <see cref="TextureSettings"/>): changed in place, undoable, saved beside it as they
+        /// change and given to the texture if it's loaded, so the scene shows them at once. Returns where they end.
+        /// </summary>
+        private float TextureSettingsOf(string path, (int Width, int Height) size, float x, float y, float width)
+        {
+            if (!_textureSettings.TryGetValue(path, out var entry))
+            {
+                TextureSettings read = TextureSettings.For(path);
+                entry = (read, read.ToJson());
+                _textureSettings[path] = entry;
+            }
+
+            TextureSettings settings = entry.Shown;
+            Ui.Text(new Rect(x, y, width, 22f), "Settings", Theme.Text, bold: true);
+            y += 28f;
+            y = _grid.Draw(settings, x, y, width);
+
+            // Changed (or undone): saved, and the loaded texture follows.
+            string json = settings.ToJson();
+            if (json != entry.Saved)
+            {
+                bool resized = TextureSettings.FromJson(entry.Saved).MaxSize != settings.MaxSize;
+                _textureSettings[path] = (settings, json);
+                try
+                {
+                    settings.Save(path);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    _context.Notify($"Couldn't save the texture's settings: {exception.Message}");
+                }
+
+                if (Assets.LoadedTexture(path) is { } loaded)
+                {
+                    if (resized) loaded.Reload(settings);
+                    else settings.ApplyTo(loaded);
+                }
+            }
+
+            // What it takes on the graphics card, and whether compressing is still going on.
+            int shownWidth = size.Width, shownHeight = size.Height;
+            while ((shownWidth > settings.MaxSize || shownHeight > settings.MaxSize) && (shownWidth > 1 || shownHeight > 1))
+            {
+                shownWidth = Math.Max(shownWidth / 2, 1);
+                shownHeight = Math.Max(shownHeight / 2, 1);
+            }
+
+            double bytes = (double)shownWidth * shownHeight * (settings.Mipmaps ? 4.0 / 3.0 : 1.0);
+            double full = bytes * 4, compressed = settings.Compression == TextureCompression.None ? full
+                : settings.NormalMap || settings.Compression == TextureCompression.HighQuality ? bytes : bytes * 0.5;
+            static string Megabytes(double b) => b >= 1048576 ? $"{b / 1048576:0.#} MB" : $"{Math.Max(b / 1024, 1):0} KB";
+            string memory = settings.Compression == TextureCompression.None
+                ? $"{shownWidth} × {shownHeight} on the graphics card: {Megabytes(full)}"
+                : $"{shownWidth} × {shownHeight} on the graphics card: about {Megabytes(compressed)} compressed ({Megabytes(full)} as it is)";
+            if (settings.Compression != TextureCompression.None && Assets.LoadedTexture(path) is { Compressed: null }) memory += "  ·  compressing…";
+            Ui.Text(new Rect(x, y + 4f, width, 18f), memory, Theme.TextFaint, size: Theme.SmallTextSize);
+            return y + 28f;
+        }
+
         private static float Note(string text, float x, float y, float width)
         {
             foreach (string line in Ui.Wrap(text, width, Theme.SmallTextSize))

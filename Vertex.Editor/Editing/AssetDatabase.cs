@@ -135,7 +135,7 @@ namespace Vertex.Editor.Editing
             {
                 entries.AddRange(Directory.GetDirectories(folder).Where(d => !Path.GetFileName(d).StartsWith('.')).OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
                     .Select(d => new AssetEntry(d, AssetKind.Folder)));
-                entries.AddRange(Directory.GetFiles(folder).Where(f => !Path.GetFileName(f).StartsWith('.')).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                entries.AddRange(Directory.GetFiles(folder).Where(f => !Path.GetFileName(f).StartsWith('.') && !IsSettingsFile(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                     .Select(f => new AssetEntry(f, KindOf(f))));
             }
             catch (Exception)
@@ -157,7 +157,7 @@ namespace Vertex.Editor.Editing
 
             try
             {
-                _all = Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories).Select(f => new AssetEntry(f, KindOf(f))).ToList();
+                _all = Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories).Where(f => !IsSettingsFile(f)).Select(f => new AssetEntry(f, KindOf(f))).ToList();
             }
             catch (Exception)
             {
@@ -222,6 +222,13 @@ namespace Vertex.Editor.Editing
         }
 
         private bool _modelAnimationsRead;
+
+        /// <summary>
+        /// A file kept for another, not shown: a texture's settings ("Brick.png.texture", see <see cref="Rendering.TextureSettings"/>),
+        /// which follow it when it's moved, copied or deleted.
+        /// </summary>
+        public static bool IsSettingsFile(string path) =>
+            path.EndsWith(Rendering.TextureSettings.Extension, StringComparison.OrdinalIgnoreCase) && KindOfFile(path[..^Rendering.TextureSettings.Extension.Length]) == AssetKind.Texture;
 
         public static AssetKind KindOf(string path)
         {

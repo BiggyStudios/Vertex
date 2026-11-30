@@ -98,6 +98,9 @@ namespace Vertex.Rendering.Vulkan
         /// <summary>How sharply textures can be filtered on surfaces seen at a slant (anisotropic filtering); 1 if the GPU can't.</summary>
         public readonly float MaxAnisotropy = 1f;
 
+        /// <summary>Whether the GPU can sample block-compressed textures (BC1 to BC7): every desktop GPU, and Apple silicon.</summary>
+        public readonly bool SupportsBlockCompression;
+
         private readonly PhysicalDeviceMemoryProperties _memory;
         private readonly ExtDebugUtils? _debugUtils;
         private readonly DebugUtilsMessengerEXT _messenger;
@@ -282,8 +285,10 @@ namespace Vertex.Rendering.Vulkan
             nint deviceExtensions = SilkMarshal.StringArrayToPtr(deviceExtensionList);
             // Sharper textures on surfaces seen at a slant, wherever the GPU has it (every desktop one does).
             PhysicalDeviceFeatures supported = Vk.GetPhysicalDeviceFeatures(PhysicalDevice);
-            PhysicalDeviceFeatures enabled = new() { SamplerAnisotropy = supported.SamplerAnisotropy };
-            if (supported.SamplerAnisotropy) MaxAnisotropy = MathF.Min(8f, Properties.Limits.MaxSamplerAnisotropy);
+            // And compressed textures (see Texture.Compression), wherever it can sample them.
+            PhysicalDeviceFeatures enabled = new() { SamplerAnisotropy = supported.SamplerAnisotropy, TextureCompressionBC = supported.TextureCompressionBC };
+            if (supported.SamplerAnisotropy) MaxAnisotropy = MathF.Min(16f, Properties.Limits.MaxSamplerAnisotropy);
+            SupportsBlockCompression = supported.TextureCompressionBC;
 
             try
             {
@@ -559,10 +564,34 @@ namespace Vertex.Rendering.Vulkan
                 AddressModeW = address,
                 MaxLod = mipmaps ? Vk.LodClampNone : 0f,
                 AnisotropyEnable = anisotropic && MaxAnisotropy > 1f,
-                MaxAnisotropy = anisotropic ? MaxAnisotropy : 1f,
+                MaxAnisotropy = anisotropic ? MathF.Min(8f, MaxAnisotropy) : 1f,
                 CompareEnable = compare,
                 CompareOp = CompareOp.LessOrEqual,
                 BorderColor = BorderColor.FloatOpaqueWhite
+            };
+            Check(Vk.CreateSampler(Device, &info, null, out Sampler sampler), "create a sampler");
+            return sampler;
+        }
+
+        /// <summary>
+        /// A sampler for textures with their own settings: <paramref name="filter"/> between pixels, <paramref name="mipmapMode"/>
+        /// between smaller copies (none if not <paramref name="mipmaps"/>), and up to <paramref name="anisotropy"/> (1 for off).
+        /// </summary>
+        public Sampler CreateSampler(Filter filter, SamplerMipmapMode mipmapMode, SamplerAddressMode address, bool mipmaps, float anisotropy)
+        {
+            anisotropy = MathF.Min(anisotropy, MaxAnisotropy);
+            SamplerCreateInfo info = new()
+            {
+                SType = StructureType.SamplerCreateInfo,
+                MagFilter = filter,
+                MinFilter = filter,
+                MipmapMode = mipmapMode,
+                AddressModeU = address,
+                AddressModeV = address,
+                AddressModeW = address,
+                MaxLod = mipmaps ? Vk.LodClampNone : 0f,
+                AnisotropyEnable = anisotropy > 1f,
+                MaxAnisotropy = MathF.Max(anisotropy, 1f)
             };
             Check(Vk.CreateSampler(Device, &info, null, out Sampler sampler), "create a sampler");
             return sampler;

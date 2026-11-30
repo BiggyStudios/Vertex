@@ -48,11 +48,39 @@ namespace Vertex.Rendering.Vulkan
             public long WrittenFrame = -1;
         }
 
-        /// <summary>The GPU copy of a <see cref="Texture"/>, with mipmaps.</summary>
-        private sealed class VkTexture(VkImageResource image, int version)
+        /// <summary>
+        /// The GPU copy of a <see cref="Texture"/>: its pixels with mipmaps (if it has them), or its compressed copy once
+        /// that's made. Made again when either changes shape.
+        /// </summary>
+        private sealed class VkTexture(VkImageResource image, int version, CompressedTexture? compressed, bool mipmaps)
         {
             public VkImageResource Image = image;
             public int Version = version;
+            public readonly CompressedTexture? Compressed = compressed;
+            public readonly bool Mipmaps = mipmaps;
+        }
+
+        // Samplers for textures' own settings (see Texture.Wrap), made as they're first needed.
+        private readonly Dictionary<(TextureWrap Wrap, TextureFilter Filter, int Anisotropy, bool Mipmaps), Sampler> _samplers = new();
+
+        /// <summary>The sampler for a material's texture, as its settings say (the usual one for none).</summary>
+        private Sampler SamplerFor(Texture? texture)
+        {
+            if (texture == null || texture is RenderTexture) return _repeatSampler;
+
+            var key = (texture.Wrap, texture.Filter, texture.Filter == TextureFilter.Point ? 1 : texture.Anisotropy, texture.Mipmaps);
+            if (_samplers.TryGetValue(key, out Sampler sampler)) return sampler;
+
+            SamplerAddressMode address = texture.Wrap switch
+            {
+                TextureWrap.Clamp => SamplerAddressMode.ClampToEdge,
+                TextureWrap.Mirror => SamplerAddressMode.MirroredRepeat,
+                _ => SamplerAddressMode.Repeat
+            };
+            sampler = _context.CreateSampler(texture.Filter == TextureFilter.Point ? Filter.Nearest : Filter.Linear,
+                texture.Filter == TextureFilter.Trilinear ? SamplerMipmapMode.Linear : SamplerMipmapMode.Nearest, address, texture.Mipmaps, key.Item3);
+            _samplers.Add(key, sampler);
+            return sampler;
         }
 
         /// <summary>The GPU side of a <see cref="RenderTexture"/>: the finished picture, and the images it's drawn through.</summary>
@@ -261,7 +289,7 @@ namespace Vertex.Rendering.Vulkan
             // White, already premultiplied, for untextured canvas shapes and images a pass doesn't use; and the shadow
             // maps start fully lit, so they're ready to be read before anything's drawn into them.
             _white = new VkTexture(_context.CreateImage(1, 1, Format.R8G8B8A8Unorm,
-                ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit), 0);
+                ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit), 0, null, false);
             // Two layers, so it's viewed as an array, as the shaders read the fog.
             _noFog = _context.CreateImage(1, 1, Format.R8G8B8A8Unorm, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, layers: 2);
             _context.RunNow(commands =>
@@ -1056,18 +1084,36 @@ namespace Vertex.Rendering.Vulkan
         {
             if (texture is RenderTexture renderTexture) return GetRenderTarget(renderTexture, commands).Color;
 
-            if (!_textures.TryGetValue(texture, out VkTexture? existing))
+            // Its compressed copy once it's ready (and the GPU can use it), otherwise its pixels.
+            CompressedTexture? compressed = _context.SupportsBlockCompression ? texture.Compressed : null;
+            bool fresh = !_textures.TryGetValue(texture, out VkTexture? existing);
+            if (fresh || existing!.Compressed != compressed || existing.Mipmaps != texture.Mipmaps ||
+                (compressed == null && (existing.Image.Width != texture.Width || existing.Image.Height != texture.Height)))
             {
-                uint mips = (uint)Math.Floor(Math.Log2(Math.Max(texture.Width, texture.Height))) + 1;
-                VkImageResource image = _context.CreateImage(texture.Width, texture.Height, Format.R8G8B8A8Unorm,
-                    ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit, mips);
-                Upload(commands, image, texture.Pixels, _frame.DeleteLater);
+                if (existing != null)
+                {
+                    VkImageResource old = existing.Image;
+                    _frame.DeleteLater(() => old.Destroy(_context));
+                }
 
-                existing = new VkTexture(image, texture.Version);
-                _textures.Add(texture, existing);
-                texture.Disposed += OnTextureDisposed;
+                VkImageResource image;
+                if (compressed != null)
+                {
+                    image = UploadCompressed(commands, compressed);
+                }
+                else
+                {
+                    uint mips = texture.Mipmaps ? (uint)Math.Floor(Math.Log2(Math.Max(texture.Width, texture.Height))) + 1 : 1;
+                    image = _context.CreateImage(texture.Width, texture.Height, Format.R8G8B8A8Unorm,
+                        ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit, mips);
+                    Upload(commands, image, texture.Pixels, _frame.DeleteLater);
+                }
+
+                existing = new VkTexture(image, texture.Version, compressed, texture.Mipmaps);
+                _textures.AddOrUpdate(texture, existing);
+                if (fresh) texture.Disposed += OnTextureDisposed;
             }
-            else if (existing.Version != texture.Version)
+            else if (existing.Version != texture.Version && compressed == null)
             {
                 // Changed since it was uploaded (a font atlas that gained new letters, say).
                 Upload(commands, existing.Image, texture.Pixels, _frame.DeleteLater);
@@ -1121,6 +1167,46 @@ namespace Vertex.Rendering.Vulkan
             _context.Vk.CmdClearColorImage(commands, color.Image, ImageLayout.TransferDstOptimal, &black, 1, &range);
             _context.Transition(commands, color, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
             return color;
+        }
+
+        /// <summary>An image holding a compressed texture: every level copied in as it was made (blocks can't be shrunk on the GPU).</summary>
+        private VkImageResource UploadCompressed(CommandBuffer commands, CompressedTexture texture)
+        {
+            Format format = texture.Format switch
+            {
+                CompressedFormat.Bc1 => Format.BC1RgbaUnormBlock,
+                CompressedFormat.Bc3 => Format.BC3UnormBlock,
+                CompressedFormat.Bc5 => Format.BC5UnormBlock,
+                _ => Format.BC7UnormBlock
+            };
+            uint levels = (uint)texture.Levels.Length;
+            VkImageResource image = _context.CreateImage(texture.Width, texture.Height, format, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, levels);
+
+            long total = texture.Levels.Sum(level => (long)level.Length);
+            VkBufferResource staging = _context.CreateBuffer((ulong)total, BufferUsageFlags.TransferSrcBit,
+                MemoryPropertyFlags.HostVisibleBit | MemoryPropertyFlags.HostCoherentBit);
+            BufferImageCopy* copies = stackalloc BufferImageCopy[(int)levels];
+            ulong offset = 0;
+            for (int level = 0; level < levels; level++)
+            {
+                byte[] blocks = texture.Levels[level];
+                blocks.AsSpan().CopyTo(new Span<byte>((byte*)staging.Mapped + offset, blocks.Length));
+                copies[level] = new BufferImageCopy
+                {
+                    BufferOffset = offset,
+                    ImageSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)level, 0, 1),
+                    ImageExtent = new Extent3D((uint)Math.Max(texture.Width >> level, 1), (uint)Math.Max(texture.Height >> level, 1), 1)
+                };
+                offset += (ulong)blocks.Length;
+            }
+
+            _context.TransitionMips(commands, image, 0, levels, ImageLayout.Undefined, ImageLayout.TransferDstOptimal, Stage.None, Stage.TransferWrite);
+            _context.Vk.CmdCopyBufferToImage(commands, staging.Buffer, image.Image, ImageLayout.TransferDstOptimal, levels, copies);
+            _context.TransitionMips(commands, image, 0, levels, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
+            image.Layout = ImageLayout.ShaderReadOnlyOptimal;
+
+            _frame.DeleteLater(() => staging.Destroy(_context));
+            return image;
         }
 
         /// <summary>Copies <paramref name="pixels"/> into mip level 0, then makes the smaller levels from it.</summary>
@@ -1327,10 +1413,10 @@ namespace Vertex.Rendering.Vulkan
             (VkBuffer buffer, ulong offset) = _frame.Uploads.Write(in data);
             set = _frame.Descriptors.Allocate(_materialSetLayout);
             VkDescriptors.WriteBuffer(_context, set, 0, DescriptorType.UniformBuffer, buffer, offset, (ulong)sizeof(MaterialUniforms));
-            VkDescriptors.WriteImage(_context, set, 1, TextureImage(material.Texture).View, _repeatSampler);
-            VkDescriptors.WriteImage(_context, set, 2, TextureImage(material.NormalMap).View, _repeatSampler);
+            VkDescriptors.WriteImage(_context, set, 1, TextureImage(material.Texture).View, SamplerFor(material.Texture));
+            VkDescriptors.WriteImage(_context, set, 2, TextureImage(material.NormalMap).View, SamplerFor(material.NormalMap));
             Texture[]? textures = surface?.PackTextures(material.Values);
-            for (int i = 0; i < Rendering.Shader.MaxTextures; i++) VkDescriptors.WriteImage(_context, set, (uint)(3 + i), TextureImage(textures?[i]).View, _repeatSampler);
+            for (int i = 0; i < Rendering.Shader.MaxTextures; i++) VkDescriptors.WriteImage(_context, set, (uint)(3 + i), TextureImage(textures?[i]).View, SamplerFor(textures?[i]));
             _materialSets.Add(material, set);
             return set;
         }
@@ -1847,7 +1933,7 @@ namespace Vertex.Rendering.Vulkan
             (VkBuffer buffer, ulong offset) = _frame.Uploads.Write<Vector4>(values);
             sets[1] = _frame.Descriptors.Allocate(_effectSetLayout);
             VkDescriptors.WriteBuffer(_context, sets[1], 0, DescriptorType.UniformBuffer, buffer, offset, (ulong)(values.Length * sizeof(Vector4)));
-            for (int i = 0; i < textures.Length; i++) VkDescriptors.WriteImage(_context, sets[1], (uint)(1 + i), TextureImage(textures[i]).View, _repeatSampler);
+            for (int i = 0; i < textures.Length; i++) VkDescriptors.WriteImage(_context, sets[1], (uint)(1 + i), TextureImage(textures[i]).View, SamplerFor(textures[i]));
 
             _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, pipeline);
             VkPipelines.SetViewport(_context, commands, width, height, flipped: false);
@@ -2003,6 +2089,7 @@ namespace Vertex.Rendering.Vulkan
             }
 
             foreach (Pipeline look in _standardLooks.Values) _context.Vk.DestroyPipeline(_context.Device, look, null);
+            foreach (Sampler sampler in _samplers.Values) _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             foreach (ShaderModule shader in _shaders) _context.Vk.DestroyShaderModule(_context.Device, shader, null);
             foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout })

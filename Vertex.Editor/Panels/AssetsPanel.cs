@@ -745,6 +745,10 @@ namespace Vertex.Editor.Panels
             if (entry.Kind == AssetKind.Folder) Directory.Move(entry.Path, target);
             else File.Move(entry.Path, target);
 
+            // A texture's settings go with it.
+            string settings = entry.Path + TextureSettings.Extension;
+            if (entry.Kind == AssetKind.Texture && File.Exists(settings)) File.Move(settings, target + TextureSettings.Extension, overwrite: true);
+
             // What was loaded from it follows it, so what uses it (a script's graph, a scene's prefabs) still does.
             Assets.Moved(entry.Path, target);
             _context.FileMoved(entry.Path, target);
@@ -766,6 +770,7 @@ namespace Vertex.Editor.Panels
                 {
                     string path = Unique(Path.Combine(Path.GetDirectoryName(entry.Path)!, entry.NameWithoutExtension + " copy"), Path.GetExtension(entry.Path));
                     File.Copy(entry.Path, path);
+                    if (entry.Kind == AssetKind.Texture && File.Exists(entry.Path + TextureSettings.Extension)) File.Copy(entry.Path + TextureSettings.Extension, path + TextureSettings.Extension);
                     copies.Add(new AssetEntry(path, entry.Kind));
                 }
                 catch (Exception exception)
@@ -805,6 +810,7 @@ namespace Vertex.Editor.Panels
                     if (entry.Kind == AssetKind.Sound) SoundPreview.Forget(entry.Path);
                     if (!File.Exists(entry.Path) && !Directory.Exists(entry.Path)) continue;
                     RecycleBin.Move(entry.Path);
+                    if (entry.Kind == AssetKind.Texture && File.Exists(entry.Path + TextureSettings.Extension)) RecycleBin.Move(entry.Path + TextureSettings.Extension);
 
                     Assets.Forget(entry.Path);
                     Thumbnails.Forget(entry.Path);

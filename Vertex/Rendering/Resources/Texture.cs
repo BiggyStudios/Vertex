@@ -11,7 +11,7 @@ namespace Vertex.Rendering
         public int Height { get; private protected set; }
 
         /// <summary>Width * Height * 4 bytes (RGBA), top row first. Empty for a <see cref="RenderTexture"/>, which only exists on the GPU.</summary>
-        public byte[] Pixels { get; }
+        public byte[] Pixels { get; private set; }
 
         /// <summary>Raised by <see cref="Dispose"/> so renderers can free their GPU copy.</summary>
         public event Action<Texture>? Disposed;
@@ -38,13 +38,157 @@ namespace Vertex.Rendering
             Pixels = [];
         }
 
-        /// <summary>Loads a PNG, JPG, BMP, TGA, GIF or HDR file.</summary>
+        /// <summary>
+        /// Loads a PNG, JPG, BMP, TGA, GIF or HDR file, with the settings kept beside it (see <see cref="TextureSettings"/>):
+        /// shrunk to its <see cref="TextureSettings.MaxSize"/>, wrapped, smoothed and compressed as they say.
+        /// </summary>
         public static Texture Load(string path)
+        {
+            TextureSettings settings = TextureSettings.For(path);
+            (int width, int height, byte[] pixels) = Decode(path, settings.MaxSize);
+            var texture = new Texture(width, height, pixels) { Source = Path.GetFullPath(path) };
+            settings.ApplyTo(texture);
+            return texture;
+        }
+
+        /// <summary>The picture in <paramref name="path"/>, halved until neither side is over <paramref name="maxSize"/>.</summary>
+        internal static (int Width, int Height, byte[] Pixels) Decode(string path, int maxSize)
         {
             using Stream stream = AssetFiles.OpenRead(path);
             ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
-            return new Texture(image.Width, image.Height, image.Data) { Source = Path.GetFullPath(path) };
+            int width = image.Width, height = image.Height;
+            byte[] pixels = image.Data;
+            while ((width > maxSize || height > maxSize) && (width > 1 || height > 1)) (width, height, pixels) = Halve(width, height, pixels);
+            return (width, height, pixels);
         }
+
+        /// <summary>A picture half the size each way, each pixel the average of the (up to) four it covers.</summary>
+        internal static (int Width, int Height, byte[] Pixels) Halve(int width, int height, byte[] pixels)
+        {
+            int halfWidth = Math.Max(width / 2, 1), halfHeight = Math.Max(height / 2, 1);
+            byte[] half = new byte[halfWidth * halfHeight * 4];
+            for (int y = 0; y < halfHeight; y++)
+            {
+                int y0 = Math.Min(y * 2, height - 1), y1 = Math.Min(y * 2 + 1, height - 1);
+                for (int x = 0; x < halfWidth; x++)
+                {
+                    int x0 = Math.Min(x * 2, width - 1), x1 = Math.Min(x * 2 + 1, width - 1);
+                    for (int c = 0; c < 4; c++)
+                    {
+                        int sum = pixels[(y0 * width + x0) * 4 + c] + pixels[(y0 * width + x1) * 4 + c] +
+                                  pixels[(y1 * width + x0) * 4 + c] + pixels[(y1 * width + x1) * 4 + c];
+                        half[(y * halfWidth + x) * 4 + c] = (byte)((sum + 2) / 4);
+                    }
+                }
+            }
+
+            return (halfWidth, halfHeight, half);
+        }
+
+        /// <summary>
+        /// Reads the texture's file again with new <paramref name="settings"/>: for an editor, when its largest size
+        /// changes. Everything using it sees the change.
+        /// </summary>
+        public void Reload(TextureSettings settings)
+        {
+            if (Source == null || this is RenderTexture) return;
+            (int width, int height, byte[] pixels) = Decode(Source, settings.MaxSize);
+            Width = width;
+            Height = height;
+            Pixels = pixels;
+            Version++;
+            settings.ApplyTo(this);
+            TextureCompressor.Request(this);
+        }
+
+        /// <summary>What it does past its edges: tiles (Repeat), stretches its edge pixels (Clamp) or tiles mirrored (Mirror).</summary>
+        public TextureWrap Wrap { get; set; } = TextureWrap.Repeat;
+
+        /// <summary>How it's smoothed: crisp pixels (Point), or smoothed (Bilinear, or Trilinear, the smoothest).</summary>
+        public TextureFilter Filter { get; set; } = TextureFilter.Trilinear;
+
+        /// <summary>
+        /// How sharp it stays seen at a slant (a floor stretching away), from 1 (blurry) to 16 (sharpest, a little more
+        /// work for the graphics card). 8 to start with.
+        /// </summary>
+        public int Anisotropy
+        {
+            get => _anisotropy;
+            set => _anisotropy = Math.Clamp(value, 1, 16);
+        }
+
+        private int _anisotropy = 8;
+
+        /// <summary>
+        /// Whether it has smaller copies of itself for far away (mipmaps), so distant surfaces don't shimmer. On for
+        /// nearly everything; off for a picture only ever seen at its own size.
+        /// </summary>
+        public bool Mipmaps
+        {
+            get => _mipmaps;
+            set
+            {
+                if (_mipmaps == value) return;
+                _mipmaps = value;
+                TextureCompressor.Request(this);
+            }
+        }
+
+        private bool _mipmaps = true;
+
+        /// <summary>
+        /// Whether it's a normal map (see <see cref="Material.NormalMap"/>): then it's compressed as one, keeping the two
+        /// directions it needs sharp.
+        /// </summary>
+        public bool IsNormalMap
+        {
+            get => _isNormalMap;
+            set
+            {
+                if (_isNormalMap == value) return;
+                _isNormalMap = value;
+                TextureCompressor.Request(this);
+            }
+        }
+
+        private bool _isNormalMap;
+
+        /// <summary>
+        /// How it's kept on the graphics card: as it is, or compressed to a quarter of the memory or less (see
+        /// <see cref="TextureCompression"/>). Compressing takes a moment, so it's done in the background the first time
+        /// and kept, so it's quick after that; built games have theirs done when they're built. Until it's ready the
+        /// texture is drawn as it is, as it is on graphics cards without the usual compression.
+        /// </summary>
+        public TextureCompression Compression
+        {
+            get => _compression;
+            set
+            {
+                if (_compression == value) return;
+                _compression = value;
+                TextureCompressor.Request(this);
+            }
+        }
+
+        private TextureCompression _compression;
+
+        /// <summary>The compressed copy for the graphics card, once it's made: null until then, and when it isn't compressed.</summary>
+        internal CompressedTexture? Compressed
+        {
+            get => Volatile.Read(ref _compressed);
+            set => Volatile.Write(ref _compressed, value);
+        }
+
+        private CompressedTexture? _compressed;
+
+        /// <summary>The compressed copy last asked for (its key), so one finished after the texture changed again isn't used.</summary>
+        internal string? WantedCompression
+        {
+            get => Volatile.Read(ref _wantedCompression);
+            set => Volatile.Write(ref _wantedCompression, value);
+        }
+
+        private string? _wantedCompression;
 
         /// <summary>
         /// The file the texture was loaded from, so a saved scene can refer to it instead of keeping its pixels. Null for
@@ -131,6 +275,7 @@ namespace Vertex.Rendering
             }
 
             Version++;
+            if (Compression != TextureCompression.None) TextureCompressor.Request(this);
         }
 
         /// <summary>Frees the GPU copy. The texture is uploaded again if it is used afterwards.</summary>

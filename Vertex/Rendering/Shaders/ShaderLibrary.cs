@@ -902,9 +902,10 @@ namespace Vertex.Rendering.Shaders
             // A normal map's bumps as a direction off the surface (z straight out), made as deep as strength says.
             vec3 sampleNormal(sampler2D image, vec2 at, float strength)
             {
-                vec3 bent = texture(image, at).xyz * 2.0 - 1.0;
-                bent.xy *= strength;
-                return bent;
+                // How far out of the surface (z) is worked out from the two ways across it, so a normal map compressed to
+                // just those two channels (Texture.IsNormalMap) reads the same.
+                vec2 across = texture(image, at).xy * 2.0 - 1.0;
+                return vec3(across * strength, sqrt(max(1.0 - dot(across, across), 0.0)));
             }
 
             // A direction off the surface (as normal maps have them, z straight out) turned into the world. Which ways
