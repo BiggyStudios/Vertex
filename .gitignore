@@ -355,8 +355,7 @@ osu.Framework.NativeLibs/scripts/ffmpeg/*.tar.gz
 # Deadnight, the zombie game, is its own private repository, cloned in here the same way.
 /Deadnight/
 
-# Notes for AI coding assistants: kept local for now.
-/CLAUDE.md
+# Other notes for AI coding assistants: kept local for now.
 /AGENTS.md
 
 # Release downloads made by Tools/Release/Build.ps1.
