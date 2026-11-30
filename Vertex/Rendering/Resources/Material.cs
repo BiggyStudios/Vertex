@@ -181,5 +181,46 @@ namespace Vertex.Rendering
             copy.Values = Values.Select(v => new ShaderValue { Name = v.Name, Value = v.Value, Texture = v.Texture }).ToList();
             return copy;
         }
+
+        /// <summary>
+        /// Its settings, as a number that changes when any of them do: for what keeps pictures of it (thumbnails,
+        /// reflection probes) to tell when to make them again. Never 0.
+        /// </summary>
+        internal int SettingsHash()
+        {
+            var hash = new HashCode();
+            hash.Add(Shading);
+            hash.Add(Color.R);
+            hash.Add(Color.G);
+            hash.Add(Color.B);
+            hash.Add(Color.A);
+            hash.Add(Transparency);
+            hash.Add(AlphaCutoff);
+            hash.Add(DoubleSided);
+            hash.Add(Texture);
+            hash.Add(Texture?.Version);
+            hash.Add(NormalMap);
+            hash.Add(NormalStrength);
+            hash.Add(TextureScale);
+            hash.Add(TextureOffset);
+            hash.Add(Roughness);
+            hash.Add(Metallic);
+            hash.Add(Specular);
+            hash.Add(Emission.R);
+            hash.Add(Emission.G);
+            hash.Add(Emission.B);
+            hash.Add(EmissionStrength);
+            hash.Add(Shader);
+            hash.Add(Shader?.Version);
+            foreach (ShaderValue value in Values)
+            {
+                hash.Add(value.Name);
+                hash.Add(value.Value);
+                hash.Add(value.Texture);
+            }
+
+            // Never 0, which means "not a material".
+            return hash.ToHashCode() | 1;
+        }
     }
 }

@@ -76,7 +76,12 @@ namespace Vertex.Editor.Editing
                         {
                             gameObject.AddComponent<FogVolume>();
                             gameObject.Transform.Scale = new Vector3(10f, 4f, 10f);
-                        })) { Icon = Icons.Fog }
+                        })) { Icon = Icons.Fog },
+                        new MenuItem("Reflection Probe", () => Make("Reflection Probe", gameObject =>
+                        {
+                            gameObject.AddComponent<ReflectionProbe>();
+                            gameObject.Transform.Position += new Vector3(0f, 1.5f, 0f);
+                        })) { Icon = Icons.ReflectionProbe }
                     ]
                 },
                 new MenuItem("2D")

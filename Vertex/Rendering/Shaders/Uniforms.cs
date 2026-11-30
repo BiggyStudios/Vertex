@@ -29,7 +29,7 @@ namespace Vertex.Rendering.Shaders
         public Vector4 SunDirection;
         public Vector4 SunColor;
         public Vector4 ClearColor;
-        public int DirectionalCount, PointCount, FogVolumeCount, Unused1;
+        public int DirectionalCount, PointCount, FogVolumeCount, ReflectionProbeCount;
         public Vectors4 DirectionalDirection;
         public Vectors4 DirectionalColor;
         public LightVectors PointPositionRange;
@@ -50,6 +50,9 @@ namespace Vertex.Rendering.Shaders
         public LightShadowBytes LightShadows;
         public Vector4 SkyDetail;
         public Vector4 CloudColor;
+        public ProbeVectors ProbeMin;
+        public ProbeVectors ProbeMax;
+        public ProbeVectors ProbeCentre;
 
         /// <summary>
         /// The uniforms for <paramref name="frame"/>. <paramref name="cascades"/> are where the shadow maps were drawn, or
@@ -192,6 +195,18 @@ namespace Vertex.Rendering.Shaders
                 }
             }
 
+            // Reflection probes: their boxes (with the slot and how far in they fade), and where each picture was taken
+            // (with its brightness, negative where it isn't box projected).
+            data.ReflectionProbeCount = Math.Min(frame.ReflectionProbes.Count, ReflectionProbes.MaxProbes);
+            for (int i = 0; i < data.ReflectionProbeCount; i++)
+            {
+                ReflectionProbeData probe = frame.ReflectionProbes[i];
+                data.ProbeMin[i] = new Vector4(probe.Min, probe.Slot);
+                data.ProbeMax[i] = new Vector4(probe.Max, MathF.Max(probe.BlendDistance, 0f));
+                float intensity = MathF.Max(probe.Intensity, 0f);
+                data.ProbeCentre[i] = new Vector4(probe.Centre, probe.BoxProjection ? intensity : -intensity);
+            }
+
             return data;
         }
 
@@ -240,6 +255,9 @@ namespace Vertex.Rendering.Shaders
 
     [InlineArray(ShaderLibrary.MaxPointLights / 4)]
     internal struct LightShadowBytes { private uint _first; }
+
+    [InlineArray(ReflectionProbes.MaxProbes)]
+    internal struct ProbeVectors { private Vector4 _first; }
 
     [InlineArray(LocalShadows.MaxPerView)]
     internal struct LocalShadowMatrices { private Matrix4x4 _first; }

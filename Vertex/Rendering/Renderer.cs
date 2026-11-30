@@ -47,6 +47,15 @@ namespace Vertex.Rendering
 
         // Shadows for point and spot lights, kept from frame to frame; and everything that casts shadows, with its bounds.
         private readonly LocalShadows _localShadows = new();
+
+        // Reflection probes: which have pictures, and those to take this frame (see DrawProbe).
+        private readonly ReflectionProbes _probes = new();
+        private readonly List<(ReflectionProbe Probe, int Slot)> _probesToDraw = new();
+        private Scene? _probeScene, _probesFor;
+        private Camera? _probeCamera;
+
+        // While a probe's picture is being taken: only static meshes for a static probe, and no 2D layer, sprites or particles.
+        private bool _drawingProbe, _probeStaticOnly;
         private readonly List<(DrawCall Draw, Vector3 Centre, Vector3 Extents)> _casters = new();
 
         // The renderers to draw this frame and their meshes as drawn, then what each chunk of them gave (see Collect).
@@ -327,6 +336,13 @@ namespace Vertex.Rendering
                 _cpuParticles.Apply(particles);
             }
 
+            // Reflection probes' pictures, which every view after reflects: those new or out of date, from where they are.
+            Stats.ReflectionProbesDrawn = 0;
+            Camera? eye = screenCamera ?? (views.Length > 0 ? views[0].Camera : null);
+            _probesFor = scene;
+            _probes.Plan(scene, eye?.Transform.WorldPosition ?? Vector3.Zero, _probesToDraw);
+            foreach ((ReflectionProbe probe, int slot) in _probesToDraw) DrawProbe(scene, probe, slot);
+
             // Gathered first, so the scene isn't being searched while the backend draws.
             foreach (Camera camera in scene.FindComponents<Camera>())
             {
@@ -525,6 +541,70 @@ namespace Vertex.Rendering
             }
         }
 
+        /// <summary>The reflection probes with pictures whose boxes reach into the view, smallest first, for the shaders.</summary>
+        private void CollectProbes(Scene scene, in Frustum frustum)
+        {
+            // Not into a probe's own picture (one probe's reflections in another's would only be last time's), and only in
+            // the scene they were taken in (not an editor's thumbnail of a material).
+            if (_drawingProbe || scene != _probesFor) return;
+
+            foreach ((ReflectionProbe probe, int slot) in _probes.Drawn)
+            {
+                (Vector3 min, Vector3 max) = probe.Box;
+                if (!frustum.Intersects((min + max) * 0.5f, (max - min) * 0.5f)) continue;
+                _frame.ReflectionProbeList.Add(new ReflectionProbeData(min, max, probe.Transform.WorldPosition, probe.BlendDistance, probe.Intensity, probe.BoxProjection, slot));
+            }
+
+            _frame.ReflectionProbeList.Sort((a, b) => Volume(a).CompareTo(Volume(b)));
+            static float Volume(ReflectionProbeData probe)
+            {
+                Vector3 size = probe.Max - probe.Min;
+                return size.X * size.Y * size.Z;
+            }
+        }
+
+        /// <summary>
+        /// Takes a reflection probe's picture: the scene from its position, six square views at right angles (see
+        /// <see cref="ReflectionProbes.Faces"/>), each handed to the backend to keep as a face of the probe's cube map.
+        /// </summary>
+        private void DrawProbe(Scene scene, ReflectionProbe probe, int slot)
+        {
+            if (_probeCamera == null)
+            {
+                _probeScene ??= new Scene();
+                _probeCamera = new GameObject("Reflection Probe Camera", _probeScene).AddComponent<Camera>();
+                _probeCamera.FieldOfView = 90f;
+                _probeCamera.NearPlane = 0.05f;
+            }
+
+            // As far as the view it's for sees, so distant things are in it too.
+            _probeCamera.FarPlane = Camera.Main?.FarPlane ?? 1000f;
+            _probeCamera.Transform.Position = probe.Transform.WorldPosition;
+            _drawingProbe = true;
+            _probeStaticOnly = probe.Mode == ReflectionProbeMode.Static;
+            try
+            {
+                for (int face = 0; face < 6; face++)
+                {
+                    (Vector3 forward, Vector3 up) = ReflectionProbes.Faces[face];
+                    _probeCamera.Transform.Rotation = Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero, forward, up));
+                    Collect(scene, _probeCamera, ReflectionProbes.Resolution, ReflectionProbes.Resolution, target: null);
+                    _frame.ProbeFace = slot * 6 + face;
+                    // Light as it falls, without what's only for the screen: the volumetric fog's history is the view's own.
+                    _frame.Environment = _frame.Environment with { VolumetricFog = false, AmbientOcclusion = 0f, AntiAliasing = false, Vignette = 0f, Outlines = 0f };
+                    _frame.PostEffectList.Clear();
+                    Backend.Render(_frame);
+                }
+            }
+            finally
+            {
+                _drawingProbe = false;
+                _probeStaticOnly = false;
+            }
+
+            Stats.ReflectionProbesDrawn++;
+        }
+
         /// <summary>Refills the frame from the scene as <paramref name="camera"/> sees it. The frame's lists are reused between frames.</summary>
         private void Collect(Scene scene, Camera? camera, int width, int height, RenderTexture? target, Camera? effectsFrom = null)
         {
@@ -534,7 +614,7 @@ namespace Vertex.Rendering
             _frame.Target = target;
 
             // The 2D layer only goes on the screen.
-            if (target == null) _frame.CanvasQuadList.AddRange(UI.Canvas.ReadyQuads);
+            if (target == null && !_drawingProbe) _frame.CanvasQuadList.AddRange(UI.Canvas.ReadyQuads);
 
             Lighting lighting = scene.Lighting;
             _frame.Environment = EnvironmentData.From(lighting);
@@ -566,6 +646,7 @@ namespace Vertex.Rendering
             foreach (MeshRenderer meshRenderer in scene.FindComponents<MeshRenderer>())
             {
                 if (!layers.Contains(meshRenderer.GameObject.Layer)) continue;
+                if (_probeStaticOnly && !meshRenderer.Static) continue;
                 if (_lodHidden.Count > 0 && _lodHidden.Contains(meshRenderer)) continue;
                 if (meshRenderer.DrawnMesh is not { } mesh) continue;
                 _renderers.Add(meshRenderer);
@@ -594,6 +675,7 @@ namespace Vertex.Rendering
             KeepLightsInView(frustum);
             _frame.Clusters.Build(_frame.PointLightList, _frame.ViewMatrix, _frame.ProjectionMatrix);
             CollectFogVolumes(scene, frustum);
+            CollectProbes(scene, frustum);
             CollectPostEffects(effectsFrom ?? camera);
 
             Matrix4x4 sunTurn = _frame.Cascades.Rotation;
@@ -653,6 +735,9 @@ namespace Vertex.Rendering
             _localShadows.Plan(_frame, _casters);
             Stats.LightShadowLayers += _frame.LocalShadowDrawList.Count;
             _casters.Clear();
+
+            // A probe's picture is of what stays: sprites and particles come and go.
+            if (_drawingProbe) return;
 
             CollectFlat(scene, camera, frustum);
 

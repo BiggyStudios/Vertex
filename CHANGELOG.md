@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Reflection probes.** A Reflection Probe takes a picture all the way round of the static meshes in its box and the sky, and shiny surfaces inside the box reflect that instead of the sky, so indoor floors and metal reflect their room. Box Projection lines reflections up with the room's walls, the smaller box wins where they overlap, and a probe takes its picture again by itself when what's in it, the lights or the sky change (nothing to bake). Realtime probes take theirs every frame, moving things included. `r_showstats` shows how many were redrawn.
 - **HDRI skies.** Lighting's Sky can be a Texture: a panorama picture, best an HDR file, drawn behind everything, reflected in shiny surfaces (blurred in rough ones) and lighting the scene, baked light included. Sky Rotation turns it to line its sun up with yours, and Sky Intensity brightens or darkens it. Textures load `.hdr` files with their full brightness (`Texture.HdrPixels`).
 - **Shadows with holes.** Alpha Cutoff leaves holes in shadows too (leaves, fences), see-through materials cast as much shadow as their alpha (a faint one for clear glass), and Double Sided surfaces cast shadows from either face.
 - **Occlusion culling.** A camera's Occlusion Culling skips drawing what's wholly hidden behind big static meshes (walls, buildings, hills), worked out each frame with nothing to bake. It's off to start with: turn it on for indoor levels and dense cities. `r_showstats` shows what it hid and what it cost, and `r_occlusion` switches it for every camera.

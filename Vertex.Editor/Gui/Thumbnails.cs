@@ -222,42 +222,7 @@ namespace Vertex.Editor.Gui
         private static bool StillWanted(string path) => _asked.TryGetValue(path, out long at) && Environment.TickCount64 - at < 2000;
 
         /// <summary>A material's settings, as a number that changes when any of them do.</summary>
-        internal static int SettingsOf(Material material)
-        {
-            var hash = new HashCode();
-            hash.Add(material.Shading);
-            hash.Add(material.Color.R);
-            hash.Add(material.Color.G);
-            hash.Add(material.Color.B);
-            hash.Add(material.Color.A);
-            hash.Add(material.Transparency);
-            hash.Add(material.AlphaCutoff);
-            hash.Add(material.DoubleSided);
-            hash.Add(material.Texture);
-            hash.Add(material.Texture?.Version);
-            hash.Add(material.NormalMap);
-            hash.Add(material.NormalStrength);
-            hash.Add(material.TextureScale);
-            hash.Add(material.TextureOffset);
-            hash.Add(material.Roughness);
-            hash.Add(material.Metallic);
-            hash.Add(material.Specular);
-            hash.Add(material.Emission.R);
-            hash.Add(material.Emission.G);
-            hash.Add(material.Emission.B);
-            hash.Add(material.EmissionStrength);
-            hash.Add(material.Shader);
-            hash.Add(material.Shader?.Version);
-            foreach (ShaderValue value in material.Values)
-            {
-                hash.Add(value.Name);
-                hash.Add(value.Value);
-                hash.Add(value.Texture);
-            }
-
-            // Never 0, which means "not a material".
-            return hash.ToHashCode() | 1;
-        }
+        internal static int SettingsOf(Material material) => material.SettingsHash();
 
         /// <summary>An image shrunk to fit <see cref="Size"/>, averaging boxes of pixels so detail doesn't shimmer away.</summary>
         private static Texture Shrink(string path)

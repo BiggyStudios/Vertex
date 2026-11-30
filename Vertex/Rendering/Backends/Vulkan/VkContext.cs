@@ -285,8 +285,8 @@ namespace Vertex.Rendering.Vulkan
             nint deviceExtensions = SilkMarshal.StringArrayToPtr(deviceExtensionList);
             // Sharper textures on surfaces seen at a slant, wherever the GPU has it (every desktop one does).
             PhysicalDeviceFeatures supported = Vk.GetPhysicalDeviceFeatures(PhysicalDevice);
-            // And compressed textures (see Texture.Compression), wherever it can sample them.
-            PhysicalDeviceFeatures enabled = new() { SamplerAnisotropy = supported.SamplerAnisotropy, TextureCompressionBC = supported.TextureCompressionBC };
+            // And compressed textures (see Texture.Compression) and arrays of cube maps (reflection probes), wherever it has them.
+            PhysicalDeviceFeatures enabled = new() { SamplerAnisotropy = supported.SamplerAnisotropy, TextureCompressionBC = supported.TextureCompressionBC, ImageCubeArray = supported.ImageCubeArray };
             if (supported.SamplerAnisotropy) MaxAnisotropy = MathF.Min(16f, Properties.Limits.MaxSamplerAnisotropy);
             SupportsBlockCompression = supported.TextureCompressionBC;
 
@@ -531,6 +531,54 @@ namespace Vertex.Rendering.Vulkan
         }
 
         /// <summary>
+        /// An array of <paramref name="cubes"/> cube maps, each face <paramref name="size"/> square with
+        /// <paramref name="mipLevels"/> levels, seen as one cube map array (six layers to a cube, in the order +X, -X, +Y,
+        /// -Y, +Z, -Z).
+        /// </summary>
+        public VkImageResource CreateCubeArray(int size, Format format, ImageUsageFlags usage, uint mipLevels, uint cubes)
+        {
+            uint layers = cubes * 6;
+            ImageCreateInfo info = new()
+            {
+                SType = StructureType.ImageCreateInfo,
+                Flags = ImageCreateFlags.CreateCubeCompatibleBit,
+                ImageType = ImageType.Type2D,
+                Format = format,
+                Extent = new Extent3D((uint)size, (uint)size, 1),
+                MipLevels = mipLevels,
+                ArrayLayers = layers,
+                Samples = SampleCountFlags.Count1Bit,
+                Tiling = ImageTiling.Optimal,
+                Usage = usage,
+                SharingMode = SharingMode.Exclusive,
+                InitialLayout = ImageLayout.Undefined
+            };
+            Check(Vk.CreateImage(Device, &info, null, out Image image), "create a cube map array");
+
+            Vk.GetImageMemoryRequirements(Device, image, out MemoryRequirements requirements);
+            MemoryAllocateInfo allocation = new()
+            {
+                SType = StructureType.MemoryAllocateInfo,
+                AllocationSize = requirements.Size,
+                MemoryTypeIndex = FindMemoryType(requirements.MemoryTypeBits, MemoryPropertyFlags.DeviceLocalBit)
+            };
+            Check(Vk.AllocateMemory(Device, &allocation, null, out DeviceMemory memory), "allocate image memory");
+            Check(Vk.BindImageMemory(Device, image, memory, 0), "bind image memory");
+
+            ImageViewCreateInfo viewInfo = new()
+            {
+                SType = StructureType.ImageViewCreateInfo,
+                Image = image,
+                ViewType = ImageViewType.TypeCubeArray,
+                Format = format,
+                SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, mipLevels, 0, layers)
+            };
+            Check(Vk.CreateImageView(Device, &viewInfo, null, out ImageView view), "create a cube map array view");
+
+            return new VkImageResource(image, memory, view, format, ImageAspectFlags.ColorBit, size, size, mipLevels) { Layers = layers };
+        }
+
+        /// <summary>
         /// A view of one layer of an image array, to draw into. It shares the array's image: destroying it only frees the
         /// view, and the array's own <see cref="VkImageResource.Layout"/> is the one that counts.
         /// </summary>
@@ -668,6 +716,37 @@ namespace Vertex.Rendering.Vulkan
 
             DependencyInfo dependency = new() { SType = StructureType.DependencyInfo, ImageMemoryBarrierCount = 1, PImageMemoryBarriers = &barrier };
             Vk.CmdPipelineBarrier2(commands, &dependency);
+        }
+
+        /// <summary>
+        /// Makes each smaller copy (mip) of <paramref name="layerCount"/> layers from <paramref name="firstLayer"/> on out
+        /// of the one before, each a blur of it, then leaves the whole image ready for shaders to read. Every level of the
+        /// image must be waiting to be copied into (TransferDstOptimal), with the new pictures in level 0.
+        /// </summary>
+        public void MakeLayerMips(CommandBuffer commands, VkImageResource image, uint firstLayer, uint layerCount)
+        {
+            int size = image.Width, height = image.Height;
+            for (uint level = 1; level < image.MipLevels; level++)
+            {
+                TransitionMips(commands, image, level - 1, 1, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal, Stage.TransferWrite, Stage.TransferRead);
+
+                int nextWidth = Math.Max(size / 2, 1), nextHeight = Math.Max(height / 2, 1);
+                ImageBlit blit = new()
+                {
+                    SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, level - 1, firstLayer, layerCount),
+                    DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, level, firstLayer, layerCount)
+                };
+                blit.SrcOffsets[1] = new Offset3D(size, height, 1);
+                blit.DstOffsets[1] = new Offset3D(nextWidth, nextHeight, 1);
+                Vk.CmdBlitImage(commands, image.Image, ImageLayout.TransferSrcOptimal, image.Image, ImageLayout.TransferDstOptimal, 1, &blit, Filter.Linear);
+                size = nextWidth;
+                height = nextHeight;
+            }
+
+            if (image.MipLevels > 1)
+                TransitionMips(commands, image, 0, image.MipLevels - 1, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferRead, Stage.FragmentRead);
+            TransitionMips(commands, image, image.MipLevels - 1, 1, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
+            image.Layout = ImageLayout.ShaderReadOnlyOptimal;
         }
 
         /// <summary>Makes everything <paramref name="after"/> wrote visible to <paramref name="before"/>, for buffers.</summary>

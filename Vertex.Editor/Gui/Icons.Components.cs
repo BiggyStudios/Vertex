@@ -293,6 +293,26 @@ namespace Vertex.Editor.Gui
             Star(centre + new Vector2(size * 0.27f, -size * 0.26f), size * 0.17f);
         }
 
+        /// <summary>A shiny ball with a highlight and the horizon bent across it: a reflection probe.</summary>
+        public static void ReflectionProbe(Vector2 centre, float size, Color color)
+        {
+            Span<Vector2> round = stackalloc Vector2[20];
+            Ellipse(round, centre, size * 0.36f, size * 0.36f);
+            for (int i = 0; i < round.Length; i++) Ui.Line(round[i], round[(i + 1) % round.Length], color, 1.4f);
+
+            // What it reflects: a horizon curving round the ball, and a bright light up and to the left.
+            Vector2 previous = default;
+            for (int i = 0; i <= 8; i++)
+            {
+                float t = i / 8f;
+                var point = new Vector2(centre.X + (t - 0.5f) * size * 0.66f, centre.Y + size * 0.1f - MathF.Sin(t * MathF.PI) * size * 0.1f);
+                if (i > 0) Ui.Line(previous, point, color.WithAlpha(0.7f), 1.2f);
+                previous = point;
+            }
+
+            Ui.Circle(centre + new Vector2(-size * 0.13f, -size * 0.14f), size * 0.07f, color);
+        }
+
         /// <summary>Three drifting wavy lines: fog.</summary>
         public static void Fog(Vector2 centre, float size, Color color)
         {

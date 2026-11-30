@@ -1018,6 +1018,12 @@ namespace Vertex.Editor.Panels
                 Edges(view, selected.Transform.WorldMatrix, Vector3.Zero, new Vector3(0.5f), Theme.Hex(0x9FB8D8).WithAlpha(pulse));
             }
 
+            // A reflection probe's box, which turning and scaling the object don't change.
+            if (selected.GetComponent<ReflectionProbe>() is { } probe)
+            {
+                Edges(view, Matrix4x4.Identity, selected.Transform.WorldPosition, Vector3.Abs(probe.Size) * 0.5f, Theme.Hex(0x7FB2E5).WithAlpha(pulse));
+            }
+
             if (selected.GetComponent<Light>() is { Type: not LightType.Directional } light) DrawReach(view, light, Color.Lerp(light.Color, Color.White, 0.4f).WithAlpha(0.7f));
             if (selected.GetComponent<SpringArm>() is { Enabled: true } arm) DrawArm(view, arm, Theme.Hex(0x7AA7FF));
         }
@@ -1101,7 +1107,8 @@ namespace Vertex.Editor.Panels
                 Light? light = gameObject.GetComponent<Light>();
                 Camera? camera = gameObject.GetComponent<Camera>();
                 FogVolume? fog = light == null && camera == null ? gameObject.GetComponent<FogVolume>() : null;
-                if (light == null && camera == null && fog == null) continue;
+                ReflectionProbe? probe = light == null && camera == null && fog == null ? gameObject.GetComponent<ReflectionProbe>() : null;
+                if (light == null && camera == null && fog == null && probe == null) continue;
 
                 Vector3 position = gameObject.Transform.WorldPosition;
                 if (view.ToScreen(position) is not Vector2 at) continue;
@@ -1125,6 +1132,7 @@ namespace Vertex.Editor.Panels
                 Vertex.UI.Canvas.DrawCircleOutline(at, hovered || selected ? 13f : 12f, Ui.Fade(selected ? Theme.Accent : Theme.BorderStrong), 1.5f);
                 if (light != null) Icons.Light(at, 18f, tint);
                 else if (fog != null) Icons.Fog(at, 18f, tint);
+                else if (probe != null) Icons.ReflectionProbe(at, 18f, tint);
                 else Icons.Camera(at, 18f, tint);
             }
 

@@ -202,6 +202,12 @@ namespace Vertex.Rendering
     public readonly record struct FogVolumeData(Matrix4x4 WorldToBox, float Density, float Softness);
 
     /// <summary>
+    /// A <see cref="ReflectionProbe"/> whose picture the view's shiny surfaces reflect: its box (<see cref="Min"/> to
+    /// <see cref="Max"/>), where its picture was taken from, and which slot of the probes' cube maps holds it.
+    /// </summary>
+    public readonly record struct ReflectionProbeData(Vector3 Min, Vector3 Max, Vector3 Centre, float BlendDistance, float Intensity, bool BoxProjection, int Slot);
+
+    /// <summary>
     /// A post effect to run on the finished picture (see <see cref="PostEffect"/>): its shader, its settings in the order
     /// the shader has them (see <see cref="ShaderProperty.Slot"/>), and its textures (<see cref="Shader.MaxTextures"/>
     /// of them, plain ones where it has fewer).
@@ -320,6 +326,7 @@ namespace Vertex.Rendering
         internal readonly List<CanvasQuad> CanvasQuadList = new();
         internal readonly List<WorldQuad> WorldQuadList = new();
         internal readonly List<FogVolumeData> FogVolumeList = new();
+        internal readonly List<ReflectionProbeData> ReflectionProbeList = new();
         internal readonly List<PostEffectData> PostEffectList = new();
 
         /// <summary>The scene's baked light, which draws with <see cref="BakedLight.Lightmapped"/> on read; null if it has none.</summary>
@@ -432,6 +439,15 @@ namespace Vertex.Rendering
         /// <summary>Boxes of thicker or thinner volumetric fog, nearest the camera first.</summary>
         public IReadOnlyList<FogVolumeData> FogVolumes => FogVolumeList;
 
+        /// <summary>Reflection probes whose boxes reach into the view, smallest first (the shaders let the smaller win where they overlap).</summary>
+        public IReadOnlyList<ReflectionProbeData> ReflectionProbes => ReflectionProbeList;
+
+        /// <summary>
+        /// For a view that takes a reflection probe's picture rather than drawing to a target: which face of which slot
+        /// it's for (slot * 6 + face), and -1 for every other view.
+        /// </summary>
+        public int ProbeFace { get; internal set; } = -1;
+
         /// <summary>Post effects to run on the finished picture, in order, each on what the one before made.</summary>
         public IReadOnlyList<PostEffectData> PostEffects => PostEffectList;
 
@@ -457,6 +473,8 @@ namespace Vertex.Rendering
             CanvasQuadList.Clear();
             WorldQuadList.Clear();
             FogVolumeList.Clear();
+            ReflectionProbeList.Clear();
+            ProbeFace = -1;
             PostEffectList.Clear();
             foreach (List<DrawCall> casters in ShadowCasterLists) casters.Clear();
             LocalShadowList.Clear();

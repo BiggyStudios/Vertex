@@ -115,7 +115,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 sunDirection;      // towards the sun; w: 1 if there is one
                 vec4 sunColor;          // w: how bright the atmosphere is for it
                 vec4 clearColor;        // what's behind everything with no sky
-                ivec4 lightCounts;      // x: directional, y: point and spot, z: fog volumes
+                ivec4 lightCounts;      // x: directional, y: point and spot, z: fog volumes, w: reflection probes
                 vec4 directionalDirection[4];   // w: 0 realtime, 1 baked, 2 to 5 baked with shadow mask channel w - 2
                 vec4 directionalColor[4];   // w: how brightly it shows in volumetric fog
                 vec4 pointPositionRange[256];
@@ -136,6 +136,9 @@ namespace Vertex.Rendering.Shaders
                 uvec4 lightShadows[16];       // a byte for each point and spot light, four to a word: which of those it has plus one (0 for none) in the low 5 bits, a baked one's shadow mask channel plus one in the top 3
                 vec4 skyDetail;         // x: how bright the stars are (0 for none), y: how big the sun looks (1 as it is), z: the haze (see fogAmount), w: how far round the sky picture is turned (in turns)
                 vec4 cloudColor;        // the clouds' tint (linear); w: how bright the sky picture is
+                vec4 probeMin[16];      // each reflection probe's box, smallest first; w: its slot in probeMaps
+                vec4 probeMax[16];      // w: how far in from the box's sides it fades in
+                vec4 probeCentre[16];   // where its picture was taken; w: how bright, negative if it isn't box projected
             } frame;
 
             TEXTURE(0, 1) sampler2DArrayShadow shadowMap;
@@ -165,6 +168,10 @@ namespace Vertex.Rendering.Shaders
 
             // The sky's picture (see Lighting.SkyTexture): a panorama, linear light, each smaller copy (mip) more blurred.
             TEXTURE(0, 8) sampler2D skyTexture;
+
+            // Reflection probes' pictures (see ReflectionProbes): a cube map for each slot, each smaller copy more blurred.
+            // Looked up with z turned round, so each face is an ordinary camera's picture.
+            TEXTURE(0, 9) samplerCubeArray probeMaps;
 
             const int CLUSTER_TILES_X = 16;
             const int CLUSTER_TILES_Y = 9;
@@ -297,6 +304,40 @@ namespace Vertex.Rendering.Shaders
             {
                 if (int(frame.zenith.w + 0.5) == 3) return skyPicture(R, skyPictureLevel(roughness));
                 return mix(skyRadiance(R), ambientLight(R), blur);
+            }
+
+            // What the reflection probes round a point show along R, as a surface this rough sees it (rgb), and how much
+            // of the sky's reflection that stands in for (a, 0 to 1). The smallest box comes first and wins; each fades in
+            // over its blend distance from its sides, letting the next (or the sky) show through. In a box projected
+            // probe, R is followed to where it leaves the box, and the picture looked up towards that point from where it
+            // was taken: so a room's walls are reflected where they are, not as if far away.
+            vec4 probeReflection(vec3 position, vec3 R, float roughness)
+            {
+                vec4 total = vec4(0.0);
+                float level = sqrt(clamp(roughness, 0.0, 1.0)) * (float(textureQueryLevels(probeMaps)) - 1.0);
+                for (int i = 0; i < frame.lightCounts.w && total.a < 0.999; i++)
+                {
+                    vec3 low = frame.probeMin[i].xyz, high = frame.probeMax[i].xyz;
+                    vec3 inside = min(position - low, high - position);
+                    float edge = min(inside.x, min(inside.y, inside.z));
+                    if (edge <= 0.0) continue;
+
+                    float weight = clamp(edge / max(frame.probeMax[i].w, 1e-4), 0.0, 1.0) * (1.0 - total.a);
+                    vec4 centre = frame.probeCentre[i];
+                    vec3 direction = R;
+                    if (centre.w > 0.0)
+                    {
+                        vec3 safe = mix(vec3(1e-5), R, greaterThan(abs(R), vec3(1e-5)));
+                        vec3 out1 = (high - position) / safe, out2 = (low - position) / safe;
+                        vec3 leaving = max(out1, out2);
+                        direction = position + R * min(leaving.x, min(leaving.y, leaving.z)) - centre.xyz;
+                    }
+
+                    vec3 seen = textureLod(probeMaps, vec4(direction.xy, -direction.z, frame.probeMin[i].w), level).rgb;
+                    total += vec4(seen * abs(centre.w) * weight, weight);
+                }
+
+                return total;
             }
 
             // How much of point or spot light i reaches a point, in its colour, and which way it comes from (L). It fades
@@ -1267,6 +1308,13 @@ namespace Vertex.Rendering.Shaders
                     reflected = mix(skyReflection(R, roughness, 0.0) * ambientIntensity * open, bakedReflected, blur);
                     // The lightmap's corners are already darkened, so ambient occlusion only adds a little to them.
                     if (vBaked.x > 0.5) ambientShare = 0.5;
+                }
+
+                // Reflection probes' pictures of what's round about, in place of the sky's, inside their boxes.
+                if (frame.lightCounts.w > 0)
+                {
+                    vec4 probes = probeReflection(vWorldPosition, R, roughness);
+                    reflected = probes.rgb + reflected * (1.0 - probes.a);
                 }
 
                 reflected *= clamp(1.0 + dot(R, worldNormal), 0.0, 1.0);

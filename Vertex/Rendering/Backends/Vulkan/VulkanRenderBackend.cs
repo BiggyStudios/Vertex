@@ -201,6 +201,14 @@ namespace Vertex.Rendering.Vulkan
         // at it then, but every image they could read has to be there).
         private VkImageResource _noFog = null!;
 
+        // Reflection probes' pictures (see ReflectionProbes): a cube map array made when the first is taken, with a black
+        // stand-in until then, and the views each face is drawn in before it's copied in.
+        private VkImageResource? _probeMaps;
+        private VkImageResource _noProbes = null!;
+        private VkImageResource _probeImage = null!;
+        private VkViewTargets _probeViews = null!;
+        private Sampler _probeSampler;
+
         private readonly ConditionalWeakTable<Mesh, VkMesh> _meshes = new();
         private readonly ConditionalWeakTable<Texture, VkTexture> _textures = new();
 
@@ -287,6 +295,7 @@ namespace Vertex.Rendering.Vulkan
             _spriteSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToEdge, mipmaps: true);
             _pixelSampler = _context.CreateSampler(Filter.Nearest, SamplerAddressMode.ClampToEdge, mipmaps: true);
             _skySampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.Repeat, mipmaps: true, addressV: SamplerAddressMode.ClampToEdge);
+            _probeSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToEdge, mipmaps: true);
 
             CreateLayouts();
             _gpuParticlePool = new VkGpuParticles(_context, _compiler);
@@ -295,6 +304,7 @@ namespace Vertex.Rendering.Vulkan
             _shadowMaps = new VkShadowMaps(_context, ShadowCascades.DefaultResolution);
             _localShadowMaps = new VkShadowMaps(_context, LocalShadows.Resolution, LocalShadows.Layers);
             _screenViews = new VkViewTargets(_context);
+            _probeViews = new VkViewTargets(_context);
 
             // White, already premultiplied, for untextured canvas shapes and images a pass doesn't use; and the shadow
             // maps start fully lit, so they're ready to be read before anything's drawn into them.
@@ -302,6 +312,8 @@ namespace Vertex.Rendering.Vulkan
                 ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit), 0, null, false);
             // Two layers, so it's viewed as an array, as the shaders read the fog.
             _noFog = _context.CreateImage(1, 1, Format.R8G8B8A8Unorm, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, layers: 2);
+            _noProbes = _context.CreateCubeArray(1, VkViewTargets.HdrFormat, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, 1, 1);
+            _probeImage = _noProbes;
             _context.RunNow(commands =>
             {
                 Upload(commands, _white.Image, [255, 255, 255, 255], deleteLater: null);
@@ -325,6 +337,12 @@ namespace Vertex.Rendering.Vulkan
                 ImageSubresourceRange fogRange = new(ImageAspectFlags.ColorBit, 0, 1, 0, _noFog.Layers);
                 _context.Vk.CmdClearColorImage(commands, _noFog.Image, ImageLayout.TransferDstOptimal, &clearFog, 1, &fogRange);
                 _context.Transition(commands, _noFog, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
+
+                _context.Transition(commands, _noProbes, ImageLayout.TransferDstOptimal, Stage.None, Stage.TransferWrite, discard: true);
+                ClearColorValue black = new(0f, 0f, 0f, 1f);
+                ImageSubresourceRange probeRange = new(ImageAspectFlags.ColorBit, 0, 1, 0, _noProbes.Layers);
+                _context.Vk.CmdClearColorImage(commands, _noProbes.Image, ImageLayout.TransferDstOptimal, &black, 1, &probeRange);
+                _context.Transition(commands, _noProbes, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
             });
 
             Log.Info($"Rendering with Vulkan on {_context.DeviceName}.");
@@ -341,6 +359,7 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.StorageBuffer, vertexAndFragment),
+                (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
@@ -770,6 +789,12 @@ namespace Vertex.Rendering.Vulkan
             Mark(commands, "Uploads");
             Prepare(commands, frame);
 
+            if (frame.ProbeFace >= 0)
+            {
+                RenderProbeFace(commands, frame);
+                return;
+            }
+
             VkImageResource output;
             VkViewTargets views;
             bool toScreen = frame.Target == null;
@@ -926,6 +951,70 @@ namespace Vertex.Rendering.Vulkan
 
             if (!toScreen)
                 _context.Transition(commands, output, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
+        }
+
+        /// <summary>
+        /// One face of a reflection probe's picture (see <see cref="RenderFrame.ProbeFace"/>): the scene drawn as any view
+        /// is, then its light, before the finishing that's only for the screen, copied into the probe's cube map. After
+        /// the last face, the smaller copies that rough surfaces reflect are made from it.
+        /// </summary>
+        private void RenderProbeFace(CommandBuffer commands, RenderFrame frame)
+        {
+            int size = ReflectionProbes.Resolution;
+            if (!frame.HasCamera || frame.Width != size || frame.Height != size) return;
+
+            if (_probeMaps == null)
+            {
+                uint levels = (uint)Math.Log2(size) + 1;
+                _probeMaps = _context.CreateCubeArray(size, VkViewTargets.HdrFormat,
+                    ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit, levels, ReflectionProbes.MaxProbes);
+                // Black until each slot's picture is taken (the shaders only look at those that have been).
+                _context.Transition(commands, _probeMaps, ImageLayout.TransferDstOptimal, Stage.None, Stage.TransferWrite, discard: true);
+                ClearColorValue black = new(0f, 0f, 0f, 1f);
+                ImageSubresourceRange all = new(ImageAspectFlags.ColorBit, 0, levels, 0, _probeMaps.Layers);
+                _context.Vk.CmdClearColorImage(commands, _probeMaps.Image, ImageLayout.TransferDstOptimal, &black, 1, &all);
+                _context.Transition(commands, _probeMaps, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
+                _probeImage = _probeMaps;
+            }
+
+            bool shadows = frame.HasShadows;
+            if (shadows)
+            {
+                Mark(commands, "Probe shadows");
+                DrawShadows(commands, frame);
+            }
+
+            if (frame.LocalShadowDraws.Count > 0)
+            {
+                Mark(commands, "Probe light shadows");
+                DrawLocalShadows(commands, frame);
+            }
+
+            FrameUniforms uniforms = FrameUniforms.Create(frame, shadows ? frame.Cascades : null);
+            _probeViews.Ensure(size, size, _frame.DeleteLater);
+            _clusters = _frame.Uploads.Write(frame.Clusters.Words);
+            _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
+            _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
+            _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
+            _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
+
+            Mark(commands, "Reflection probe");
+            DrawScene(commands, frame, _probeViews, WriteFrameData(in uniforms, _noFog), in uniforms);
+
+            VkImageResource color = _probeViews.Color!;
+            _context.Transition(commands, color, ImageLayout.TransferSrcOptimal, Stage.ColorOutput, Stage.TransferRead);
+            _context.Transition(commands, _probeMaps, ImageLayout.TransferDstOptimal, Stage.FragmentRead, Stage.TransferWrite);
+            ImageCopy copy = new()
+            {
+                SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, 0, 1),
+                DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, 0, (uint)frame.ProbeFace, 1),
+                Extent = new Extent3D((uint)size, (uint)size, 1)
+            };
+            _context.Vk.CmdCopyImage(commands, color.Image, ImageLayout.TransferSrcOptimal, _probeMaps.Image, ImageLayout.TransferDstOptimal, 1, &copy);
+
+            // After the last face, the smaller copies that rough surfaces reflect.
+            if (frame.ProbeFace % 6 == 5) _context.MakeLayerMips(commands, _probeMaps, (uint)(frame.ProbeFace / 6 * 6), 6);
+            else _context.Transition(commands, _probeMaps, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
         }
 
         public void ReadBack(RenderTexture texture, Action<byte[]> done)
@@ -1482,6 +1571,7 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 6, _localShadowMaps.Array.View, _shadowSampler);
             VkDescriptors.WriteImage(_context, set, 7, _shadowMask.View, _clampSampler);
             VkDescriptors.WriteImage(_context, set, 8, _skyImage.View, _skySampler);
+            VkDescriptors.WriteImage(_context, set, 9, _probeImage.View, _probeSampler);
             return set;
         }
 
@@ -1600,7 +1690,7 @@ namespace Vertex.Rendering.Vulkan
             DrawSprites(commands, frame, frameSet);
             DrawCpuParticles(commands, frame);
 
-            if (_gpuParticlePool.DrawCount > 0)
+            if (_gpuParticlePool.DrawCount > 0 && frame.ProbeFace < 0)
             {
                 DescriptorSet particleSet = _gpuParticlePool.DrawSet;
                 _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _gpuParticles);
@@ -2196,6 +2286,9 @@ namespace Vertex.Rendering.Vulkan
             _localShadowMaps.Destroy(_context);
             _white.Image.Destroy(_context);
             _noFog.Destroy(_context);
+            _noProbes.Destroy(_context);
+            _probeMaps?.Destroy(_context);
+            _probeViews.Release(delete => delete());
             _gpuParticlePool.Dispose();
 
             Pipeline[] pipelines =
@@ -2225,7 +2318,7 @@ namespace Vertex.Rendering.Vulkan
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
             foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);
-            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler })
+            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler, _probeSampler })
                 _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             _swapchain.Dispose();

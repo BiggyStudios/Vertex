@@ -33,6 +33,9 @@ namespace Vertex.Rendering
         /// <summary>Layers of the point and spot lights' shadow map drawn again (see <see cref="LocalShadows"/>): 0 while nothing near them changes.</summary>
         public int LightShadowLayers { get; internal set; }
 
+        /// <summary>Reflection probes whose pictures were taken (six small views each): 0 while nothing near static ones changes.</summary>
+        public int ReflectionProbesDrawn { get; internal set; }
+
         /// <summary>Time the CPU spent on drawing: gathering the scene and handing it to the GPU.</summary>
         public double CpuMilliseconds { get; internal set; }
 
