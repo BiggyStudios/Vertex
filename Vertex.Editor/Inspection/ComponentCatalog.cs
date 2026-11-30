@@ -18,10 +18,39 @@ namespace Vertex.Editor.Inspection
         static ComponentCatalog()
         {
             // Game code loaded later (a plugin, a mod, a rebuilt game) shows up too, and code let go doesn't.
-            LoadedCode.Changed += () => _all = null;
+            LoadedCode.Changed += () =>
+            {
+                _all = null;
+                _dataTypes = null;
+            };
         }
 
         public static IReadOnlyList<ComponentType> All => _all ??= Find();
+
+        private static List<Type>? _dataTypes;
+
+        /// <summary>The kinds of data asset (see <see cref="DataAsset"/>) written in the code loaded now, by name: what files can be made of.</summary>
+        public static IReadOnlyList<Type> DataTypes => _dataTypes ??= FindDataTypes();
+
+        private static List<Type> FindDataTypes()
+        {
+            var found = new List<Type>();
+            foreach (Assembly assembly in LoadedCode.Assemblies)
+            {
+                if (assembly.IsDynamic) continue;
+                try
+                {
+                    found.AddRange(assembly.GetExportedTypes().Where(t => t.IsSubclassOf(typeof(DataAsset)) && !t.IsAbstract && !t.IsGenericTypeDefinition && t.GetConstructor(Type.EmptyTypes) != null));
+                }
+                catch (Exception)
+                {
+                    // Code that can't be looked through: left out.
+                }
+            }
+
+            found.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+            return found;
+        }
 
         private static List<ComponentType> Find()
         {

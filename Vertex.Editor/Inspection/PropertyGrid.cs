@@ -523,6 +523,7 @@ namespace Vertex.Editor.Inspection
             if (type == typeof(Vertex.Graphs.Graph)) return (AssetKind.VisualScript, Assets.LoadGraph);
             if (type == typeof(Shader)) return (AssetKind.Shader, Assets.LoadShader);
             if (type == typeof(Vertex.Animation.AnimationClip)) return (AssetKind.Animation, Assets.LoadAnimation);
+            if (typeof(DataAsset).IsAssignableFrom(type)) return (AssetKind.Data, Assets.LoadData);
             return null;
         }
 
@@ -537,6 +538,7 @@ namespace Vertex.Editor.Inspection
             Vertex.Graphs.Graph graph => graph.Source,
             Shader shader => shader.Source,
             Vertex.Animation.AnimationClip clip => clip.Source,
+            DataAsset data => data.Source,
             // A file's path: it's where it is.
             string path => path,
             _ => null
@@ -559,6 +561,9 @@ namespace Vertex.Editor.Inspection
             // A shader slot offers only shaders for what it's for: a material's, surface shaders; a camera's, post effects.
             Func<AssetEntry, bool>? fits = member.Member.GetCustomAttribute<ShaderForAttribute>() is { } shaderFor ? entry => IsFor(entry.Path, shaderFor.Purpose) : null;
 
+            // A data asset slot offers only files of its type (or types made from it).
+            if (kind.Kind == AssetKind.Data) fits = entry => DataTypeOf(entry.Path) is { } type && member.Type.IsAssignableFrom(type);
+
             AssetField(id, field, kind.Kind, value, member.CanWrite, path =>
             {
                 try
@@ -570,6 +575,28 @@ namespace Vertex.Editor.Inspection
                     _notify($"Couldn't load {Path.GetFileName(path)}: {exception.Message}");
                 }
             }, mixed: mixed, fits: fits);
+        }
+
+        private static readonly Dictionary<string, (DateTime Written, Type? Type)> _dataTypes = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The type of data asset in a .asset file, or null if it can't be read or its code isn't loaded: read again when the file or the code changes.</summary>
+        public static Type? DataTypeOf(string path)
+        {
+            DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
+            if (_dataTypes.TryGetValue(path, out var known) && known.Type != null && known.Written == written && !LoadedCode.IsGone(known.Type.Assembly)) return known.Type;
+
+            Type? type = null;
+            try
+            {
+                type = Vertex.Serialization.SceneFile.DataTypeOf(File.ReadAllText(path));
+            }
+            catch (IOException)
+            {
+                // Being written: tried again next time.
+            }
+
+            _dataTypes[path] = (written, type);
+            return type;
         }
 
         /// <summary>Whether the shader in a .glsl or .shadergraph file is for <paramref name="purpose"/>.</summary>
@@ -779,6 +806,7 @@ namespace Vertex.Editor.Inspection
                 AssetKind.AnimationGraph => "animation graphs",
                 AssetKind.BehaviorTree => "behaviour trees",
                 AssetKind.Shader => "shaders",
+                AssetKind.Data => "data assets",
                 _ => "files"
             };
             TextInput.Draw(Ui.Id(id, "search"), rect.TakeTop(28f), ref _pickerSearch, "Search " + what, live: true, icon: Icons.Search);

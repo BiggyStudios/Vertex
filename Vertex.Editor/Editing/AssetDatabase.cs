@@ -38,6 +38,9 @@ namespace Vertex.Editor.Editing
 
         /// <summary>A .btree file: how a character decides what to do, made of nodes.</summary>
         BehaviorTree,
+
+        /// <summary>A .asset file: a data asset (see <see cref="Vertex.DataAsset"/>), values of a type written in the game's code.</summary>
+        Data,
         Other
     }
 
@@ -256,6 +259,7 @@ namespace Vertex.Editor.Editing
             ".anim" => AssetKind.Animation,
             ".animgraph" => AssetKind.AnimationGraph,
             ".btree" => AssetKind.BehaviorTree,
+            ".asset" => AssetKind.Data,
             _ => AssetKind.Other
         };
 

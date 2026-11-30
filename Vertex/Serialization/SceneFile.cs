@@ -122,6 +122,70 @@ namespace Vertex.Serialization
             reader.ReadInto(values, material);
         }
 
+        /// <summary>A data asset as the JSON of a .asset file: what type it is, then its values.</summary>
+        public static string SaveData(DataAsset data, params string[] assetFolders)
+        {
+            var writer = new Writer([], assetFolders.Length > 0 ? assetFolders : Application.AssetFolders, null);
+            using var stream = new MemoryStream();
+            using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true })) writer.WriteSettingsFile(json, "values", data, TypeName(data.GetType()));
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+
+        /// <summary>The type of data asset a .asset file's JSON holds (see <see cref="SaveData"/>), or null if it's not one or its code isn't loaded.</summary>
+        public static Type? DataTypeOf(string json)
+        {
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(json);
+                return document.RootElement.TryGetProperty("type", out JsonElement saved) && saved.GetString() is { } name &&
+                       FindType(name) is { } type && typeof(DataAsset).IsAssignableFrom(type) && !type.IsAbstract
+                    ? type
+                    : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The name of the type a .asset file's JSON says it holds ("WeaponData"), loaded or not; null if it doesn't say.</summary>
+        public static string? DataTypeNameOf(string json)
+        {
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(json);
+                return document.RootElement.TryGetProperty("type", out JsonElement saved) && saved.GetString() is { } name ? name.Split(',')[0].Split('.')[^1] : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Reads a .asset file's JSON: into <paramref name="into"/> if it's given and of the file's type (so whatever uses
+        /// it sees the change), otherwise into a new one. Returns what it was read into.
+        /// </summary>
+        /// <exception cref="InvalidDataException">It isn't a data asset, or its type's code isn't loaded.</exception>
+        public static DataAsset LoadData(string json, DataAsset? into = null, params string[] assetFolders)
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            JsonElement root = document.RootElement;
+            string typeName = root.TryGetProperty("type", out JsonElement saved) ? saved.GetString() ?? "" : throw new InvalidDataException("Not a data asset.");
+            Type type = FindType(typeName) is { } found && typeof(DataAsset).IsAssignableFrom(found) && !found.IsAbstract
+                ? found
+                : throw new InvalidDataException($"There's no data asset type {typeName.Split(',')[0]} in the game's code.");
+
+            DataAsset data = into != null && into.GetType() == type ? into : (DataAsset)Activator.CreateInstance(type)!;
+            if (root.TryGetProperty("values", out JsonElement values))
+            {
+                var reader = new Reader(root, Scene.Active, assetFolders.Length > 0 ? assetFolders : Application.AssetFolders);
+                reader.ReadInto(values, data);
+            }
+
+            return data;
+        }
+
         private static string Write(IReadOnlyList<GameObject> objects, Scene? settingsOf, string[] assetFolders, Dictionary<string, object>? keepResources = null,
             GameObject? skipPrefabLinkOf = null)
         {
@@ -295,6 +359,11 @@ namespace Vertex.Serialization
                         WriteReference(json, "prefab", prefab.Source);
                         return true;
 
+                    // One made in code has no file: it's saved inside, as a settings object is (below).
+                    case DataAsset { Source: { } dataFile }:
+                        WriteReference(json, "data", dataFile);
+                        return true;
+
                     case Font font:
                         if (font.Source == null) return false;
                         WriteReference(json, "font", font.Source);
@@ -371,13 +440,14 @@ namespace Vertex.Serialization
             }
 
             /// <summary>A file of settings of its own (a material): its values, and any resources made in code that it uses.</summary>
-            public void WriteSettingsFile(Utf8JsonWriter json, string name, object settings)
+            public void WriteSettingsFile(Utf8JsonWriter json, string name, object settings, string? typeName = null)
             {
                 using var valueStream = new MemoryStream();
                 using (var valueJson = new Utf8JsonWriter(valueStream, new JsonWriterOptions { Indented = true })) WriteValues(valueJson, settings);
 
                 json.WriteStartObject();
                 json.WriteNumber("version", FormatVersion);
+                if (typeName != null) json.WriteString("type", typeName);
                 json.WritePropertyName(name);
                 using (JsonDocument written = JsonDocument.Parse(valueStream.ToArray())) written.WriteTo(json);
                 json.WriteStartObject("resources");
@@ -662,6 +732,7 @@ namespace Vertex.Serialization
                 else if (element.TryGetProperty("texture", out JsonElement texture)) value = LoadTexture(texture.GetString()!);
                 else if (element.TryGetProperty("material", out JsonElement material)) value = LoadFile(material.GetString()!, "Material", Assets.LoadMaterial);
                 else if (element.TryGetProperty("prefab", out JsonElement prefab)) value = LoadFile(prefab.GetString()!, "Prefab", Assets.LoadPrefab);
+                else if (element.TryGetProperty("data", out JsonElement data)) value = LoadFile(data.GetString()!, "Data asset", Assets.LoadData);
                 else if (element.TryGetProperty("font", out JsonElement font)) value = LoadFile(font.GetString()!, "Font", Assets.LoadFont);
                 else if (element.TryGetProperty("sound", out JsonElement sound)) value = LoadFile(sound.GetString()!, "Sound", Assets.LoadSound);
                 else if (element.TryGetProperty("graph", out JsonElement graph)) value = LoadFile(graph.GetString()!, "Graph", Assets.LoadGraph);
@@ -872,7 +943,7 @@ namespace Vertex.Serialization
             type == typeof(Vector4) || type == typeof(Quaternion) || type == typeof(Color) || type == typeof(FloatRange) || type == typeof(LayerMask) ||
             typeof(Mesh).IsAssignableFrom(type) || typeof(Texture).IsAssignableFrom(type) || type == typeof(Material) || type == typeof(Prefab) ||
             type == typeof(Font) || type == typeof(Graphs.Graph) || type == typeof(Audio.AudioClip) || type == typeof(Shader) || type == typeof(Animation.AnimationClip) ||
-            typeof(GameObject).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || IsSettingsObject(type);
+            typeof(DataAsset).IsAssignableFrom(type) || typeof(GameObject).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || IsSettingsObject(type);
 
         /// <summary>A class of its own whose values can be saved inside whatever has it (a material).</summary>
         internal static bool IsSettingsObject(Type type) =>

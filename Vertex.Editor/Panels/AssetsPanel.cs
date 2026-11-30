@@ -370,6 +370,7 @@ namespace Vertex.Editor.Panels
                 case AssetKind.Animation: Icons.Keyframes(centre, size, Theme.Hex(0x5CD6A8)); break;
                 case AssetKind.AnimationGraph: Icons.Graph(centre, size, Theme.Hex(0x5CD6A8)); break;
                 case AssetKind.BehaviorTree: Icons.BehaviorTree(centre, size, Theme.Hex(0xF2B45A)); break;
+                case AssetKind.Data: Icons.Sliders(centre, size, Theme.Hex(0x7FB2E5)); break;
                 default: Icons.File(centre, size, Theme.TextFaint); break;
             }
         }
@@ -423,7 +424,7 @@ namespace Vertex.Editor.Panels
                 case AssetKind.Animation:
                     _context.OpenAnimation(entry.Path);
                     break;
-                case AssetKind.Material:
+                case AssetKind.Material or AssetKind.Data:
                     _context.Selection.SelectAsset(entry);
                     break;
                 default:
@@ -636,6 +637,11 @@ namespace Vertex.Editor.Panels
                 Icon = Icons.BehaviorTree,
                 Children = [new("Behavior Tree", () => Made(_context.CreateBehaviorTree(folder))) { Icon = Icons.BehaviorTree }]
             });
+
+            // One for each kind written in the game's code.
+            List<MenuItem> data = ComponentCatalog.DataTypes.Select(type => new MenuItem(ComponentCatalog.DisplayName(type), () => Made(_context.CreateData(folder, type))) { Icon = Icons.Sliders }).ToList();
+            if (data.Count == 0) data.Add(new MenuItem("None yet: write a class from DataAsset") { Enabled = false });
+            items.Add(new MenuItem("Data Asset") { Icon = Icons.Sliders, Children = data });
 
             return items;
         }

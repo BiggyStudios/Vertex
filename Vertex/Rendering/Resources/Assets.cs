@@ -22,6 +22,11 @@ namespace Vertex
         private static readonly Dictionary<string, Animation.AnimationClip> _animations = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, BakedLighting?> _bakedLighting = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, AI.NavMesh?> _navMeshes = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, DataAsset> _data = new(StringComparer.OrdinalIgnoreCase);
+
+        // Held while the lists of loaded files are looked at or changed: a scene loading in the background loads its files
+        // on another thread. Not while a file is read, so the game isn't held up by one.
+        private static readonly object _lock = new();
 
         /// <summary>The texture in <paramref name="path"/>, loaded the first time it's asked for.</summary>
         public static Texture LoadTexture(string path) => Load(_textures, path, Texture.Load);
@@ -67,6 +72,41 @@ namespace Vertex
 
         /// <summary>The prefab in a .prefab file, loaded the first time it's asked for. See <see cref="Prefab"/>.</summary>
         public static Prefab LoadPrefab(string path) => Load(_prefabs, path, full => new Prefab(full, AssetFiles.ReadAllText(full)));
+
+        /// <summary>
+        /// The data asset in a .asset file (see <see cref="DataAsset"/>), loaded the first time it's asked for. Everything
+        /// given it shares it.
+        /// </summary>
+        /// <exception cref="InvalidDataException">It isn't a data asset, or its type isn't in the game's code.</exception>
+        public static DataAsset LoadData(string path)
+        {
+            DataAsset data = Load(_data, path, ReadData);
+
+            // Its type's code was let go (rebuilt in the editor): read again as the new type.
+            if (LoadedCode.IsGone(data.GetType().Assembly))
+            {
+                lock (_lock) _data.Remove(Path.GetFullPath(path));
+                data = Load(_data, path, ReadData);
+            }
+
+            return data;
+        }
+
+        /// <summary>The data asset in a .asset file, as the type it's made of: <c>Assets.LoadData&lt;WeaponData&gt;("Data/Pistol.asset")</c>.</summary>
+        /// <exception cref="InvalidCastException">It holds another type of data asset.</exception>
+        public static T LoadData<T>(string path) where T : DataAsset =>
+            LoadData(path) as T ?? throw new InvalidCastException($"{Path.GetFileName(path)} isn't a {typeof(T).Name}.");
+
+        private static DataAsset ReadData(string full)
+        {
+            DataAsset data = SceneFile.LoadData(AssetFiles.ReadAllText(full));
+            data.Source = full;
+            data.OnLoaded();
+            return data;
+        }
+
+        /// <summary>The data assets loaded so far: for an editor, which saves them when they're changed.</summary>
+        internal static IEnumerable<DataAsset> LoadedData => Snapshot(_data);
 
         /// <summary>The font in a .ttf or .otf file, loaded the first time it's asked for.</summary>
         public static Font LoadFont(string path) => Load(_fonts, path, full => Font.Load(full));
@@ -150,7 +190,9 @@ namespace Vertex
         public static string? FindFile(string saved)
         {
             if (saved.Length == 0) return null;
-            if (_found.TryGetValue(saved, out string? known) && known != null && AssetFiles.Exists(known)) return known;
+            string? known;
+            lock (_lock) _found.TryGetValue(saved, out known);
+            if (known != null && AssetFiles.Exists(known)) return known;
 
             string? found = Path.IsPathRooted(saved) ? (AssetFiles.Exists(saved) ? saved : null) : null;
             foreach (string folder in Application.AssetFolders)
@@ -160,31 +202,50 @@ namespace Vertex
                 if (AssetFiles.Exists(candidate)) found = candidate;
             }
 
-            _found[saved] = found;
+            lock (_lock) _found[saved] = found;
             return found;
         }
 
         private static T Load<T>(Dictionary<string, T> loaded, string path, Func<string, T> load)
         {
             string full = Path.GetFullPath(path);
-            if (loaded.TryGetValue(full, out T? asset)) return asset;
+            lock (_lock)
+            {
+                if (loaded.TryGetValue(full, out T? asset)) return asset;
+            }
 
-            asset = load(full);
-            loaded[full] = asset;
-            return asset;
+            T made = load(full);
+            lock (_lock)
+            {
+                // Loaded meanwhile on another thread: everything shares that one.
+                if (loaded.TryGetValue(full, out T? first)) return first;
+                loaded[full] = made;
+            }
+
+            return made;
+        }
+
+        private static bool Has<T>(Dictionary<string, T> loaded, string full, out T value)
+        {
+            lock (_lock) return loaded.TryGetValue(full, out value!);
+        }
+
+        private static List<T> Snapshot<T>(Dictionary<string, T> loaded)
+        {
+            lock (_lock) return loaded.Values.ToList();
         }
 
         /// <summary>The material loaded from <paramref name="path"/>, if it has been: for an editor, which needn't load it to ask.</summary>
-        internal static Material? LoadedMaterial(string path) => _materials.GetValueOrDefault(Path.GetFullPath(path));
+        internal static Material? LoadedMaterial(string path) => Has(_materials, Path.GetFullPath(path), out Material found) ? found : null;
 
         /// <summary>The texture loaded from <paramref name="path"/>, if it has been.</summary>
-        internal static Texture? LoadedTexture(string path) => _textures.GetValueOrDefault(Path.GetFullPath(path));
+        internal static Texture? LoadedTexture(string path) => Has(_textures, Path.GetFullPath(path), out Texture found) ? found : null;
 
         /// <summary>The materials loaded from files so far: for an editor, which saves them when they're changed.</summary>
-        internal static IEnumerable<Material> LoadedMaterials => _materials.Values;
+        internal static IEnumerable<Material> LoadedMaterials => Snapshot(_materials);
 
         /// <summary>The prefabs loaded so far.</summary>
-        internal static IEnumerable<Prefab> LoadedPrefabs => _prefabs.Values;
+        internal static IEnumerable<Prefab> LoadedPrefabs => Snapshot(_prefabs);
 
         /// <summary>
         /// Reads a changed file again where it can be done in place (a material, graph or shader: everything using it sees
@@ -193,7 +254,7 @@ namespace Vertex
         public static void Reload(string path)
         {
             string full = Path.GetFullPath(path);
-            if (_materials.TryGetValue(full, out Material? material) && File.Exists(full))
+            if (Has(_materials, full, out Material? material) && File.Exists(full))
             {
                 try
                 {
@@ -204,7 +265,7 @@ namespace Vertex
                     // Half-written, perhaps: kept as it was.
                 }
             }
-            else if (_prefabs.TryGetValue(full, out Prefab? prefab) && File.Exists(full))
+            else if (Has(_prefabs, full, out Prefab? prefab) && File.Exists(full))
             {
                 try
                 {
@@ -215,7 +276,7 @@ namespace Vertex
                     // Kept as it was.
                 }
             }
-            else if (_graphs.TryGetValue(full, out Graphs.Graph? graph) && File.Exists(full))
+            else if (Has(_graphs, full, out Graphs.Graph? graph) && File.Exists(full))
             {
                 try
                 {
@@ -232,7 +293,7 @@ namespace Vertex
                     // Half-written, perhaps: kept as it was.
                 }
             }
-            else if (_shaders.TryGetValue(full, out Shader? shader) && File.Exists(full))
+            else if (Has(_shaders, full, out Shader? shader) && File.Exists(full))
             {
                 try
                 {
@@ -244,7 +305,7 @@ namespace Vertex
                     // Still being written: kept as it was.
                 }
             }
-            else if (_animations.TryGetValue(full, out Animation.AnimationClip? clip) && File.Exists(full))
+            else if (Has(_animations, full, out Animation.AnimationClip? clip) && File.Exists(full))
             {
                 try
                 {
@@ -260,6 +321,25 @@ namespace Vertex
                     // Half-written, perhaps: kept as it was.
                 }
             }
+            else if (Has(_data, full, out DataAsset data) && File.Exists(full))
+            {
+                try
+                {
+                    // Read into the one loaded, so everything using it sees the change (unless its type changed).
+                    DataAsset read = SceneFile.LoadData(File.ReadAllText(full), data);
+                    if (read != data)
+                    {
+                        Forget(full);
+                        return;
+                    }
+
+                    data.OnLoaded();
+                }
+                catch (Exception)
+                {
+                    // Half-written, perhaps: kept as it was.
+                }
+            }
             else
             {
                 Forget(full);
@@ -267,7 +347,7 @@ namespace Vertex
         }
 
         /// <summary>The graphs loaded so far: for an editor, which saves them when they're changed.</summary>
-        internal static IEnumerable<Graphs.Graph> LoadedGraphs => _graphs.Values;
+        internal static IEnumerable<Graphs.Graph> LoadedGraphs => Snapshot(_graphs);
 
         /// <summary>
         /// A file (or a folder of them) moved or renamed: what was loaded from it is kept, and told its new place, so
@@ -276,6 +356,11 @@ namespace Vertex
         public static void Moved(string from, string to)
         {
             string before = Path.GetFullPath(from), after = Path.GetFullPath(to);
+            lock (_lock) MoveAll(before, after);
+        }
+
+        private static void MoveAll(string before, string after)
+        {
             // A model's own animations are kept as its path, a #, and their name: they move with it.
             string? Remap(string key) =>
                 string.Equals(key, before, StringComparison.OrdinalIgnoreCase) ? after
@@ -291,6 +376,7 @@ namespace Vertex
             MoveIn(_graphs, Remap, (graph, path) => graph.Source = path);
             MoveIn(_shaders, Remap, (shader, path) => shader.Source = path);
             MoveIn(_animations, Remap, (clip, path) => clip.Source = path);
+            MoveIn(_data, Remap, (data, path) => data.Source = path);
             Model.Moved(Remap);
             _found.Clear();
         }
@@ -311,6 +397,11 @@ namespace Vertex
         public static void Forget(string path)
         {
             string full = Path.GetFullPath(path);
+            lock (_lock) ForgetAll(full);
+        }
+
+        private static void ForgetAll(string full)
+        {
             _textures.Remove(full);
             _materials.Remove(full);
             _prefabs.Remove(full);
@@ -321,6 +412,7 @@ namespace Vertex
             _animations.Remove(full);
             _bakedLighting.Remove(full);
             _navMeshes.Remove(full);
+            _data.Remove(full);
             Model.Forget(full);
 
             // A model's own animations go with it.
@@ -328,6 +420,6 @@ namespace Vertex
         }
 
         /// <summary>The animations loaded so far: for an editor, which saves them when they're changed.</summary>
-        internal static IEnumerable<Animation.AnimationClip> LoadedAnimations => _animations.Values;
+        internal static IEnumerable<Animation.AnimationClip> LoadedAnimations => Snapshot(_animations);
     }
 }

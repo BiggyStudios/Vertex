@@ -169,6 +169,27 @@ Material brick = Assets.LoadMaterial(Application.AssetPath("Materials", "Brick.m
 AudioClip boom = Assets.LoadSound(Application.AssetPath("Sounds", "Boom.wav"));</pre>
     <p>Each file is loaded once and shared, so asking again is cheap. Load files with <code>Application.AssetPath</code> so they're found however the game's run, in the editor or not.</p>
 
+    <h2>Data assets</h2>
+    <p>A <strong>data asset</strong> is a set of values kept in a file of its own (a <code>.asset</code>) instead of on an object: a weapon's stats, an enemy type, a loot table, a level's settings. Write a class from <code>DataAsset</code> with its values as public fields, as a component's are:</p>
+    <pre class="cs">public class WeaponData : DataAsset
+{
+    public float Damage = 10;
+    public float ShotsPerSecond = 4;
+    public Prefab? Bullet;
+    public AudioClip? Sound;
+}
+
+public class Gun : Component
+{
+    public WeaponData? Weapon;   // a slot in the inspector, offering only WeaponData files
+
+    public void Fire() => Weapon!.Bullet?.Instantiate(Transform.WorldPosition, Transform.WorldRotation);
+}
+
+// Or loaded in code.
+WeaponData pistol = Assets.LoadData&lt;WeaponData&gt;(Application.AssetPath("Data", "Pistol.asset"));</pre>
+    <p>Make the files in the editor (Create › Data Asset › Weapon Data) and fill them in in the inspector. Everything given the same file shares it, so a change reaches every gun using it. Override <code>OnLoaded</code> to work out anything that follows from the values once they're read. A data asset made in code (<code>new WeaponData()</code>) and given to a component is saved inside the scene instead.</p>
+
     <h2>Sound</h2>
     <pre class="cs">Sound.Play(boom);                                 // the same everywhere: UI, music
 Sound.PlayAt(boom, Transform.WorldPosition, 0.8f); // from a place: quieter further away</pre>

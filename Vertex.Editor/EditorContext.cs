@@ -1219,7 +1219,7 @@ namespace Vertex.Editor
         private readonly Dictionary<string, string> _materialsWritten = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// Writes .material files whose materials have been changed (in the inspector, or by undo), once the change is
+        /// Writes .material and .asset files (materials and data assets) that have been changed (in the inspector, or by undo), once the change is
         /// done: they're shared, so their files are kept up to date rather than saved with the scene.
         /// </summary>
         private void SaveChangedMaterials()
@@ -1227,12 +1227,15 @@ namespace Vertex.Editor
             if (History.Version == _materialsCheckedAt || InputSystem.GetMouseButton(MouseButton.Left)) return;
             _materialsCheckedAt = History.Version;
 
-            foreach (Material material in Assets_LoadedMaterials())
+            // Data assets are kept the same way.
+            IEnumerable<(object Asset, string? Path)> changed = Assets_LoadedMaterials().Select(m => ((object)m, m.Source))
+                .Concat(Vertex.Assets.LoadedData.Where(d => !LoadedCode.IsGone(d.GetType().Assembly)).Select(d => ((object)d, d.Source)));
+            foreach ((object asset, string? source) in changed)
             {
-                if (material.Source is not { } path || !File.Exists(path)) continue;
+                if (source is not { } path || !File.Exists(path)) continue;
                 try
                 {
-                    string json = SceneFile.SaveMaterial(material, AssetFolders);
+                    string json = asset is DataAsset data ? SceneFile.SaveData(data, AssetFolders) : SceneFile.SaveMaterial((Material)asset, AssetFolders);
                     if (!_materialsWritten.TryGetValue(path, out string? written)) written = File.ReadAllText(path);
                     if (written == json) continue;
 
@@ -1442,6 +1445,16 @@ namespace Vertex.Editor
             Directory.CreateDirectory(folder);
             string path = Panels.AssetsPanel.Unique(Path.Combine(folder, name), ".glsl");
             File.WriteAllText(path, PostEffectStarter);
+            Assets?.Refresh();
+            return path;
+        }
+
+        /// <summary>Makes a new data asset file of <paramref name="type"/> (see <see cref="DataAsset"/>) with its starting values, and returns where.</summary>
+        public string CreateData(string folder, Type type, string? name = null)
+        {
+            Directory.CreateDirectory(folder);
+            string path = Panels.AssetsPanel.Unique(Path.Combine(folder, name ?? "New " + type.Name), DataAsset.Extension);
+            File.WriteAllText(path, SceneFile.SaveData((DataAsset)Activator.CreateInstance(type)!, AssetFolders));
             Assets?.Refresh();
             return path;
         }

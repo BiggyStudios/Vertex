@@ -31,6 +31,9 @@ namespace Vertex.Rendering
         private static readonly Dictionary<string, Mesh?[]> _loadedMeshes = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, List<AnimationClip>> _loadedAnimations = new(StringComparer.OrdinalIgnoreCase);
 
+        // Models can be read on a background thread (a scene loading there), one at a time.
+        private static readonly object _lock = new();
+
         /// <summary>
         /// One mesh from a model file, by its number in the file: how a saved scene refers to meshes from models (see
         /// <see cref="Mesh.Source"/>). Each file is read once; later meshes from it come from what was read.
@@ -38,17 +41,20 @@ namespace Vertex.Rendering
         public static unsafe Mesh? LoadMesh(string path, int index)
         {
             path = Path.GetFullPath(path);
-            if (!_loadedMeshes.TryGetValue(path, out Mesh?[]? meshes))
+            lock (_lock)
             {
-                Read(path, (scene, importer) =>
+                if (!_loadedMeshes.TryGetValue(path, out Mesh?[]? meshes))
                 {
-                    meshes = new Mesh?[scene->MNumMeshes];
-                    for (int i = 0; i < meshes.Length; i++) meshes[i] = importer.GetMesh(i);
-                    _loadedMeshes[path] = meshes;
-                });
-            }
+                    Read(path, (scene, importer) =>
+                    {
+                        meshes = new Mesh?[scene->MNumMeshes];
+                        for (int i = 0; i < meshes.Length; i++) meshes[i] = importer.GetMesh(i);
+                        _loadedMeshes[path] = meshes;
+                    });
+                }
 
-            return index >= 0 && index < meshes!.Length ? meshes[index] : null;
+                return index >= 0 && index < meshes!.Length ? meshes[index] : null;
+            }
         }
 
         /// <summary>
@@ -59,12 +65,15 @@ namespace Vertex.Rendering
         public static unsafe IReadOnlyList<AnimationClip> LoadAnimations(string path)
         {
             path = Path.GetFullPath(path);
-            if (_loadedAnimations.TryGetValue(path, out List<AnimationClip>? clips)) return clips;
+            lock (_lock)
+            {
+                if (_loadedAnimations.TryGetValue(path, out List<AnimationClip>? clips)) return clips;
 
-            clips = new List<AnimationClip>();
-            Read(path, (scene, _) => clips.AddRange(ReadAnimations(scene, path)));
-            _loadedAnimations[path] = clips;
-            return clips;
+                clips = new List<AnimationClip>();
+                Read(path, (scene, _) => clips.AddRange(ReadAnimations(scene, path)));
+                _loadedAnimations[path] = clips;
+                return clips;
+            }
         }
 
         /// <summary>
@@ -116,6 +125,11 @@ namespace Vertex.Rendering
         /// <summary>A model file moved: the meshes and animations read from it are kept, and told where it is now.</summary>
         internal static void Moved(Func<string, string?> remap)
         {
+            lock (_lock) MoveAll(remap);
+        }
+
+        private static void MoveAll(Func<string, string?> remap)
+        {
             foreach (string key in _loadedMeshes.Keys.ToList())
             {
                 if (remap(key) is not { } moved) continue;
@@ -141,8 +155,11 @@ namespace Vertex.Rendering
         /// <summary>Forgets what was read from a model file, so it's read again next time: after it's changed on disk.</summary>
         internal static void Forget(string path)
         {
-            _loadedMeshes.Remove(path);
-            _loadedAnimations.Remove(path);
+            lock (_lock)
+            {
+                _loadedMeshes.Remove(path);
+                _loadedAnimations.Remove(path);
+            }
         }
 
         // ---------------------------------------------------------------- Animations

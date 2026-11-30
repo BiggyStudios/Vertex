@@ -186,6 +186,28 @@ namespace Vertex.Editor.Panels
                     break;
                 }
 
+                case AssetKind.Data:
+                {
+                    DataAsset data;
+                    try
+                    {
+                        data = Assets.LoadData(asset.Path);
+                    }
+                    catch (Exception exception)
+                    {
+                        string? typeName = File.Exists(asset.Path) ? Vertex.Serialization.SceneFile.DataTypeNameOf(File.ReadAllText(asset.Path)) : null;
+                        return Note(typeName != null
+                            ? $"A {typeName}, but there's no {typeName} in the game's code now (renamed or removed?), so it can't be shown."
+                            : $"Can't be read: {exception.Message}", x, y, width);
+                    }
+
+                    Ui.Text(new Rect(x, y, width, 20f), ComponentCatalog.DisplayName(data.GetType()), Theme.TextDim);
+                    y += 26f;
+                    y = Note($"Give it to anything with a {ComponentCatalog.DisplayName(data.GetType())} slot: everything given it shares it, and changes are saved to the file as you make them.", x, y, width) + 8f;
+                    y = _grid.Draw(data, x, y, width);
+                    break;
+                }
+
                 case AssetKind.Prefab:
                 {
                     var buttons = new Rect(x, y, width, 30f);
