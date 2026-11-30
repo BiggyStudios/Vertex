@@ -108,6 +108,8 @@ namespace Vertex.Tests
         {
             Assert.NotEmpty(CompileForVulkan("lit.frag", ShaderLibrary.LitFragment));
             Assert.NotEmpty(CompileForVulkan("unlit.frag", ShaderLibrary.UnlitFragment));
+            Assert.NotEmpty(CompileForVulkan("lit cutout.frag", "#define ALPHA_CUTOUT 1\n" + ShaderLibrary.LitFragment));
+            Assert.NotEmpty(CompileForVulkan("unlit cutout.frag", "#define ALPHA_CUTOUT 1\n" + ShaderLibrary.UnlitFragment));
 
             Shader lava = Shader.FromCode(Lava, "Lava.glsl");
             Assert.NotEmpty(CompileForVulkan(lava.Name, ShaderLibrary.LitFragmentWith(lava)));

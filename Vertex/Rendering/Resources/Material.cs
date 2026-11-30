@@ -11,6 +11,28 @@ namespace Vertex.Rendering
         Unlit
     }
 
+    /// <summary>Whether a surface can be seen through, and how (see <see cref="Material.Transparency"/>).</summary>
+    public enum Transparency
+    {
+        /// <summary>Solid: nothing behind shows through.</summary>
+        None,
+
+        /// <summary>
+        /// The colour's alpha fades the whole surface, highlights and reflections too: something fading out, a tinted
+        /// haze, a ghost.
+        /// </summary>
+        Fade,
+
+        /// <summary>
+        /// The alpha fades only the surface's own colour: highlights and reflections of the sky stay, as they do on glass,
+        /// water and clear plastic, even where it's fully clear.
+        /// </summary>
+        Glass,
+
+        /// <summary>Adds its light to what's behind, never darkening it: holograms, light beams, force fields, glows.</summary>
+        Additive
+    }
+
     /// <summary>
     /// Describes how a surface looks. Backend-independent: each renderer decides how to draw it.
     /// <para>
@@ -28,7 +50,31 @@ namespace Vertex.Rendering
         public string? Source { get; set; }
 
         public ShadingModel Shading { get; set; } = ShadingModel.Lit;
+        /// <summary>The surface's colour, multiplied with <see cref="Texture"/>. Its alpha (and the texture's) is what <see cref="Transparency"/> and <see cref="AlphaCutoff"/> go by.</summary>
         public Color Color { get; set; } = Color.White;
+
+        /// <summary>
+        /// Whether it's see-through, and how: solid (None), fading by alpha (Fade), glass-like with highlights that stay
+        /// (Glass), or adding light (Additive). See-through surfaces are drawn after solid ones, furthest first, and don't
+        /// hide what's behind them from each other.
+        /// </summary>
+        public Transparency Transparency { get; set; }
+
+        /// <summary>
+        /// Where the alpha (the colour's times the texture's) is below this, nothing's drawn at all: crisp holes for
+        /// leaves, fences, chain-link and grates. 0 for none. Works on solid surfaces too.
+        /// </summary>
+        [Range(0f, 1f)]
+        public float AlphaCutoff { get; set; }
+
+        /// <summary>Drawn from both sides, lit on each: leaves, cloth, paper, a pane of glass seen from either side.</summary>
+        public bool DoubleSided { get; set; }
+
+        /// <summary>
+        /// Among see-through surfaces, those with a higher number are drawn later, over lower ones, whatever their
+        /// distance: water's surface over what floats in it, a window over the dust behind it. 0 for most.
+        /// </summary>
+        public int SortingOrder { get; set; }
 
         /// <summary>Optional texture, multiplied with <see cref="Color"/>.</summary>
         public Texture? Texture { get; set; }

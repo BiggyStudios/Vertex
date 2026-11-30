@@ -253,6 +253,9 @@ namespace Vertex.Rendering.Shaders
         public Vector4 UVTransform;
         public Vector4 NormalParams;
 
+        /// <summary>x: <see cref="Transparency"/> (0 none, 1 fade, 2 glass, 3 additive), y: <see cref="Material.AlphaCutoff"/>, z: 1 if double-sided.</summary>
+        public Vector4 Look;
+
         /// <summary>Its surface shader's settings, if it has one (see <see cref="Shader.PackValues"/>).</summary>
         public ShaderValues Values;
 
@@ -265,7 +268,8 @@ namespace Vertex.Rendering.Shaders
                 Surface = new Vector4(Math.Clamp(material.Roughness, 0f, 1f), Math.Clamp(material.Metallic, 0f, 1f),
                     Math.Clamp(material.Specular, 0f, 1f), material.Texture != null ? 1f : 0f),
                 UVTransform = new Vector4(material.TextureScale, material.TextureOffset.X, material.TextureOffset.Y),
-                NormalParams = new Vector4(material.NormalMap != null ? 1f : 0f, material.NormalStrength, 0f, 0f)
+                NormalParams = new Vector4(material.NormalMap != null ? 1f : 0f, material.NormalStrength, 0f, 0f),
+                Look = new Vector4((float)material.Transparency, Math.Clamp(material.AlphaCutoff, 0f, 1f), material.DoubleSided ? 1f : 0f, 0f)
             };
 
             if (surface != null)

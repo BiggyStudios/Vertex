@@ -71,6 +71,7 @@
     <p>Deleting a file or folder (<kbd>Del</kbd>, then <kbd>Enter</kbd> or <strong>Delete</strong>) moves it to the Recycle Bin (the Trash on macOS and Linux), so it can be put back from there until the bin is emptied.</p>
     <p>Files added to the folder from outside the editor (a sound, a model, a texture) show up by themselves. Changed materials and graphs are saved as you edit them; scenes are saved with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</p>
     <p>Textures show as themselves, materials as a lit ball, and models as the model, seen from the front and a little above. They're made in the background, a few a frame, and kept between runs (in your user folder, not the project), so a folder opens with them already there. A material's ball changes as you edit it, and one changed outside the editor is drawn again.</p>
+    <p>A <strong>material</strong> (right-click › Material &amp; Shaders › Material) is how a surface looks: colour, texture, roughness, metal, glow. <strong>Transparency</strong> makes it see-through by its colour's alpha: <strong>Fade</strong> fades all of it (a ghost, a haze), <strong>Glass</strong> keeps its highlights and reflections however clear it is (windows, water, bottles), and <strong>Additive</strong> only adds light (holograms, beams). <strong>Alpha Cutoff</strong> cuts clean holes where the alpha is lower (leaves, fences, grates), and <strong>Double Sided</strong> draws both faces. See-through surfaces are drawn furthest first; <strong>Sorting Order</strong> puts one over another whatever the distance.</p>
 
     <h2>Prefabs</h2>
     <p>A prefab is a reusable object (with everything under it) saved in a file: a player, a pickup, a piece of scenery. Make one by dragging an object from the outliner into the Assets panel, or with <strong>Make Prefab</strong> on its right-click menu.</p>
@@ -103,6 +104,9 @@
         <li><strong>Window:</strong> how the built game's window opens (a window, maximized, or fullscreen), its size, and whether it can be resized.</li>
         <li><strong>Physics and graphics:</strong> how many physics steps a second it runs (FixedUpdate runs that often), and how detailed the sun's shadows are.</li>
     </ul>
+
+    <h2>Tags and layers</h2>
+    <p><strong>File › Tags and Layers</strong> holds the project's tags (a word for what kind of thing an object is, for code to find it by), the names of its 32 layers, and which layers' colliders collide. Each object's tag and layer are picked at the top of the inspector; both lists end with a way to add one. A camera's <strong>Culling Mask</strong> picks the layers it draws. See <a href="csharp.html#tags-and-layers">C# scripting</a> for using them from code.</p>
 
     <h2>Building the game</h2>
     <p><strong>File › Build Game</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) makes the game into something to give to players, who don't need the editor or .NET to play it. Choose the systems to build for and press <strong>Build</strong>. Each goes in a folder of its own in the project's <code>Builds</code> folder, holding just the game's program (with .NET and the engine inside it), its assets packed into <code>Assets.pack</code>, and <code>game.json</code> with how it opens:</p>

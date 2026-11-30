@@ -25,6 +25,7 @@ namespace Vertex.Tests
 
             /// <summary>What the last frame drew, and what it drew into each shadow cascade (empty without shadows).</summary>
             public List<DrawCall> LastDraws = new();
+            public int LastFirstTransparent;
             public List<List<DrawCall>> LastShadowCasters = new();
 
             /// <summary>The point and spot lights and fog volumes in the last frame, and the shaders' data made from it.</summary>
@@ -62,6 +63,7 @@ namespace Vertex.Tests
                 LastParticles = frame.Particles.ToList();
                 LastWorldQuads = frame.WorldQuads.ToList();
                 LastDraws = frame.DrawCalls.ToList();
+                LastFirstTransparent = frame.FirstTransparent;
                 LastPointLights = frame.PointLights.ToList();
                 LastLocalShadows = frame.LocalShadows.ToList();
                 LastLocalShadowCasters = frame.LocalShadowCasters.ToList();

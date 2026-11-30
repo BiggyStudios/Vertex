@@ -230,6 +230,9 @@ namespace Vertex.Editor.Gui
             hash.Add(material.Color.G);
             hash.Add(material.Color.B);
             hash.Add(material.Color.A);
+            hash.Add(material.Transparency);
+            hash.Add(material.AlphaCutoff);
+            hash.Add(material.DoubleSided);
             hash.Add(material.Texture);
             hash.Add(material.Texture?.Version);
             hash.Add(material.NormalMap);

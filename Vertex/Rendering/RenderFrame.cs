@@ -408,7 +408,14 @@ namespace Vertex.Rendering
         /// <summary>Seconds since the game started, for things that move on their own, like clouds.</summary>
         public float Time { get; internal set; }
 
+        /// <summary>
+        /// What to draw: solid surfaces first (lit, then unlit, each grouped by shader, material and mesh), then from
+        /// <see cref="FirstTransparent"/> the see-through ones (see <see cref="Material.Transparency"/>), furthest first.
+        /// </summary>
         public IReadOnlyList<DrawCall> DrawCalls => DrawCallList;
+
+        /// <summary>Where the see-through draws start in <see cref="DrawCalls"/>: its count if there are none.</summary>
+        public int FirstTransparent { get; internal set; }
         public IReadOnlyList<DirectionalLightData> DirectionalLights => DirectionalLightList;
         /// <summary>Point and spot lights that reach into the view: the nearest <see cref="Shaders.ShaderLibrary.MaxPointLights"/>, if there are more.</summary>
         public IReadOnlyList<PointLightData> PointLights => PointLightList;
@@ -434,6 +441,7 @@ namespace Vertex.Rendering
         internal void Clear()
         {
             DrawCallList.Clear();
+            FirstTransparent = 0;
             DirectionalLightList.Clear();
             PointLightList.Clear();
             ParticleList.Clear();

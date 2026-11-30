@@ -39,6 +39,12 @@ namespace Vertex.Rendering
         // Unlit draws, gathered apart this frame to go after the lit ones; kept to reuse.
         private readonly List<DrawCall> _unlitDraws = new();
 
+        // See-through draws, gathered apart to go last, with their sorting order and how far into the view they are.
+        private readonly List<(DrawCall Draw, int Order, float Depth)> _transparentDraws = new();
+
+        private static readonly Comparison<(DrawCall Draw, int Order, float Depth)> _transparentOrder = (a, b) =>
+            a.Order != b.Order ? a.Order.CompareTo(b.Order) : b.Depth.CompareTo(a.Depth);
+
         // Shadows for point and spot lights, kept from frame to frame; and everything that casts shadows, with its bounds.
         private readonly LocalShadows _localShadows = new();
         private readonly List<(DrawCall Draw, Vector3 Centre, Vector3 Extents)> _casters = new();
@@ -52,13 +58,14 @@ namespace Vertex.Rendering
         private sealed class CollectChunk(int cascades)
         {
             public readonly List<DrawCall> Lit = new(), Unlit = new();
+            public readonly List<(DrawCall Draw, int Order, float Depth)> Transparent = new();
             public readonly List<(DrawCall Draw, Vector3 Centre, Vector3 Extents)> Casters = new();
             public readonly List<DrawCall>[] Cascades = Enumerable.Range(0, cascades).Select(_ => new List<DrawCall>()).ToArray();
             public int Culled;
         }
 
         /// <summary>What every chunk needs to know: the view, and the sun's cascades.</summary>
-        private readonly record struct CollectJob(Frustum Frustum, bool MovingOnly, bool HasShadows, Matrix4x4 SunTurn, Vector3[] LightScales, Vector3[] LightOffsets);
+        private readonly record struct CollectJob(Frustum Frustum, bool MovingOnly, bool HasShadows, Matrix4x4 SunTurn, Vector3[] LightScales, Vector3[] LightOffsets, Vector3 Eye, Vector3 Forward);
 
         /// <summary>
         /// Renderers <paramref name="from"/> to <paramref name="to"/>: where each is, whether the camera sees it, and which of
@@ -68,6 +75,7 @@ namespace Vertex.Rendering
         {
             chunk.Lit.Clear();
             chunk.Unlit.Clear();
+            chunk.Transparent.Clear();
             chunk.Casters.Clear();
             foreach (List<DrawCall> list in chunk.Cascades) list.Clear();
             chunk.Culled = 0;
@@ -95,14 +103,17 @@ namespace Vertex.Rendering
                     }
                 }
 
-                var draw = new DrawCall(mesh, material, world, meshRenderer.CastShadows && lit)
+                bool transparent = material.Transparency != Transparency.None;
+                // Additive surfaces only add light: they cast no shadow.
+                var draw = new DrawCall(mesh, material, world, meshRenderer.CastShadows && lit && material.Transparency != Transparency.Additive)
                 {
                     Baked = bakedLight,
                     Stamp = ((long)RuntimeHelpers.GetHashCode(meshRenderer) << 32) | (uint)meshRenderer.Transform.Version
                 };
 
-                if (job.Frustum.Intersects(centre, extents)) (lit ? chunk.Lit : chunk.Unlit).Add(draw);
-                else chunk.Culled++;
+                if (!job.Frustum.Intersects(centre, extents)) chunk.Culled++;
+                else if (transparent) chunk.Transparent.Add((draw, material.SortingOrder, Vector3.Dot(centre - job.Eye, job.Forward)));
+                else (lit ? chunk.Lit : chunk.Unlit).Add(draw);
 
                 if (!draw.CastShadows) continue;
                 chunk.Casters.Add((draw, centre, extents));
@@ -557,7 +568,7 @@ namespace Vertex.Rendering
             int chunks = Math.Clamp((count + 511) / 512, 1, Environment.ProcessorCount * 2);
             while (_chunks.Count < chunks) _chunks.Add(new CollectChunk(casters.Length));
             int chunkSize = (count + chunks - 1) / Math.Max(chunks, 1);
-            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets);
+            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward);
             if (chunks == 1) CollectRange(_chunks[0], 0, count, job);
             else Parallel.For(0, chunks, c => CollectRange(_chunks[c], c * chunkSize, Math.Min(count, (c + 1) * chunkSize), job));
 
@@ -568,6 +579,7 @@ namespace Vertex.Rendering
                 CollectChunk chunk = _chunks[c];
                 _frame.DrawCallList.AddRange(chunk.Lit);
                 _unlitDraws.AddRange(chunk.Unlit);
+                _transparentDraws.AddRange(chunk.Transparent);
                 _casters.AddRange(chunk.Casters);
                 for (int cascade = 0; cascade < casters.Length; cascade++) casters[cascade].AddRange(chunk.Cascades[cascade]);
                 Stats.CulledDrawCalls += chunk.Culled;
@@ -578,6 +590,13 @@ namespace Vertex.Rendering
             SortByMaterial(_unlitDraws);
             _frame.DrawCallList.AddRange(_unlitDraws);
             _unlitDraws.Clear();
+
+            // See-through ones last, furthest first, so the nearer are blended over what's behind (by their materials'
+            // sorting order first).
+            _frame.FirstTransparent = _frame.DrawCallList.Count;
+            _transparentDraws.Sort(_transparentOrder);
+            foreach ((DrawCall draw, _, _) in _transparentDraws) _frame.DrawCallList.Add(draw);
+            _transparentDraws.Clear();
             Stats.DrawCalls += _frame.DrawCallList.Count;
 
             // Shadow maps only need each mesh set up once.

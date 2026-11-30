@@ -651,6 +651,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 surface;        // x: roughness, y: metallic, z: specular, w: 1 if textured
                 vec4 uvTransform;    // xy: scale, zw: offset
                 vec4 normalParams;   // x: 1 if there's a normal map, y: its strength
+                vec4 look;           // x: transparency (0 none, 1 fade, 2 glass, 3 additive), y: alpha cutoff, z: 1 if double-sided
                 vec4 values[16];     // a surface shader's settings (see Shader.PackValues)
             } material;
 
@@ -718,6 +719,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 surface;
                 vec4 uvTransform;
                 vec4 normalParams;
+                vec4 look;
                 vec4 values[16];
             } material;
             #define shaderValues material.values
@@ -832,6 +834,32 @@ namespace Vertex.Rendering.Shaders
             // light up the space round them. Nearer things cover glow behind them.
             layout (location = 2) out vec4 GlowColor;
 
+            // Writes the pixel: solid, or for a see-through material (Material.Transparency) blended over what's behind,
+            // premultiplied (the light it adds, and in alpha how much of what's behind it hides). shine is the part glass
+            // keeps however clear it is: highlights, reflections and what it gives off. fogged is the fog's colour this way.
+            void writeSurface(vec3 color, vec3 shine, vec3 ambient, vec3 emission, float alpha, float fog, vec4 haze, vec3 fogged)
+            {
+                float mode = material.look.x;
+                if (mode < 0.5)
+                {
+                    FragColor = vec4(mix(color, fogged, fog) * haze.a + haze.rgb, 1.0);
+                    AmbientColor = vec4(ambient * ((1.0 - fog) * haze.a), 1.0);
+                    GlowColor = vec4(emission * (GLOW_STRENGTH * (1.0 - fog) * haze.a), 1.0);
+                    return;
+                }
+
+                alpha = clamp(alpha, 0.0, 1.0);
+                bool additive = mode > 2.5;
+                bool glass = mode > 1.5 && !additive;
+                vec3 light = glass ? (color - shine) * alpha + shine : color * alpha;
+                float covers = additive ? 0.0 : alpha;
+                light = additive ? light * (1.0 - fog) : mix(light, fogged * covers, fog);
+                FragColor = vec4(light * haze.a + haze.rgb * covers, covers);
+                // Its own soft light isn't darkened by ambient occlusion, which comes from what's behind it.
+                AmbientColor = vec4(0.0, 0.0, 0.0, covers);
+                GlowColor = vec4(emission * ((glass ? 1.0 : alpha) * GLOW_STRENGTH * (1.0 - fog) * haze.a), covers);
+            }
+
             """;
 
         // ---- Surfaces ---------------------------------------------------------------------------------------------
@@ -906,6 +934,8 @@ namespace Vertex.Rendering.Shaders
                 uv = mix(vUV, vAffineUV, frame.retro.y);
                 worldPosition = vWorldPosition;
                 worldNormal = normalize(vNormal);
+                // A double-sided surface seen from behind is lit as its back, facing the camera.
+                if (material.look.z > 0.5 && !gl_FrontFacing) worldNormal = -worldNormal;
                 viewDirection = normalize(frame.cameraPosition.xyz - vWorldPosition);
                 objectPosition = vObjectPosition;
                 vec4 clip = frame.projection * frame.view * vec4(vWorldPosition, 1.0);
@@ -933,7 +963,7 @@ namespace Vertex.Rendering.Shaders
                 s.metallic = material.surface.y;
                 s.specular = material.surface.z;
                 s.emission = material.emission.rgb;
-                s.alphaClip = 0.0;
+                s.alphaClip = material.look.y;
                 return s;
             }
 
@@ -957,8 +987,10 @@ namespace Vertex.Rendering.Shaders
             #ifdef CUSTOM_SURFACE
                 materialSurface = s;
                 surface(s);
-                if (s.alpha < s.alphaClip) discard;
                 s.normal = normalize(s.normal);
+            #endif
+            #if defined(CUSTOM_SURFACE) || defined(ALPHA_CUTOUT)
+                if (s.alpha < s.alphaClip) discard;
             #endif
 
             """;
@@ -1211,14 +1243,13 @@ namespace Vertex.Rendering.Shaders
 
                 vec3 emission = max(s.emission, vec3(0.0));
                 vec3 color = diffuseColor * diffuseLight + specularLight + ambient + emission;
+                vec3 shine = specularLight + reflected * (F0 * brdf.x + brdf.y) + emission;
 
                 // Fades into the sky with distance. Done last, so far-off things match the sky behind them. Then the
                 // volumetric fog in front of it, if there is any: what it hides, and the light it adds.
                 float fog = fogAmount(distance);
                 vec4 haze = fogAtPoint(vWorldPosition);
-                FragColor = vec4(mix(color, fogColor(-V), fog) * haze.a + haze.rgb, 1.0);
-                AmbientColor = vec4(ambient * (ambientShare * (1.0 - fog) * haze.a), 1.0);
-                GlowColor = vec4(emission * (GLOW_STRENGTH * (1.0 - fog) * haze.a), 1.0);
+                writeSurface(color, shine, ambient * ambientShare, emission, s.alpha, fog, haze, fogColor(-V));
             }
             """;
 
@@ -1230,9 +1261,7 @@ namespace Vertex.Rendering.Shaders
                 float distance = length(toCamera);
                 float fog = fogAmount(distance);
                 vec4 haze = fogAtPoint(vWorldPosition);
-                FragColor = vec4(mix(color, fogColor(-toCamera / max(distance, 1e-4)), fog) * haze.a + haze.rgb, 1.0);
-                AmbientColor = vec4(0.0, 0.0, 0.0, 1.0);
-                GlowColor = vec4(emission * (GLOW_STRENGTH * (1.0 - fog) * haze.a), 1.0);
+                writeSurface(color, emission, vec3(0.0), emission, s.alpha, fog, haze, fogColor(-toCamera / max(distance, 1e-4)));
             }
             """;
 

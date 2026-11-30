@@ -122,9 +122,28 @@ namespace Vertex.Rendering.Vulkan
             public ShaderModule? Module;
             public ShaderModule? VertexModule;
             public Pipeline? Pipeline;
+
+            /// <summary>Its pipelines for materials drawn other than solid, one-sided and whole (see <see cref="SceneLook"/>).</summary>
+            public readonly Dictionary<SceneLook, Pipeline> Looks = new();
         }
 
         private readonly Dictionary<(Shader Shader, bool Lit), SurfaceShader> _surfaceShaders = new();
+
+        /// <summary>
+        /// What about a material changes how its surfaces are drawn, beyond its shader: holes cut where it's clear, blended
+        /// over what's behind, or both sides drawn. Each mix is a pipeline of its own.
+        /// </summary>
+        private readonly record struct SceneLook(bool Cutout, bool Transparent, bool DoubleSided)
+        {
+            public static SceneLook Of(Material material) =>
+                new(material.AlphaCutoff > 0f, material.Transparency != Transparency.None, material.DoubleSided);
+        }
+
+        // The standard lit and unlit shaders, and the same with holes cut (made the first time one's needed), and their
+        // pipelines for each look but the plain one (_lit and _unlit).
+        private ShaderModule _litFragment, _unlitFragment;
+        private ShaderModule? _litCutout, _unlitCutout;
+        private readonly Dictionary<(bool Lit, SceneLook Look), Pipeline> _standardLooks = new();
         private Func<ShaderModule, VkPipelineDescription> _sceneDescription = null!;
         private readonly List<(PostEffectData Effect, Pipeline Pipeline)> _effects = new();
         private ShaderModule _fullscreenVertex;
@@ -334,8 +353,8 @@ namespace Vertex.Rendering.Vulkan
             const ShaderKind vertex = ShaderKind.VertexShader;
             const ShaderKind fragment = ShaderKind.FragmentShader;
             ShaderModule meshVertex = Shader("mesh.vert", vertex, ShaderLibrary.MeshVertex);
-            ShaderModule litFragment = Shader("lit.frag", fragment, ShaderLibrary.LitFragment);
-            ShaderModule unlitFragment = Shader("unlit.frag", fragment, ShaderLibrary.UnlitFragment);
+            ShaderModule litFragment = _litFragment = Shader("lit.frag", fragment, ShaderLibrary.LitFragment);
+            ShaderModule unlitFragment = _unlitFragment = Shader("unlit.frag", fragment, ShaderLibrary.UnlitFragment);
             ShaderModule shadowVertex = Shader("shadow.vert", vertex, ShaderLibrary.ShadowVertex);
             ShaderModule skyVertex = Shader("sky.vert", vertex, ShaderLibrary.SkyVertex);
             ShaderModule skyFragment = Shader("sky.frag", fragment, ShaderLibrary.SkyFragment);
@@ -1355,12 +1374,57 @@ namespace Vertex.Rendering.Vulkan
                 _context.Vk.CmdBindVertexBuffers(commands, 1, 1, &instances, &instanceOffset);
             }
 
-            // The draws come grouped by shader, then material, then mesh (see Renderer), so each is only set up when it changes.
+            // Solid surfaces first. After them, so it only fills what they left (see the sky pipeline), the sky; then the
+            // see-through surfaces, blended over both, furthest first.
+            DrawMeshes(commands, draws, 0, frame.FirstTransparent);
+
+            if (frame.Environment.DrawSky)
+            {
+                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _sky);
+                _context.Vk.CmdDraw(commands, 3, 1, 0, 0);
+            }
+
+            if (frame.Grid)
+            {
+                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _grid);
+                _context.Vk.CmdDraw(commands, 6, 1, 0, 0);
+            }
+
+            DrawMeshes(commands, draws, frame.FirstTransparent, draws.Count);
+
+            DrawSprites(commands, frame, frameSet);
+            DrawCpuParticles(commands, frame);
+
+            if (_gpuParticlePool.DrawCount > 0)
+            {
+                DescriptorSet particleSet = _gpuParticlePool.DrawSet;
+                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _gpuParticles);
+                _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 0, 1, &frameSet, 0, null);
+                _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 1, 1, &particleSet, 0, null);
+                _context.Vk.CmdDraw(commands, (uint)_gpuParticlePool.DrawCount * 6, 1, 0, 0);
+            }
+
+            _context.Vk.CmdEndRendering(commands);
+
+            _context.Transition(commands, views.Color!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
+            _context.Transition(commands, views.Ambient!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
+            _context.Transition(commands, views.Glow!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
+            _context.Transition(commands, views.Depth!, ImageLayout.ShaderReadOnlyOptimal, Stage.DepthOutput, Stage.FragmentRead);
+        }
+
+        /// <summary>
+        /// Draws <paramref name="from"/> to <paramref name="to"/> of the frame's mesh draws, whose instance data is already
+        /// bound. Each run of draws with the same material and mesh is one instanced draw.
+        /// </summary>
+        private void DrawMeshes(CommandBuffer commands, IReadOnlyList<DrawCall> draws, int from, int to)
+        {
+            // The solid draws come grouped by shader, then material, then mesh (see Renderer), so each is only set up when
+            // it changes. The see-through ones come furthest first, so runs are shorter.
             Pipeline currentPipeline = default;
             Material? currentMaterial = null;
             Mesh? currentMesh = null;
             VkMesh? mesh = null;
-            for (int i = 0; i < draws.Count;)
+            for (int i = from; i < to;)
             {
                 DrawCall draw = draws[i];
                 Material material = draw.Material;
@@ -1388,42 +1452,10 @@ namespace Vertex.Rendering.Vulkan
 
                 // This one and every one after it with the same material and mesh, in one go.
                 int end = i + 1;
-                while (end < draws.Count && draws[end].Material == material && draws[end].Mesh == draw.Mesh) end++;
+                while (end < to && draws[end].Material == material && draws[end].Mesh == draw.Mesh) end++;
                 _context.Vk.CmdDrawIndexed(commands, mesh!.IndexCount, (uint)(end - i), 0, 0, (uint)i);
                 i = end;
             }
-
-            // After the meshes, so it only fills what they left (see the sky pipeline).
-            if (frame.Environment.DrawSky)
-            {
-                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _sky);
-                _context.Vk.CmdDraw(commands, 3, 1, 0, 0);
-            }
-
-            if (frame.Grid)
-            {
-                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _grid);
-                _context.Vk.CmdDraw(commands, 6, 1, 0, 0);
-            }
-
-            DrawSprites(commands, frame, frameSet);
-            DrawCpuParticles(commands, frame);
-
-            if (_gpuParticlePool.DrawCount > 0)
-            {
-                DescriptorSet particleSet = _gpuParticlePool.DrawSet;
-                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _gpuParticles);
-                _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 0, 1, &frameSet, 0, null);
-                _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 1, 1, &particleSet, 0, null);
-                _context.Vk.CmdDraw(commands, (uint)_gpuParticlePool.DrawCount * 6, 1, 0, 0);
-            }
-
-            _context.Vk.CmdEndRendering(commands);
-
-            _context.Transition(commands, views.Color!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
-            _context.Transition(commands, views.Ambient!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
-            _context.Transition(commands, views.Glow!, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
-            _context.Transition(commands, views.Depth!, ImageLayout.ShaderReadOnlyOptimal, Stage.DepthOutput, Stage.FragmentRead);
         }
 
         /// <summary>Sprites and world text, in the frame's order, batched while quads share a texture and sampling.</summary>
@@ -1669,17 +1701,20 @@ namespace Vertex.Rendering.Vulkan
         private Pipeline ScenePipeline(Material material, Shader? surface)
         {
             bool lit = material.Shading != ShadingModel.Unlit;
-            if (surface == null) return lit ? _lit : _unlit;
+            SceneLook look = SceneLook.Of(material);
+            if (surface == null) return look == default ? (lit ? _lit : _unlit) : StandardLook(lit, look);
 
             if (!_surfaceShaders.TryGetValue((surface, lit), out SurfaceShader? built) || built.Version != surface.Version)
             {
                 if (built != null)
                 {
                     Pipeline? oldPipeline = built.Pipeline;
+                    Pipeline[] oldLooks = built.Looks.Values.ToArray();
                     ShaderModule? oldModule = built.Module, oldVertex = built.VertexModule;
                     _frame.DeleteLater(() =>
                     {
                         if (oldPipeline is { } p) _context.Vk.DestroyPipeline(_context.Device, p, null);
+                        foreach (Pipeline other in oldLooks) _context.Vk.DestroyPipeline(_context.Device, other, null);
                         if (oldModule is { } m) _context.Vk.DestroyShaderModule(_context.Device, m, null);
                         if (oldVertex is { } v) _context.Vk.DestroyShaderModule(_context.Device, v, null);
                     });
@@ -1708,7 +1743,51 @@ namespace Vertex.Rendering.Vulkan
                 }
             }
 
-            return built.Pipeline ?? (lit ? _lit : _unlit);
+            // One that won't compile is drawn the standard way, looking as the material says.
+            if (built.Pipeline == null || built.Module is not { } builtModule) return look == default ? (lit ? _lit : _unlit) : StandardLook(lit, look);
+            if (look == default) return built.Pipeline.Value;
+
+            // Its own code already cuts holes where it says (alphaClip), so the same module does for every look.
+            if (!built.Looks.TryGetValue(look, out Pipeline pipeline))
+            {
+                pipeline = VkPipelines.CreateGraphics(_context, Describe(builtModule, look, built.VertexModule));
+                built.Looks[look] = pipeline;
+            }
+
+            return pipeline;
+        }
+
+        /// <summary>The standard lit or unlit pipeline for a material drawn other than solid, one-sided and whole.</summary>
+        private Pipeline StandardLook(bool lit, SceneLook look)
+        {
+            if (_standardLooks.TryGetValue((lit, look), out Pipeline pipeline)) return pipeline;
+
+            ShaderModule fragment;
+            if (!look.Cutout) fragment = lit ? _litFragment : _unlitFragment;
+            else if (lit) fragment = _litCutout ??= Module("lit cutout.frag", ShaderKind.FragmentShader, ShaderLibrary.Build("#define ALPHA_CUTOUT 1\n", ShaderLibrary.LitFragment));
+            else fragment = _unlitCutout ??= Module("unlit cutout.frag", ShaderKind.FragmentShader, ShaderLibrary.Build("#define ALPHA_CUTOUT 1\n", ShaderLibrary.UnlitFragment));
+
+            pipeline = VkPipelines.CreateGraphics(_context, Describe(fragment, look, null));
+            _standardLooks[(lit, look)] = pipeline;
+            return pipeline;
+        }
+
+        /// <summary>
+        /// A scene pipeline for <paramref name="look"/>: see-through surfaces are blended (premultiplied, as the shader writes
+        /// them) and don't hide each other, as they don't write depth; double-sided ones aren't culled.
+        /// </summary>
+        private VkPipelineDescription Describe(ShaderModule fragment, SceneLook look, ShaderModule? vertex)
+        {
+            VkPipelineDescription description = _sceneDescription(fragment);
+            if (vertex is { } moved) description.Vertex = moved;
+            if (look.Transparent)
+            {
+                description.Blend = VkBlend.Premultiplied;
+                description.DepthWrite = false;
+            }
+
+            if (look.DoubleSided) description.Cull = CullModeFlags.None;
+            return description;
         }
 
         /// <summary>Lets go of an effect's old build once the frames using it are done.</summary>
@@ -1918,8 +1997,12 @@ namespace Vertex.Rendering.Vulkan
             foreach (SurfaceShader built in _surfaceShaders.Values)
             {
                 if (built.Pipeline is { } pipeline) _context.Vk.DestroyPipeline(_context.Device, pipeline, null);
+                foreach (Pipeline look in built.Looks.Values) _context.Vk.DestroyPipeline(_context.Device, look, null);
                 if (built.Module is { } module) _context.Vk.DestroyShaderModule(_context.Device, module, null);
+                if (built.VertexModule is { } vertexModule) _context.Vk.DestroyShaderModule(_context.Device, vertexModule, null);
             }
+
+            foreach (Pipeline look in _standardLooks.Values) _context.Vk.DestroyPipeline(_context.Device, look, null);
 
             foreach (ShaderModule shader in _shaders) _context.Vk.DestroyShaderModule(_context.Device, shader, null);
             foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout })
