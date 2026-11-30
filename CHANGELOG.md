@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Shadows with holes.** Alpha Cutoff leaves holes in shadows too (leaves, fences), see-through materials cast as much shadow as their alpha (a faint one for clear glass), and Double Sided surfaces cast shadows from either face.
 - **Occlusion culling.** A camera's Occlusion Culling skips drawing what's wholly hidden behind big static meshes (walls, buildings, hills), worked out each frame with nothing to bake. It's off to start with: turn it on for indoor levels and dense cities. `r_showstats` shows what it hid and what it cost, and `r_occlusion` switches it for every camera.
 - **LOD groups.** A LOD Group shows simpler versions of a model further away (its children are the levels, up to four), and nothing once it's too small to see. Models whose parts are named `_LOD0`, `_LOD1`... get one when they're added, and `LodGroup.Bias` trades detail for speed everywhere at once.
 - **Loading in the background and stacking scenes.** `Scene.LoadInBackground` reads a scene and everything it uses on another thread while the game carries on, then switches to it at the start of a frame. It gives a `Progress` for loading screens, can hold at 90% until the game says go (`SwitchWhenReady`), and can be waited for in a coroutine. `Scene.Active.AddInBackground` stacks another scene's objects on the open one (keeping its lighting), and `Remove()` takes them off again. `GameObject.KeepOnLoad` keeps an object (a player, a game manager) and everything under it when the scene changes.
@@ -38,6 +39,7 @@ Not released yet.
 
 ### Fixed
 
+- GPU particles follow a camera's Culling Mask, as everything else does.
 - A coroutine that loads another scene (or destroys its own object) no longer throws an error as it stops.
 - Tester builds' folders drop characters Windows can't have in a name (a colon in "Sam: QA") on every system, so one made on a Mac or Linux can be copied to Windows.
 - Characters stand still on slopes they can walk on, and walk up them at nearly full speed: the ground only stops a fall, it no longer eats the speed along it.

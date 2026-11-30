@@ -123,7 +123,7 @@ namespace Vertex.Rendering.Vulkan
                     StartColor = ToVector(system.StartColor),
                     EndColor = ToVector(system.EndColor),
                     Shape = new Vector4(system.EndSize, system.Glow, system.Stretch, system.Gravity),
-                    Flags = new Vector4(system.Drag, system.Additive ? 1f : 0f, system.Visible ? 1f : 0f, 0f)
+                    Flags = new Vector4(system.Drag, system.Additive ? 1f : 0f, system.Visible ? 1f : 0f, system.Layer)
                 };
             }
 

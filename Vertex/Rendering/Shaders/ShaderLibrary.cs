@@ -1283,6 +1283,58 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
+        // The same, for surfaces with holes or see-through ones: the texture's place on the surface goes along too.
+        public const string ShadowCutoutVertex = """
+            layout (location = 12) in vec4 iLightModel0;
+            layout (location = 13) in vec4 iLightModel1;
+            layout (location = 14) in vec4 iLightModel2;
+            layout (location = 15) in vec4 iLightModel3;
+            #define LIGHT_MODEL mat4(iLightModel0, iLightModel1, iLightModel2, iLightModel3)
+
+            layout (location = 0) in vec3 aPosition;
+            layout (location = 2) in vec2 aUV;
+            VARYING(0) out vec2 vUV;
+
+            void main()
+            {
+                vUV = aUV;
+                gl_Position = LIGHT_MODEL * vec4(aPosition, 1.0);
+            }
+            """;
+
+        // Holes in shadows: where the material's alpha is under its Alpha Cutoff there's no shadow, and a see-through one
+        // (Fade, Glass) lets through as much light as its alpha does, as a fine pattern of holes the shadow's softening
+        // smooths into partial shade. Only the start of the material's data (see Material) is needed.
+        public const string ShadowCutoutFragment = """
+            UNIFORM_BLOCK(1, 0) MaterialData
+            {
+                vec4 color;
+                vec4 emission;
+                vec4 surface;
+                vec4 uvTransform;
+                vec4 normalParams;
+                vec4 look;
+            } material;
+
+            TEXTURE(1, 1) sampler2D materialTexture;
+            VARYING(0) in vec2 vUV;
+
+            void main()
+            {
+                float alpha = material.color.a;
+                if (material.surface.w > 0.5) alpha *= texture(materialTexture, vUV * material.uvTransform.xy + material.uvTransform.zw).a;
+                if (material.look.y > 0.0 && alpha < material.look.y) discard;
+
+                if (material.look.x > 0.5 && material.look.x < 2.5)
+                {
+                    // A 4 x 4 ordered pattern: a pixel's place in it says how see-through the surface must be to leave it out.
+                    const float order[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+                    ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+                    if (alpha <= (order[p.y * 4 + p.x] + 0.5) / 16.0) discard;
+                }
+            }
+            """;
+
         public const string EmptyFragment = """
             void main()
             {
@@ -1454,7 +1506,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 startColor;
                 vec4 endColor;
                 vec4 shape;     // x: end size, y: glow, z: stretch, w: gravity
-                vec4 flags;     // x: drag, y: 1 if additive, z: 1 if visible
+                vec4 flags;     // x: drag, y: 1 if additive, z: 1 if visible, w: its layer
             };
 
             """;
@@ -1463,6 +1515,9 @@ namespace Vertex.Rendering.Shaders
         public const string GpuParticleVertex = Frame + ParticleStructs + """
             layout (set = 1, binding = 0, std430) readonly buffer Particles { Particle particles[]; };
             layout (set = 1, binding = 1, std430) readonly buffer Systems { System systems[]; };
+
+            // The layers the camera draws (Camera.CullingMask), a bit each: a system's layer is in its flags.w.
+            layout (push_constant) uniform ParticleView { uint layers; } view;
 
             layout (location = 0) out vec2 vCorner;
             layout (location = 1) out vec4 vColor;
@@ -1492,6 +1547,7 @@ namespace Vertex.Rendering.Shaders
 
                 System system = systems[uint(particle.sizeSystem.y)];
                 if (system.flags.z < 0.5) return;
+                if (((view.layers >> uint(system.flags.w + 0.5)) & 1u) == 0u) return;
 
                 float t = particle.positionAge.w / lifetime;
                 float size = particle.sizeSystem.x * (1.0 + (system.shape.x - 1.0) * t);

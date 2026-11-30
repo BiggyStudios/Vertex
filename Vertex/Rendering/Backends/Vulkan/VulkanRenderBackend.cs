@@ -119,6 +119,9 @@ namespace Vertex.Rendering.Vulkan
         private DescriptorSetLayout _effectSetLayout;
         private PipelineLayout _sceneLayout;
         private PipelineLayout _shadowLayout;
+
+        // Shadows with holes (see ShaderLibrary.ShadowCutoutFragment): the material's set as set 1, as in the scene's.
+        private PipelineLayout _shadowCutoutLayout;
         private PipelineLayout _gpuParticleLayout;
         private PipelineLayout _canvasLayout;
         private PipelineLayout _spriteLayout;
@@ -126,7 +129,7 @@ namespace Vertex.Rendering.Vulkan
         private PipelineLayout _fogLayout;
         private PipelineLayout _effectLayout;
 
-        private Pipeline _lit, _unlit, _sky, _grid, _shadow, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal;
+        private Pipeline _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal;
         private Pipeline _bloomDown, _bloomUp, _occlusion, _occlusionBlur;
         private Pipeline _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture;
         private readonly List<ShaderModule> _shaders = new();
@@ -357,6 +360,7 @@ namespace Vertex.Rendering.Vulkan
 
             _sceneLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _materialSetLayout], (uint)sizeof(DrawConstants), vertexAndFragment);
             _shadowLayout = VkDescriptors.CreatePipelineLayout(_context, [], (uint)sizeof(Matrix4x4), ShaderStageFlags.VertexBit);
+            _shadowCutoutLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _materialSetLayout], (uint)sizeof(Matrix4x4), ShaderStageFlags.VertexBit);
             _canvasLayout = VkDescriptors.CreatePipelineLayout(_context, [_textureSetLayout], (uint)sizeof(Vector2), ShaderStageFlags.VertexBit);
             _spriteLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _textureSetLayout], 0, 0);
             _postLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout], (uint)sizeof(PostUniforms), fragment);
@@ -376,7 +380,7 @@ namespace Vertex.Rendering.Vulkan
 
         private void CreatePipelines()
         {
-            _gpuParticleLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _gpuParticlePool.DrawSetLayout], 0, 0);
+            _gpuParticleLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _gpuParticlePool.DrawSetLayout], sizeof(uint), ShaderStageFlags.VertexBit);
 
             const ShaderKind vertex = ShaderKind.VertexShader;
             const ShaderKind fragment = ShaderKind.FragmentShader;
@@ -384,6 +388,8 @@ namespace Vertex.Rendering.Vulkan
             ShaderModule litFragment = _litFragment = Shader("lit.frag", fragment, ShaderLibrary.LitFragment);
             ShaderModule unlitFragment = _unlitFragment = Shader("unlit.frag", fragment, ShaderLibrary.UnlitFragment);
             ShaderModule shadowVertex = Shader("shadow.vert", vertex, ShaderLibrary.ShadowVertex);
+            ShaderModule shadowCutoutVertex = Shader("shadowcutout.vert", vertex, ShaderLibrary.ShadowCutoutVertex);
+            ShaderModule shadowCutoutFragment = Shader("shadowcutout.frag", fragment, ShaderLibrary.ShadowCutoutFragment);
             ShaderModule skyVertex = Shader("sky.vert", vertex, ShaderLibrary.SkyVertex);
             ShaderModule skyFragment = Shader("sky.frag", fragment, ShaderLibrary.SkyFragment);
             ShaderModule gridVertex = Shader("grid.vert", vertex, ShaderLibrary.GridVertex);
@@ -475,6 +481,42 @@ namespace Vertex.Rendering.Vulkan
                 DepthWrite = true,
                 DepthFormat = _context.ShadowDepthFormat
             });
+
+            // Double-sided surfaces shadow from either face (a sheet, a leaf), and surfaces with holes or see-through ones
+            // leave light through where their alpha says (see ShaderLibrary.ShadowCutoutFragment).
+            _shadowTwoSided = VkPipelines.CreateGraphics(_context, new VkPipelineDescription
+            {
+                Layout = _shadowLayout,
+                Vertex = shadowVertex,
+                VertexStride = (uint)sizeof(MeshVertex),
+                Attributes = [(0, Format.R32G32B32Sfloat, 0)],
+                InstanceStride = (uint)sizeof(Matrix4x4),
+                InstanceAttributes = [(12, Format.R32G32B32A32Sfloat, 0), (13, Format.R32G32B32A32Sfloat, 16), (14, Format.R32G32B32A32Sfloat, 32), (15, Format.R32G32B32A32Sfloat, 48)],
+                Cull = CullModeFlags.None,
+                DepthTest = true,
+                DepthWrite = true,
+                DepthFormat = _context.ShadowDepthFormat
+            });
+
+            foreach (bool twoSided in new[] { false, true })
+            {
+                Pipeline cutout = VkPipelines.CreateGraphics(_context, new VkPipelineDescription
+                {
+                    Layout = _shadowCutoutLayout,
+                    Vertex = shadowCutoutVertex,
+                    Fragment = shadowCutoutFragment,
+                    VertexStride = (uint)sizeof(MeshVertex),
+                    Attributes = [(0, Format.R32G32B32Sfloat, 0), (2, Format.R32G32Sfloat, 24)],
+                    InstanceStride = (uint)sizeof(Matrix4x4),
+                    InstanceAttributes = [(12, Format.R32G32B32A32Sfloat, 0), (13, Format.R32G32B32A32Sfloat, 16), (14, Format.R32G32B32A32Sfloat, 32), (15, Format.R32G32B32A32Sfloat, 48)],
+                    Cull = twoSided ? CullModeFlags.None : CullModeFlags.FrontBit,
+                    DepthTest = true,
+                    DepthWrite = true,
+                    DepthFormat = _context.ShadowDepthFormat
+                });
+                if (twoSided) _shadowCutoutTwoSided = cutout;
+                else _shadowCutout = cutout;
+            }
 
             // Depth tested against the scene but not written, so particles never hide each other.
             _particles = VkPipelines.CreateGraphics(_context, new VkPipelineDescription
@@ -1281,8 +1323,6 @@ namespace Vertex.Rendering.Vulkan
                 IReadOnlyList<DrawCall> draws = frame.ShadowCasters(cascade);
                 VkPipelines.BeginRendering(_context, commands, size, size, [], _shadowMaps.Layers[cascade]);
                 VkPipelines.SetViewport(_context, commands, size, size, flipped: true);
-                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _shadow);
-
                 DrawShadowCasters(commands, draws, 0, draws.Count, frame.Cascades.Matrices[cascade]);
 
                 _context.Vk.CmdEndRendering(commands);
@@ -1300,8 +1340,6 @@ namespace Vertex.Rendering.Vulkan
             {
                 VkPipelines.BeginRendering(_context, commands, size, size, [], _localShadowMaps.Layers[layer.Layer]);
                 VkPipelines.SetViewport(_context, commands, size, size, flipped: true);
-                _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _shadow);
-
                 DrawShadowCasters(commands, frame.LocalShadowCasters, layer.FirstCaster, layer.CasterCount, layer.ViewProjection);
 
                 _context.Vk.CmdEndRendering(commands);
@@ -1324,17 +1362,46 @@ namespace Vertex.Rendering.Vulkan
             _context.Vk.CmdBindVertexBuffers(commands, 1, 1, &instances, &offset);
 
             int start = 0;
+            Pipeline bound = default;
+            Material? boundMaterial = null;
             while (start < count)
             {
                 Mesh mesh = draws[first + start].Mesh;
+                Material material = draws[first + start].Material;
+                Pipeline pipeline = ShadowPipeline(material);
+                bool cutout = pipeline.Handle == _shadowCutout.Handle || pipeline.Handle == _shadowCutoutTwoSided.Handle;
+                if (pipeline.Handle != bound.Handle)
+                {
+                    _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, pipeline);
+                    bound = pipeline;
+                }
+
+                // Holes come from the material: its texture and alpha.
+                if (cutout && material != boundMaterial)
+                {
+                    DescriptorSet materialSet = MaterialSet(material);
+                    _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _shadowCutoutLayout, 1, 1, &materialSet, 0, null);
+                    boundMaterial = material;
+                }
+
                 int end = start + 1;
-                while (end < count && draws[first + end].Mesh == mesh) end++;
+                while (end < count && draws[first + end].Mesh == mesh && (cutout ? draws[first + end].Material == material : ShadowPipeline(draws[first + end].Material).Handle == pipeline.Handle)) end++;
 
                 VkMesh prepared = _meshes.TryGetValue(mesh, out VkMesh? found) ? found : throw new InvalidOperationException("Mesh wasn't prepared.");
                 BindMesh(commands, prepared);
                 _context.Vk.CmdDrawIndexed(commands, prepared.IndexCount, (uint)(end - start), 0, 0, (uint)start);
                 start = end;
             }
+        }
+
+        /// <summary>
+        /// How a material's surfaces go into shadow maps: solid, from back faces (the usual), or from both faces if it's
+        /// double-sided, and with holes where its alpha leaves them (Alpha Cutoff, or see-through).
+        /// </summary>
+        private Pipeline ShadowPipeline(Material material)
+        {
+            bool holes = material.AlphaCutoff > 0f || material.Transparency is Transparency.Fade or Transparency.Glass;
+            return holes ? (material.DoubleSided ? _shadowCutoutTwoSided : _shadowCutout) : material.DoubleSided ? _shadowTwoSided : _shadow;
         }
 
         private void BindMesh(CommandBuffer commands, VkMesh mesh)
@@ -1487,6 +1554,8 @@ namespace Vertex.Rendering.Vulkan
                 _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _gpuParticles);
                 _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 0, 1, &frameSet, 0, null);
                 _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _gpuParticleLayout, 1, 1, &particleSet, 0, null);
+                uint layers = frame.CullingMask.Value;
+                _context.Vk.CmdPushConstants(commands, _gpuParticleLayout, ShaderStageFlags.VertexBit, 0, sizeof(uint), &layers);
                 _context.Vk.CmdDraw(commands, (uint)_gpuParticlePool.DrawCount * 6, 1, 0, 0);
             }
 
@@ -2071,7 +2140,7 @@ namespace Vertex.Rendering.Vulkan
 
             Pipeline[] pipelines =
             [
-                _lit, _unlit, _sky, _grid, _shadow, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal, _bloomDown, _bloomUp, _occlusion, _occlusionBlur,
+                _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal, _bloomDown, _bloomUp, _occlusion, _occlusionBlur,
                 _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture
             ];
             foreach (Pipeline pipeline in pipelines) _context.Vk.DestroyPipeline(_context.Device, pipeline, null);
@@ -2092,7 +2161,7 @@ namespace Vertex.Rendering.Vulkan
             foreach (Sampler sampler in _samplers.Values) _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             foreach (ShaderModule shader in _shaders) _context.Vk.DestroyShaderModule(_context.Device, shader, null);
-            foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout })
+            foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _shadowCutoutLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout })
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
             foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);

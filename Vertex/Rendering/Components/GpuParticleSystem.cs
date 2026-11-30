@@ -80,6 +80,6 @@ namespace Vertex.Rendering
 
         /// <summary>This system's settings as the simulation and drawing need them.</summary>
         internal GpuParticleSystemData Data(bool visible) => new(StartColor, EndColor, EndSize, Glow, Stretch, Gravity, Drag,
-            Blend == ParticleBlend.Additive, visible);
+            Blend == ParticleBlend.Additive, visible, GameObject.Layer);
     }
 }

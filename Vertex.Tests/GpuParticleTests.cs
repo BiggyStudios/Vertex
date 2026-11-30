@@ -53,6 +53,23 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_camera_leaves_out_those_on_layers_it_doesnt_draw()
+        {
+            GpuParticleSystem system = AddSystem("Sparks");
+            system.GameObject.Layer = 5;
+            Frame();
+            system.Emit(10, Vector3.Zero, Vector3.UnitY);
+            Frame();
+            Assert.Equal(10, _backend.LastParticles.Count);
+            Assert.Equal(5, system.Data(visible: true).Layer);
+
+            Scene.Active.FindComponents<Camera>().Single().CullingMask = LayerMask.Everything.Without(5);
+            Frame();
+            Assert.Empty(_backend.LastParticles);
+            Assert.Equal(LayerMask.Everything.Without(5), _backend.LastCullingMask);
+        }
+
+        [Fact]
         public void They_move_the_same_as_cpu_particles()
         {
             GpuParticleSystem system = AddSystem("Falling", lifetime: 10f);

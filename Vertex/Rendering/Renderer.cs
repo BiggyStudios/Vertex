@@ -666,7 +666,8 @@ namespace Vertex.Rendering
                 if (layers.Contains(effect.GameObject.Layer)) effect.Collect(_frame.ParticleList);
             }
 
-            _cpuParticles?.Collect(_frame.ParticleList);
+            _cpuParticles?.Collect(_frame.ParticleList, layers);
+            _frame.CullingMask = layers;
 
             // Furthest first, so nearer dust and smoke covers what's behind it. Additive ones don't mind the order.
             Vector3 eye = _frame.CameraPosition;

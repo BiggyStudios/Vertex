@@ -56,6 +56,8 @@ namespace Vertex.Tests
                 ("lit.frag", ShaderKind.FragmentShader, ShaderLibrary.LitFragment),
                 ("unlit.frag", ShaderKind.FragmentShader, ShaderLibrary.UnlitFragment),
                 ("shadow.vert", ShaderKind.VertexShader, ShaderLibrary.ShadowVertex),
+                ("shadowcutout.vert", ShaderKind.VertexShader, ShaderLibrary.ShadowCutoutVertex),
+                ("shadowcutout.frag", ShaderKind.FragmentShader, ShaderLibrary.ShadowCutoutFragment),
                 ("sky.vert", ShaderKind.VertexShader, ShaderLibrary.SkyVertex),
                 ("sky.frag", ShaderKind.FragmentShader, ShaderLibrary.SkyFragment),
                 ("grid.vert", ShaderKind.VertexShader, ShaderLibrary.GridVertex),

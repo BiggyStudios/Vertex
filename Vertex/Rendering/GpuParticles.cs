@@ -4,7 +4,7 @@ namespace Vertex.Rendering
 {
     /// <summary>One <see cref="GpuParticleSystem"/>'s settings, as the simulation and drawing need them.</summary>
     public readonly record struct GpuParticleSystemData(Color StartColor, Color EndColor, float EndSize, float Glow, float Stretch,
-        float Gravity, float Drag, bool Additive, bool Visible);
+        float Gravity, float Drag, bool Additive, bool Visible, int Layer = 0);
 
     /// <summary>
     /// A burst of new particles for the GPU to make. The CPU never makes the particles themselves: each one's start is
@@ -339,8 +339,8 @@ namespace Vertex.Rendering
             };
         }
 
-        /// <summary>Adds the visible particles to <paramref name="particles"/>, the way the GPU would draw them.</summary>
-        public void Collect(List<ParticleData> particles)
+        /// <summary>Adds the visible particles to <paramref name="particles"/>, the way the GPU would draw them, those on <paramref name="layers"/>.</summary>
+        public void Collect(List<ParticleData> particles, LayerMask layers)
         {
             int alive = 0;
             for (int i = 0; i < _particles.Length; i++)
@@ -350,7 +350,7 @@ namespace Vertex.Rendering
 
                 alive++;
                 GpuParticleSystemData system = _systems[particle.System];
-                if (!system.Visible) continue;
+                if (!system.Visible || !layers.Contains(system.Layer)) continue;
 
                 float t = particle.Age / particle.Lifetime;
                 float size = particle.Size * (1f + (system.EndSize - 1f) * t);

@@ -416,6 +416,9 @@ namespace Vertex.Rendering
 
         /// <summary>Where the see-through draws start in <see cref="DrawCalls"/>: its count if there are none.</summary>
         public int FirstTransparent { get; internal set; }
+
+        /// <summary>The layers the camera draws (see <see cref="Camera.CullingMask"/>): GPU particles on others are left out as they're drawn.</summary>
+        public LayerMask CullingMask { get; internal set; } = LayerMask.Everything;
         public IReadOnlyList<DirectionalLightData> DirectionalLights => DirectionalLightList;
         /// <summary>Point and spot lights that reach into the view: the nearest <see cref="Shaders.ShaderLibrary.MaxPointLights"/>, if there are more.</summary>
         public IReadOnlyList<PointLightData> PointLights => PointLightList;
