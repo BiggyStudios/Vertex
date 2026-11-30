@@ -188,6 +188,9 @@ namespace Vertex.Rendering.Vulkan
         private Sampler _spriteSampler;
         private Sampler _pixelSampler;
 
+        // A sky picture wraps round side to side but not over the top.
+        private Sampler _skySampler;
+
         private VkShadowMaps _shadowMaps = null!;
         private VkShadowMaps _localShadowMaps = null!;
         private VkViewTargets _screenViews = null!;
@@ -200,6 +203,9 @@ namespace Vertex.Rendering.Vulkan
 
         private readonly ConditionalWeakTable<Mesh, VkMesh> _meshes = new();
         private readonly ConditionalWeakTable<Texture, VkTexture> _textures = new();
+
+        // Sky pictures (see Lighting.SkyTexture) as the sky draws them: linear light in half floats, each mip a blur of the last.
+        private readonly ConditionalWeakTable<Texture, VkTexture> _skies = new();
         private readonly ConditionalWeakTable<RenderTexture, VkRenderTarget> _renderTargets = new();
 
         // Descriptor sets made this frame, to use again for every draw (and view) that wants the same one.
@@ -280,6 +286,7 @@ namespace Vertex.Rendering.Vulkan
             _shadowSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToBorder, mipmaps: false, compare: true);
             _spriteSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToEdge, mipmaps: true);
             _pixelSampler = _context.CreateSampler(Filter.Nearest, SamplerAddressMode.ClampToEdge, mipmaps: true);
+            _skySampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.Repeat, mipmaps: true, addressV: SamplerAddressMode.ClampToEdge);
 
             CreateLayouts();
             _gpuParticlePool = new VkGpuParticles(_context, _compiler);
@@ -334,6 +341,7 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.StorageBuffer, vertexAndFragment),
+                (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment));
@@ -807,6 +815,7 @@ namespace Vertex.Rendering.Vulkan
                 _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
                 _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
                 _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
+                _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
 
                 VkImageResource fogImage = _noFog;
                 if (uniforms.FogReach.Z > 0.5f)
@@ -1029,6 +1038,7 @@ namespace Vertex.Rendering.Vulkan
             GetTexture(commands, CloudNoise.Texture);
             if (frame.Lightmap != null) GetTexture(commands, frame.Lightmap);
             if (frame.ShadowMask != null) GetTexture(commands, frame.ShadowMask);
+            if (frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture) GetSky(commands, skyPicture);
 
             IReadOnlyList<DrawCall> draws = frame.DrawCalls;
             Material? previous = null;
@@ -1171,6 +1181,46 @@ namespace Vertex.Rendering.Vulkan
             if (texture == null) return _white.Image;
             if (texture is RenderTexture renderTexture) return _renderTargets.TryGetValue(renderTexture, out VkRenderTarget? target) ? target.Color : _white.Image;
             return _textures.TryGetValue(texture, out VkTexture? existing) ? existing.Image : _white.Image;
+        }
+
+        /// <summary>
+        /// The sky's picture as the sky shaders read it (see ShaderLibrary's skyPicture): its linear light in half floats,
+        /// with every smaller copy, which rough surfaces reflect. Made again when the picture changes.
+        /// </summary>
+        private void GetSky(CommandBuffer commands, Texture texture)
+        {
+            if (texture is RenderTexture || texture.Width <= 0 || texture.Height <= 0) return;
+            bool fresh = !_skies.TryGetValue(texture, out VkTexture? existing);
+            if (!fresh && existing!.Version == texture.Version) return;
+
+            if (existing != null)
+            {
+                VkImageResource old = existing.Image;
+                _frame.DeleteLater(() => old.Destroy(_context));
+            }
+
+            float[] light = SkyPicture.LinearPixels(texture);
+            int count = texture.Width * texture.Height;
+            byte[] halves = new byte[count * 8];
+            Span<Half> pixels = MemoryMarshal.Cast<byte, Half>(halves.AsSpan());
+            // Half floats stop at 65504: a sun brighter than that is kept at it rather than turning to infinity. Broken
+            // files' NaNs are black, or they'd spread through everything that reflects them.
+            static Half Fit(float value) => float.IsNaN(value) ? Half.Zero : (Half)Math.Clamp(value, 0f, 65504f);
+            for (int i = 0; i < count; i++)
+            {
+                pixels[i * 4] = Fit(light[i * 3]);
+                pixels[i * 4 + 1] = Fit(light[i * 3 + 1]);
+                pixels[i * 4 + 2] = Fit(light[i * 3 + 2]);
+                pixels[i * 4 + 3] = Half.One;
+            }
+
+            uint mips = (uint)Math.Floor(Math.Log2(Math.Max(texture.Width, texture.Height))) + 1;
+            VkImageResource image = _context.CreateImage(texture.Width, texture.Height, Format.R16G16B16A16Sfloat,
+                ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | ImageUsageFlags.TransferSrcBit, mips);
+            Upload(commands, image, halves, _frame.DeleteLater);
+
+            _skies.AddOrUpdate(texture, new VkTexture(image, texture.Version, null, true));
+            if (fresh) texture.Disposed += OnTextureDisposed;
         }
 
         private VkRenderTarget GetRenderTarget(RenderTexture texture, CommandBuffer commands = default)
@@ -1417,6 +1467,7 @@ namespace Vertex.Rendering.Vulkan
         private ulong _clustersSize;
         private VkImageResource _lightmap = null!;
         private VkImageResource _shadowMask = null!;
+        private VkImageResource _skyImage = null!;
 
         private DescriptorSet WriteFrameData(in FrameUniforms data, VkImageResource fog)
         {
@@ -1430,6 +1481,7 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 5, _lightmap.View, _clampSampler);
             VkDescriptors.WriteImage(_context, set, 6, _localShadowMaps.Array.View, _shadowSampler);
             VkDescriptors.WriteImage(_context, set, 7, _shadowMask.View, _clampSampler);
+            VkDescriptors.WriteImage(_context, set, 8, _skyImage.View, _skySampler);
             return set;
         }
 
@@ -2104,6 +2156,12 @@ namespace Vertex.Rendering.Vulkan
                 _frame.DeleteLater(() => gpu.Image.Destroy(_context));
             }
 
+            if (_skies.TryGetValue(texture, out VkTexture? sky))
+            {
+                _skies.Remove(texture);
+                _frame.DeleteLater(() => sky.Image.Destroy(_context));
+            }
+
             if (texture is RenderTexture renderTexture && _renderTargets.TryGetValue(renderTexture, out VkRenderTarget? target))
             {
                 _renderTargets.Remove(renderTexture);
@@ -2122,6 +2180,7 @@ namespace Vertex.Rendering.Vulkan
 
             foreach (KeyValuePair<Mesh, VkMesh> entry in _meshes) entry.Value.Buffer.Destroy(_context);
             foreach (KeyValuePair<Texture, VkTexture> entry in _textures) entry.Value.Image.Destroy(_context);
+            foreach (KeyValuePair<Texture, VkTexture> entry in _skies) entry.Value.Image.Destroy(_context);
             foreach (KeyValuePair<RenderTexture, VkRenderTarget> entry in _renderTargets)
             {
                 entry.Value.Views.Release(delete => delete());
@@ -2129,6 +2188,7 @@ namespace Vertex.Rendering.Vulkan
             }
             _meshes.Clear();
             _textures.Clear();
+            _skies.Clear();
             _renderTargets.Clear();
 
             _screenViews.Release(delete => delete());
@@ -2165,7 +2225,7 @@ namespace Vertex.Rendering.Vulkan
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
             foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);
-            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler })
+            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler })
                 _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             _swapchain.Dispose();

@@ -99,7 +99,8 @@ namespace Vertex.Rendering.Shaders
             bool atmosphere = environment.Sky == SkyStyle.Atmosphere && hasSun;
             (Vector3 skyLight, Vector3 groundLight, Vector3 horizon, Vector3 zenith) = Sky(environment, hasSun, sun, sunColor);
 
-            float kind = !environment.DrawSky ? 0f : atmosphere ? 2f : 1f;
+            bool picture = environment.Sky == SkyStyle.Texture && environment.SkyTexture != null;
+            float kind = !environment.DrawSky ? 0f : picture ? 3f : atmosphere ? 2f : 1f;
             data.SkyLight = new Vector4(skyLight, environment.AmbientIntensity);
             // Fog is how far things are from the camera; an orthographic camera can stand anywhere back from what it shows,
             // so how far is meaningless, and it has none.
@@ -107,10 +108,12 @@ namespace Vertex.Rendering.Shaders
             data.GroundLight = new Vector4(groundLight, orthographic ? 0f : environment.FogDensity);
             data.Horizon = new Vector4(horizon, environment.CelShading);
             data.Zenith = new Vector4(zenith, kind);
-            data.GroundColor = new Vector4(groundColor, environment.CloudCover);
-            // Stars, the sun's size and the haze; the clouds' tint (white where nothing set it).
-            data.SkyDetail = new Vector4(environment.Stars, environment.SunSize > 0f ? environment.SunSize : 1f, orthographic ? 0f : environment.FogHaze, 0f);
-            data.CloudColor = Linear(environment.CloudColor.A > 0f ? environment.CloudColor : Color.White, 0f);
+            // A picture's sky has its own clouds.
+            data.GroundColor = new Vector4(groundColor, picture ? 0f : environment.CloudCover);
+            // Stars, the sun's size, the haze and how far round a sky picture is turned (in turns); the clouds' tint
+            // (white where nothing set it) and how bright a sky picture is.
+            data.SkyDetail = new Vector4(environment.Stars, environment.SunSize > 0f ? environment.SunSize : 1f, orthographic ? 0f : environment.FogHaze, environment.SkyRotation / 360f);
+            data.CloudColor = Linear(environment.CloudColor.A > 0f ? environment.CloudColor : Color.White, environment.SkyIntensity);
             data.Retro = new Vector4(orthographic ? 0f : environment.VertexSnapping, environment.AffineTextures, environment.PixelatedTextures ? 1f : 0f, 0f);
 
             data.DirectionalCount = Math.Min(frame.DirectionalLights.Count, ShaderLibrary.MaxDirectionalLights);
@@ -199,6 +202,13 @@ namespace Vertex.Rendering.Shaders
         internal static (Vector3 SkyLight, Vector3 GroundLight, Vector3 Horizon, Vector3 Zenith) Sky(EnvironmentData environment, bool hasSun, Vector3 sun, Vector3 sunColor)
         {
             Vector3 groundColor = ToLinear(environment.GroundColor);
+            if (environment.Sky == SkyStyle.Texture && environment.SkyTexture is { } picture)
+            {
+                SkyPicture.Light light = SkyPicture.Of(picture);
+                float brightness = environment.SkyIntensity;
+                return (light.Above * brightness, light.Below * brightness, light.Horizon * brightness, light.Zenith * brightness);
+            }
+
             if (environment.Sky == SkyStyle.Atmosphere && hasSun)
             {
                 (Vector3 skyLight, Vector3 horizon) = Atmosphere.Ambient(sun, sunColor);

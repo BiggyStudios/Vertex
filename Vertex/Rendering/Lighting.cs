@@ -12,7 +12,15 @@ namespace Vertex.Rendering
         Atmosphere,
 
         /// <summary>A plain gradient from <see cref="Lighting.HorizonColor"/> up to <see cref="Lighting.SkyColor"/>, for a stylised look.</summary>
-        Gradient
+        Gradient,
+
+        /// <summary>
+        /// A panorama picture of a real or painted sky (<see cref="Lighting.SkyTexture"/>: an HDR file, wrapped all the way
+        /// round, the horizon across its middle). It's what's seen behind everything and reflected in shiny things, and the
+        /// light from it lights the scene, so a sunset picture gives a sunset's light. Add a sun (a directional light) where
+        /// the picture's sun is for shadows; the picture has no clouds or sun disc drawn over it.
+        /// </summary>
+        Texture
     }
 
     /// <summary>How carefully baked light is worked out: better takes longer, and is smoother.</summary>
@@ -35,8 +43,24 @@ namespace Vertex.Rendering
     /// </summary>
     public class Lighting
     {
-        /// <summary>How the sky looks: a real-looking one that follows the sun (the default), or a simple gradient.</summary>
+        /// <summary>How the sky looks: a real-looking one that follows the sun (the default), a simple gradient, or a picture.</summary>
         public SkyStyle Sky { get; set; } = SkyStyle.Atmosphere;
+
+        /// <summary>
+        /// The sky's picture, for <see cref="SkyStyle.Texture"/>: a panorama twice as wide as it's high (equirectangular),
+        /// best an HDR file (.hdr), which keeps how bright the sun and sky really are, so they light the scene as they
+        /// should. An ordinary picture works too, but lights it flatly.
+        /// </summary>
+        [ShowWhen(nameof(Sky), SkyStyle.Texture)]
+        public Texture? SkyTexture { get; set; }
+
+        /// <summary>How far round the sky's picture is turned, in degrees: to put its sun where the scene's sun is.</summary>
+        [Range(0f, 360f), ShowWhen(nameof(Sky), SkyStyle.Texture)]
+        public float SkyRotation { get; set; }
+
+        /// <summary>How bright the sky's picture is, seen and in the light it gives: 1 as it is.</summary>
+        [ShowWhen(nameof(Sky), SkyStyle.Texture)]
+        public float SkyIntensity { get; set; } = 1f;
 
         /// <summary>The sky overhead, for <see cref="SkyStyle.Gradient"/>.</summary>
         public Color SkyColor { get; set; } = new(0.32f, 0.53f, 0.86f);

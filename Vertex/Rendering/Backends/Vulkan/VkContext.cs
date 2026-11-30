@@ -551,7 +551,7 @@ namespace Vertex.Rendering.Vulkan
         public static bool IsDepth(Format format) => format is Format.D32Sfloat or Format.X8D24UnormPack32 or Format.D16Unorm;
 
         /// <param name="anisotropic">Filter sharply on surfaces seen at a slant, where the GPU can.</param>
-        public Sampler CreateSampler(Filter filter, SamplerAddressMode address, bool mipmaps, bool compare = false, bool anisotropic = false)
+        public Sampler CreateSampler(Filter filter, SamplerAddressMode address, bool mipmaps, bool compare = false, bool anisotropic = false, SamplerAddressMode? addressV = null)
         {
             SamplerCreateInfo info = new()
             {
@@ -560,7 +560,7 @@ namespace Vertex.Rendering.Vulkan
                 MinFilter = filter,
                 MipmapMode = SamplerMipmapMode.Linear,
                 AddressModeU = address,
-                AddressModeV = address,
+                AddressModeV = addressV ?? address,
                 AddressModeW = address,
                 MaxLod = mipmaps ? Vk.LodClampNone : 0f,
                 AnisotropyEnable = anisotropic && MaxAnisotropy > 1f,

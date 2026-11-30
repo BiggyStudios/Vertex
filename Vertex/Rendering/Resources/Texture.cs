@@ -13,6 +13,13 @@ namespace Vertex.Rendering
         /// <summary>Width * Height * 4 bytes (RGBA), top row first. Empty for a <see cref="RenderTexture"/>, which only exists on the GPU.</summary>
         public byte[] Pixels { get; private set; }
 
+        /// <summary>
+        /// For an HDR file (.hdr): its light as it really is, linear RGB floats (Width * Height * 3, top row first), as
+        /// bright as the sun where the sun is. <see cref="Pixels"/> has it squeezed into ordinary colours for drawing on
+        /// things; a sky made from it (see <see cref="Lighting.SkyTexture"/>) shows and lights with this. Null otherwise.
+        /// </summary>
+        public float[]? HdrPixels { get; private set; }
+
         /// <summary>Raised by <see cref="Dispose"/> so renderers can free their GPU copy.</summary>
         public event Action<Texture>? Disposed;
 
@@ -45,10 +52,76 @@ namespace Vertex.Rendering
         public static Texture Load(string path)
         {
             TextureSettings settings = TextureSettings.For(path);
-            (int width, int height, byte[] pixels) = Decode(path, settings.MaxSize);
-            var texture = new Texture(width, height, pixels) { Source = Path.GetFullPath(path) };
+            (int width, int height, byte[] pixels, float[]? hdr) = DecodeAny(path, settings.MaxSize);
+            var texture = new Texture(width, height, pixels) { Source = Path.GetFullPath(path), HdrPixels = hdr };
             settings.ApplyTo(texture);
             return texture;
+        }
+
+        /// <summary>
+        /// The picture in <paramref name="path"/> as <see cref="Decode"/> has it, and for an HDR file its real light too
+        /// (see <see cref="HdrPixels"/>), with the ordinary copy made from that.
+        /// </summary>
+        internal static (int Width, int Height, byte[] Pixels, float[]? Hdr) DecodeAny(string path, int maxSize)
+        {
+            if (!IsHdrFile(path))
+            {
+                (int width, int height, byte[] pixels) = Decode(path, maxSize);
+                return (width, height, pixels, null);
+            }
+
+            (int hdrWidth, int hdrHeight, float[] hdr) = DecodeHdr(path, maxSize);
+            return (hdrWidth, hdrHeight, Squeeze(hdr), hdr);
+        }
+
+        /// <summary>Whether a file holds light brighter than white (a Radiance .hdr), read into <see cref="HdrPixels"/>.</summary>
+        public static bool IsHdrFile(string path) => path.EndsWith(".hdr", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>An HDR file's light, linear RGB floats, halved until neither side is over <paramref name="maxSize"/>.</summary>
+        internal static (int Width, int Height, float[] Pixels) DecodeHdr(string path, int maxSize)
+        {
+            using Stream stream = AssetFiles.OpenRead(path);
+            ImageResultFloat image = ImageResultFloat.FromStream(stream, ColorComponents.RedGreenBlue);
+            int width = image.Width, height = image.Height;
+            float[] pixels = image.Data;
+            while ((width > maxSize || height > maxSize) && (width > 1 || height > 1)) (width, height, pixels) = HalveHdr(width, height, pixels);
+            return (width, height, pixels);
+        }
+
+        /// <summary>Linear RGB floats half the size each way, each the average of the (up to) four it covers.</summary>
+        internal static (int Width, int Height, float[] Pixels) HalveHdr(int width, int height, float[] pixels)
+        {
+            int halfWidth = Math.Max(width / 2, 1), halfHeight = Math.Max(height / 2, 1);
+            float[] half = new float[halfWidth * halfHeight * 3];
+            for (int y = 0; y < halfHeight; y++)
+            {
+                int y0 = Math.Min(y * 2, height - 1), y1 = Math.Min(y * 2 + 1, height - 1);
+                for (int x = 0; x < halfWidth; x++)
+                {
+                    int x0 = Math.Min(x * 2, width - 1), x1 = Math.Min(x * 2 + 1, width - 1);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        half[(y * halfWidth + x) * 3 + c] = 0.25f * (pixels[(y0 * width + x0) * 3 + c] + pixels[(y0 * width + x1) * 3 + c] +
+                                                                     pixels[(y1 * width + x0) * 3 + c] + pixels[(y1 * width + x1) * 3 + c]);
+                    }
+                }
+            }
+
+            return (halfWidth, halfHeight, half);
+        }
+
+        /// <summary>Linear light squeezed into ordinary sRGB pixels: anything brighter than white is white.</summary>
+        private static byte[] Squeeze(float[] hdr)
+        {
+            int count = hdr.Length / 3;
+            byte[] pixels = new byte[count * 4];
+            for (int i = 0; i < count; i++)
+            {
+                for (int c = 0; c < 3; c++) pixels[i * 4 + c] = (byte)(MathF.Pow(Math.Clamp(hdr[i * 3 + c], 0f, 1f), 1f / 2.2f) * 255f + 0.5f);
+                pixels[i * 4 + 3] = 255;
+            }
+
+            return pixels;
         }
 
         /// <summary>The picture in <paramref name="path"/>, halved until neither side is over <paramref name="maxSize"/>.</summary>
@@ -92,10 +165,11 @@ namespace Vertex.Rendering
         public void Reload(TextureSettings settings)
         {
             if (Source == null || this is RenderTexture) return;
-            (int width, int height, byte[] pixels) = Decode(Source, settings.MaxSize);
+            (int width, int height, byte[] pixels, float[]? hdr) = DecodeAny(Source, settings.MaxSize);
             Width = width;
             Height = height;
             Pixels = pixels;
+            HdrPixels = hdr;
             Version++;
             settings.ApplyTo(this);
             TextureCompressor.Request(this);

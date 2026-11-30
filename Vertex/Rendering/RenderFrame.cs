@@ -66,6 +66,9 @@ namespace Vertex.Rendering
     public readonly record struct EnvironmentData
     {
         public SkyStyle Sky { get; init; }
+        public Texture? SkyTexture { get; init; }
+        public float SkyRotation { get; init; }
+        public float SkyIntensity { get; init; }
         public Color SkyColor { get; init; }
         public Color HorizonColor { get; init; }
         public Color GroundColor { get; init; }
@@ -103,6 +106,9 @@ namespace Vertex.Rendering
         public static EnvironmentData From(Lighting lighting) => new()
         {
             Sky = lighting.Sky,
+            SkyTexture = lighting.SkyTexture,
+            SkyRotation = lighting.SkyRotation,
+            SkyIntensity = MathF.Max(lighting.SkyIntensity, 0f),
             SkyColor = lighting.SkyColor,
             HorizonColor = lighting.HorizonColor,
             GroundColor = lighting.GroundColor,

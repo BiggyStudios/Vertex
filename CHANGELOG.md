@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **HDRI skies.** Lighting's Sky can be a Texture: a panorama picture, best an HDR file, drawn behind everything, reflected in shiny surfaces (blurred in rough ones) and lighting the scene, baked light included. Sky Rotation turns it to line its sun up with yours, and Sky Intensity brightens or darkens it. Textures load `.hdr` files with their full brightness (`Texture.HdrPixels`).
 - **Shadows with holes.** Alpha Cutoff leaves holes in shadows too (leaves, fences), see-through materials cast as much shadow as their alpha (a faint one for clear glass), and Double Sided surfaces cast shadows from either face.
 - **Occlusion culling.** A camera's Occlusion Culling skips drawing what's wholly hidden behind big static meshes (walls, buildings, hills), worked out each frame with nothing to bake. It's off to start with: turn it on for indoor levels and dense cities. `r_showstats` shows what it hid and what it cost, and `r_occlusion` switches it for every camera.
 - **LOD groups.** A LOD Group shows simpler versions of a model further away (its children are the levels, up to four), and nothing once it's too small to see. Models whose parts are named `_LOD0`, `_LOD1`... get one when they're added, and `LodGroup.Bias` trades detail for speed everywhere at once.

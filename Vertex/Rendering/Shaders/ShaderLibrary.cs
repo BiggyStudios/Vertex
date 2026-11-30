@@ -110,7 +110,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 skyLight;          // light from above (linear); w: ambient intensity
                 vec4 groundLight;       // light from below, the ground lit by the sky and sun; w: fog density
                 vec4 horizon;           // the sky at the horizon; w: cel shading
-                vec4 zenith;            // the gradient sky overhead; w: sky kind (0 none, 1 gradient, 2 atmosphere)
+                vec4 zenith;            // the gradient sky overhead; w: sky kind (0 none, 1 gradient, 2 atmosphere, 3 picture)
                 vec4 groundColor;       // the ground's own colour; w: cloud cover
                 vec4 sunDirection;      // towards the sun; w: 1 if there is one
                 vec4 sunColor;          // w: how bright the atmosphere is for it
@@ -134,8 +134,8 @@ namespace Vertex.Rendering.Shaders
                 mat4 localShadowMatrix[16];   // into each spot light's shadow map (see LocalShadows)
                 vec4 localShadowParams[16];   // x: its first layer, y: a texel's size a unit from the light, z: near, w: far (negative for a point light)
                 uvec4 lightShadows[16];       // a byte for each point and spot light, four to a word: which of those it has plus one (0 for none) in the low 5 bits, a baked one's shadow mask channel plus one in the top 3
-                vec4 skyDetail;         // x: how bright the stars are (0 for none), y: how big the sun looks (1 as it is), z: the haze (see fogAmount)
-                vec4 cloudColor;        // the clouds' tint (linear)
+                vec4 skyDetail;         // x: how bright the stars are (0 for none), y: how big the sun looks (1 as it is), z: the haze (see fogAmount), w: how far round the sky picture is turned (in turns)
+                vec4 cloudColor;        // the clouds' tint (linear); w: how bright the sky picture is
             } frame;
 
             TEXTURE(0, 1) sampler2DArrayShadow shadowMap;
@@ -162,6 +162,9 @@ namespace Vertex.Rendering.Shaders
             // How much of each of up to four baked lights got past what's in its way to each pixel of the lightmap, a light
             // to a channel (see BakedLighting.ShadowMask).
             TEXTURE(0, 7) sampler2D shadowMask;
+
+            // The sky's picture (see Lighting.SkyTexture): a panorama, linear light, each smaller copy (mip) more blurred.
+            TEXTURE(0, 8) sampler2D skyTexture;
 
             const int CLUSTER_TILES_X = 16;
             const int CLUSTER_TILES_Y = 9;
@@ -218,12 +221,30 @@ namespace Vertex.Rendering.Shaders
                 return inscattered * sunTransmittance(viewHeight) * frame.sunColor.rgb * frame.sunColor.w;
             }
 
+            // The sky's picture in a direction, turned round as the scene has it, from its copy blurred to this level (0
+            // is sharp). Looked up at a chosen level rather than letting the GPU pick, which would blur a seam where the
+            // picture's two edges meet.
+            vec3 skyPicture(vec3 direction, float level)
+            {
+                float around = atan(direction.x, -direction.z) * (0.5 / PI) + 0.5 - frame.skyDetail.w;
+                vec2 at = vec2(fract(around), acos(clamp(direction.y, -1.0, 1.0)) * (1.0 / PI));
+                return textureLod(skyTexture, at, level).rgb * frame.cloudColor.w;
+            }
+
+            // How blurred a copy of the sky's picture a surface this rough reflects: a mirror the sharp one, a matt one
+            // close to the average of that half of the sky.
+            float skyPictureLevel(float roughness)
+            {
+                return sqrt(clamp(roughness, 0.0, 1.0)) * max(float(textureQueryLevels(skyTexture)) - 3.0, 0.0);
+            }
+
             // What the sky looks like in a direction, without the sun's disc or the clouds: for the sky itself, for
             // reflections of it, and for fog.
             vec3 skyRadiance(vec3 direction)
             {
                 int kind = int(frame.zenith.w + 0.5);
                 if (kind == 0) return frame.clearColor.rgb;
+                if (kind == 3) return skyPicture(direction, 0.0);
 
                 if (kind == 1)
                 {
@@ -245,7 +266,9 @@ namespace Vertex.Rendering.Shaders
                 int kind = int(frame.zenith.w + 0.5);
                 if (kind == 0) return frame.clearColor.rgb;
                 if (kind == 1) return frame.horizon.rgb;
-                return atmosphere(normalize(vec3(direction.x, max(direction.y, 0.03), direction.z)));
+                vec3 level = normalize(vec3(direction.x, max(direction.y, 0.03), direction.z));
+                if (kind == 3) return skyPicture(level, max(float(textureQueryLevels(skyTexture)) - 5.0, 0.0));
+                return atmosphere(level);
             }
 
             // How much glowing things add to bloom, on top of what they show.
@@ -266,6 +289,14 @@ namespace Vertex.Rendering.Shaders
             vec3 ambientLight(vec3 normal)
             {
                 return mix(frame.groundLight.rgb, frame.skyLight.rgb, normal.y * 0.5 + 0.5);
+            }
+
+            // The sky as a surface of this roughness reflects it (blur is how far that is from a mirror, 0 to 1): a
+            // picture's from its blurred copies, other skies blurred into the soft light from that side.
+            vec3 skyReflection(vec3 R, float roughness, float blur)
+            {
+                if (int(frame.zenith.w + 0.5) == 3) return skyPicture(R, skyPictureLevel(roughness));
+                return mix(skyRadiance(R), ambientLight(R), blur);
             }
 
             // How much of point or spot light i reaches a point, in its colour, and which way it comes from (L). It fades
@@ -1221,7 +1252,7 @@ namespace Vertex.Rendering.Shaders
                 vec3 R = reflect(-V, N);
                 float blur = smoothstep(0.0, 0.7, roughness);
                 vec3 around = ambientLight(N) * ambientIntensity;
-                vec3 reflected = mix(skyRadiance(R), ambientLight(R), blur) * ambientIntensity;
+                vec3 reflected = skyReflection(R, roughness, blur) * ambientIntensity;
                 float ambientShare = 1.0;
 
                 // Baked light, where there is some, in place of the sky's: from the lightmap or the probes round it, with
@@ -1233,7 +1264,7 @@ namespace Vertex.Rendering.Shaders
                     vec3 bakedReflected = vBaked.x > 0.5 ? bakedAround : probeLight(R);
                     float open = clamp(dot(bakedReflected, vec3(0.3, 0.6, 0.1)) / max(dot(ambientLight(R) * ambientIntensity, vec3(0.3, 0.6, 0.1)), 1e-4), 0.0, 1.0);
                     around = bakedAround;
-                    reflected = mix(skyRadiance(R) * ambientIntensity * open, bakedReflected, blur);
+                    reflected = mix(skyReflection(R, roughness, 0.0) * ambientIntensity * open, bakedReflected, blur);
                     // The lightmap's corners are already darkened, so ambient occlusion only adds a little to them.
                     if (vBaked.x > 0.5) ambientShare = 0.5;
                 }
@@ -1437,7 +1468,9 @@ namespace Vertex.Rendering.Shaders
                 vec3 color = skyRadiance(direction) + stars(direction);
 
                 // The sun: a bright disc, bright enough to bloom (a big one less fierce, or it would bloom over half the sky).
-                if (frame.sunDirection.w > 0.5 && int(frame.zenith.w + 0.5) > 0)
+                // A sky picture has its own.
+                int kind = int(frame.zenith.w + 0.5);
+                if (frame.sunDirection.w > 0.5 && (kind == 1 || kind == 2))
                 {
                     float size = frame.skyDetail.y;
                     float towardsSun = dot(direction, frame.sunDirection.xyz);
