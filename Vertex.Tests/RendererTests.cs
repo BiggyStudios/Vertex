@@ -43,6 +43,8 @@ namespace Vertex.Tests
             /// <summary>Reflection probe faces drawn (slot * 6 + face, and what was in each), and the probes the last view reflected.</summary>
             public readonly List<(int Face, List<DrawCall> Draws, Vector3 Forward)> ProbeFaces = new();
             public List<ReflectionProbeData> LastProbes = new();
+            public List<DecalData> LastDecals = new();
+            public int ProbeFaceDecals;
 
             public string Name => "Recording";
             public bool SupportsGpuParticles => GpuParticles;
@@ -66,10 +68,12 @@ namespace Vertex.Tests
                 if (frame.ProbeFace >= 0)
                 {
                     ProbeFaces.Add((frame.ProbeFace, frame.DrawCalls.ToList(), frame.CameraForward));
+                    ProbeFaceDecals += frame.Decals.Count;
                     return;
                 }
 
                 LastProbes = frame.ReflectionProbes.ToList();
+                LastDecals = frame.Decals.ToList();
                 Frames.Add((frame.Target, frame.HasCamera, frame.Width, frame.Height, frame.DrawCalls.Count, frame.CanvasQuads.Count));
                 Settings.Add((frame.Environment, frame.Transparent));
                 LastParticles = frame.Particles.ToList();

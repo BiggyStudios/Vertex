@@ -244,6 +244,28 @@ namespace Vertex.Rendering.Shaders
         public static Vector4 Linear(Color color, float w) => new(ToLinear(color), w);
     }
 
+
+    /// <summary>A decal as the scene shaders read it (DecalData in ShaderLibrary, 128 bytes): see <see cref="Rendering.DecalData"/>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct DecalConstants
+    {
+        public Matrix4x4 ToBox;
+        public Vector4 Sphere;
+        public Vector4 Color;
+        public Vector4 Facing;
+        public int Picture, Layers, Unused1, Unused2;
+
+        /// <param name="picture">Its picture's layer of the decal atlas, -1 for none.</param>
+        public static DecalConstants From(in DecalData decal, int picture) => new()
+        {
+            ToBox = decal.WorldToBox,
+            Sphere = new Vector4(decal.Centre, decal.Radius * decal.Radius),
+            Color = FrameUniforms.Linear(decal.Color, Math.Clamp(decal.Color.A, 0f, 1f)),
+            Facing = new Vector4(decal.Forward, decal.Roughness),
+            Picture = picture,
+            Layers = unchecked((int)decal.Layers.Value)
+        };
+    }
     [InlineArray(ShaderLibrary.MaxCascades)]
     internal struct Matrices4 { private Matrix4x4 _first; }
 

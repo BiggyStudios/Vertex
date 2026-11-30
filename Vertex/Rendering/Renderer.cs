@@ -125,7 +125,8 @@ namespace Vertex.Rendering
                 var draw = new DrawCall(mesh, material, world, meshRenderer.CastShadows && lit && material.Transparency != Transparency.Additive)
                 {
                     Baked = bakedLight,
-                    Stamp = ((long)RuntimeHelpers.GetHashCode(meshRenderer) << 32) | (uint)meshRenderer.Transform.Version
+                    Stamp = ((long)RuntimeHelpers.GetHashCode(meshRenderer) << 32) | (uint)meshRenderer.Transform.Version,
+                    Layer = meshRenderer.GameObject.Layer
                 };
 
                 if (!job.Frustum.Intersects(centre, extents)) chunk.Culled++;
@@ -541,6 +542,45 @@ namespace Vertex.Rendering
             }
         }
 
+        /// <summary>
+        /// The decals whose boxes reach into the view: the nearest <see cref="Decal.MaxInView"/> if there are more, then in
+        /// the order they're painted, by sorting order and otherwise as they were found. Only those on <paramref name="layers"/> (the camera's).
+        /// </summary>
+        private void CollectDecals(Scene scene, in Frustum frustum, LayerMask layers)
+        {
+            // A probe's picture is of the scene's meshes and lights; decals come and go.
+            if (_drawingProbe) return;
+
+            Vector3 eye = _frame.CameraPosition;
+            _decalOrder.Clear();
+            foreach (Decal decal in scene.FindComponents<Decal>())
+            {
+                if (!decal.Enabled || !decal.GameObject.ActiveInHierarchy || decal.Color.A <= 0f) continue;
+                if (!layers.Contains(decal.GameObject.Layer)) continue;
+                (Vector3 centre, Vector3 extents) = decal.WorldBounds;
+                if (!frustum.Intersects(centre, extents)) continue;
+
+                Vector3 nearest = Vector3.Clamp(eye, centre - extents, centre + extents);
+                _decalOrder.Add((decal, Vector3.DistanceSquared(nearest, eye), _decalOrder.Count));
+            }
+
+            if (_decalOrder.Count > Decal.MaxInView)
+            {
+                _decalOrder.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+                _decalOrder.RemoveRange(Decal.MaxInView, _decalOrder.Count - Decal.MaxInView);
+            }
+
+            _decalOrder.Sort((a, b) => a.Decal.SortingOrder != b.Decal.SortingOrder ? a.Decal.SortingOrder.CompareTo(b.Decal.SortingOrder) : a.Found.CompareTo(b.Found));
+            foreach ((Decal decal, _, _) in _decalOrder)
+            {
+                (Vector3 centre, Vector3 extents) = decal.WorldBounds;
+                _frame.DecalList.Add(new DecalData(decal.WorldToBox, centre, extents.Length(), decal.Transform.Forward, decal.Color, decal.Texture,
+                    Math.Clamp(decal.Roughness, 0f, 1f), decal.Layers));
+            }
+        }
+
+        private readonly List<(Decal Decal, float Distance, int Found)> _decalOrder = new();
+
         /// <summary>The reflection probes with pictures whose boxes reach into the view, smallest first, for the shaders.</summary>
         private void CollectProbes(Scene scene, in Frustum frustum)
         {
@@ -676,6 +716,7 @@ namespace Vertex.Rendering
             _frame.Clusters.Build(_frame.PointLightList, _frame.ViewMatrix, _frame.ProjectionMatrix);
             CollectFogVolumes(scene, frustum);
             CollectProbes(scene, frustum);
+            CollectDecals(scene, frustum, layers);
             CollectPostEffects(effectsFrom ?? camera);
 
             Matrix4x4 sunTurn = _frame.Cascades.Rotation;

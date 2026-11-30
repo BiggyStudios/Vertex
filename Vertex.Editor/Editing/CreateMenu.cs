@@ -38,7 +38,14 @@ namespace Vertex.Editor.Editing
                     [
                         new MenuItem("Cube", () => Shape("Cube", Primitives.Cube)) { Icon = Icons.Cube },
                         new MenuItem("Sphere", () => Shape("Sphere", Primitives.Sphere)) { Icon = Icons.Cube },
-                        new MenuItem("Plane", () => Shape("Plane", Primitives.Plane, new Vector3(10f, 1f, 10f))) { Icon = Icons.Cube }
+                        new MenuItem("Plane", () => Shape("Plane", Primitives.Plane, new Vector3(10f, 1f, 10f))) { Icon = Icons.Cube },
+                        MenuItem.Separator,
+                        // Pointing down, to paint the floor: the commonest place for one.
+                        new MenuItem("Decal", () => Make("Decal", gameObject =>
+                        {
+                            gameObject.AddComponent<Decal>();
+                            gameObject.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+                        })) { Icon = Icons.Decal }
                     ]
                 },
                 new MenuItem("Light")

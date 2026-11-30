@@ -13,6 +13,9 @@ namespace Vertex.Rendering
         /// can tell its casters haven't moved without comparing their matrices. 0 for draws not from a renderer.
         /// </summary>
         internal long Stamp { get; init; }
+
+        /// <summary>The layer of the object it's drawn for (see <see cref="GameObject.Layer"/>), for decals to tell whether to paint it.</summary>
+        public int Layer { get; init; }
     }
 
     /// <summary>
@@ -208,6 +211,12 @@ namespace Vertex.Rendering
     public readonly record struct ReflectionProbeData(Vector3 Min, Vector3 Max, Vector3 Centre, float BlendDistance, float Intensity, bool BoxProjection, int Slot);
 
     /// <summary>
+    /// A <see cref="Decal"/> as the view draws it: <see cref="WorldToBox"/> takes the world into its box (then -0.5 to
+    /// 0.5 every way), a ball round it to skip it quickly, the way it presses into surfaces, and what it paints.
+    /// </summary>
+    public readonly record struct DecalData(Matrix4x4 WorldToBox, Vector3 Centre, float Radius, Vector3 Forward, Color Color, Texture? Texture, float Roughness, LayerMask Layers);
+
+    /// <summary>
     /// A post effect to run on the finished picture (see <see cref="PostEffect"/>): its shader, its settings in the order
     /// the shader has them (see <see cref="ShaderProperty.Slot"/>), and its textures (<see cref="Shader.MaxTextures"/>
     /// of them, plain ones where it has fewer).
@@ -327,6 +336,7 @@ namespace Vertex.Rendering
         internal readonly List<WorldQuad> WorldQuadList = new();
         internal readonly List<FogVolumeData> FogVolumeList = new();
         internal readonly List<ReflectionProbeData> ReflectionProbeList = new();
+        internal readonly List<DecalData> DecalList = new();
         internal readonly List<PostEffectData> PostEffectList = new();
 
         /// <summary>The scene's baked light, which draws with <see cref="BakedLight.Lightmapped"/> on read; null if it has none.</summary>
@@ -442,6 +452,9 @@ namespace Vertex.Rendering
         /// <summary>Reflection probes whose boxes reach into the view, smallest first (the shaders let the smaller win where they overlap).</summary>
         public IReadOnlyList<ReflectionProbeData> ReflectionProbes => ReflectionProbeList;
 
+        /// <summary>Decals reaching into the view, nearest first if there are more than <see cref="Decal.MaxInView"/>, in the order they're painted (later on top).</summary>
+        public IReadOnlyList<DecalData> Decals => DecalList;
+
         /// <summary>
         /// For a view that takes a reflection probe's picture rather than drawing to a target: which face of which slot
         /// it's for (slot * 6 + face), and -1 for every other view.
@@ -474,6 +487,7 @@ namespace Vertex.Rendering
             WorldQuadList.Clear();
             FogVolumeList.Clear();
             ReflectionProbeList.Clear();
+            DecalList.Clear();
             ProbeFace = -1;
             PostEffectList.Clear();
             foreach (List<DrawCall> casters in ShadowCasterLists) casters.Clear();

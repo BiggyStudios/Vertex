@@ -173,6 +173,19 @@ namespace Vertex.Rendering.Shaders
             // Looked up with z turned round, so each face is an ordinary camera's picture.
             TEXTURE(0, 9) samplerCubeArray probeMaps;
 
+            // Decals (see Decal and applyDecals): the nearest few in view, in the order they're painted. Each takes the
+            // world into its box (-0.5 to 0.5 every way) and paints its picture (a layer of decalAtlas) across x and y.
+            struct DecalData
+            {
+                mat4 toBox;
+                vec4 sphere;     // a ball round the box (xyz, radius squared), to skip it quickly
+                vec4 color;      // linear tint; a: how strongly it covers
+                vec4 facing;     // xyz: the way it presses into surfaces; w: how rough what it paints is
+                ivec4 info;      // x: its picture's layer of decalAtlas (-1 for none), y: the layers it paints, as bits
+            };
+            layout (set = 0, binding = 10, std430) readonly buffer DecalList { uvec4 decalCount; DecalData decals[]; };
+            TEXTURE(0, 11) sampler2DArray decalAtlas;
+
             const int CLUSTER_TILES_X = 16;
             const int CLUSTER_TILES_Y = 9;
             const int CLUSTER_SLICES = 24;
@@ -1040,6 +1053,43 @@ namespace Vertex.Rendering.Shaders
                 return s;
             }
 
+            // Decals (see Decal) painted over the surface, in order, later ones on top. Each covers what's inside its box
+            // on the layers it paints, on surfaces facing back towards it, fading out towards the ends of its depth. Its
+            // picture's smaller copy is chosen from how fast the position changes across the pixel, worked out before
+            // the loop and before anything's cut out (see ReadSurface): after either, neighbouring pixels may not all
+            // still be there to compare with.
+            void applyDecals(inout Surface s, vec3 acrossX, vec3 acrossY)
+            {
+                uint count = decalCount.x;
+                if (count == 0u) return;
+
+                uint layer = uint(vBaked.z + 0.5);
+                for (uint i = 0u; i < count; i++)
+                {
+                    vec3 offset = worldPosition - decals[i].sphere.xyz;
+                    if (dot(offset, offset) > decals[i].sphere.w) continue;
+                    if ((uint(decals[i].info.y) & (1u << layer)) == 0u) continue;
+                    vec3 p = (decals[i].toBox * vec4(worldPosition, 1.0)).xyz;
+                    if (any(greaterThan(abs(p), vec3(0.5)))) continue;
+
+                    float facing = dot(worldNormal, -decals[i].facing.xyz);
+                    float strength = decals[i].color.a * smoothstep(0.05, 0.3, facing) * (1.0 - smoothstep(0.4, 0.5, abs(p.z)));
+                    vec3 color = decals[i].color.rgb;
+                    if (decals[i].info.x >= 0)
+                    {
+                        mat3 toBox = mat3(decals[i].toBox);
+                        vec2 dx = (toBox * acrossX).xy * vec2(1.0, -1.0), dy = (toBox * acrossY).xy * vec2(1.0, -1.0);
+                        vec4 texel = textureGrad(decalAtlas, vec3(p.x + 0.5, 0.5 - p.y, float(decals[i].info.x)), dx, dy);
+                        color *= toLinear(texel.rgb);
+                        strength *= texel.a;
+                    }
+
+                    s.color = mix(s.color, color, strength);
+                    s.roughness = mix(s.roughness, decals[i].facing.w, strength);
+                    s.metallic = mix(s.metallic, 0.0, strength);
+                }
+            }
+
             """;
 
         // A surface shader's own settings: its values (in the material's block) and up to four textures.
@@ -1056,6 +1106,7 @@ namespace Vertex.Rendering.Shaders
         // out aren't drawn.
         private const string ReadSurface = """
                 readSurfaceInputs();
+                vec3 decalAcrossX = dFdx(worldPosition), decalAcrossY = dFdy(worldPosition);
                 Surface s = standardSurface();
             #ifdef CUSTOM_SURFACE
                 materialSurface = s;
@@ -1065,6 +1116,7 @@ namespace Vertex.Rendering.Shaders
             #if defined(CUSTOM_SURFACE) || defined(ALPHA_CUTOUT)
                 if (s.alpha < s.alphaClip) discard;
             #endif
+                applyDecals(s, decalAcrossX, decalAcrossY);
 
             """;
 

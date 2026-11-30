@@ -35,6 +35,7 @@ namespace Vertex.Editor.Gui
             [typeof(VisualEffect)] = Icons.Sparkle,
             [typeof(FogVolume)] = Icons.Fog,
             [typeof(ReflectionProbe)] = Icons.ReflectionProbe,
+            [typeof(Decal)] = Icons.Decal,
             [typeof(PostEffect)] = Icons.ScreenEffect,
 
             [typeof(Rigidbody)] = Icons.Rigidbody,

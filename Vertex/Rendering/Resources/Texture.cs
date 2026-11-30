@@ -110,6 +110,41 @@ namespace Vertex.Rendering
             return (halfWidth, halfHeight, half);
         }
 
+        /// <summary>
+        /// Its pixels stretched or shrunk to <paramref name="size"/> square (RGBA, top row first): halved while it's at
+        /// least twice as big, so detail averages out rather than sparkling, then sampled smoothly between pixels. For
+        /// putting different pictures side by side in one image (decals).
+        /// </summary>
+        internal byte[] Resampled(int size)
+        {
+            int width = Width, height = Height;
+            byte[] pixels = Pixels;
+            if (pixels.Length < width * height * 4 || width <= 0 || height <= 0) return new byte[size * size * 4];
+            while (width >= size * 2 || height >= size * 2) (width, height, pixels) = Halve(width, height, pixels);
+
+            byte[] result = new byte[size * size * 4];
+            for (int y = 0; y < size; y++)
+            {
+                float fy = Math.Clamp((y + 0.5f) * height / size - 0.5f, 0f, height - 1f);
+                int y0 = (int)fy, y1 = Math.Min(y0 + 1, height - 1);
+                float ty = fy - y0;
+                for (int x = 0; x < size; x++)
+                {
+                    float fx = Math.Clamp((x + 0.5f) * width / size - 0.5f, 0f, width - 1f);
+                    int x0 = (int)fx, x1 = Math.Min(x0 + 1, width - 1);
+                    float tx = fx - x0;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float top = pixels[(y0 * width + x0) * 4 + c] * (1f - tx) + pixels[(y0 * width + x1) * 4 + c] * tx;
+                        float bottom = pixels[(y1 * width + x0) * 4 + c] * (1f - tx) + pixels[(y1 * width + x1) * 4 + c] * tx;
+                        result[(y * size + x) * 4 + c] = (byte)(top * (1f - ty) + bottom * ty + 0.5f);
+                    }
+                }
+            }
+
+            return result;
+        }
+
         /// <summary>Linear light squeezed into ordinary sRGB pixels: anything brighter than white is white.</summary>
         private static byte[] Squeeze(float[] hdr)
         {

@@ -1024,6 +1024,15 @@ namespace Vertex.Editor.Panels
                 Edges(view, Matrix4x4.Identity, selected.Transform.WorldPosition, Vector3.Abs(probe.Size) * 0.5f, Theme.Hex(0x7FB2E5).WithAlpha(pulse));
             }
 
+            // A decal's box, and the way it presses into surfaces.
+            if (selected.GetComponent<Decal>() is { } decal)
+            {
+                Color decalColor = Theme.Hex(0xE5A85F).WithAlpha(pulse);
+                Edges(view, Matrix4x4.CreateScale(Vector3.Abs(decal.Size)) * selected.Transform.WorldMatrix, Vector3.Zero, new Vector3(0.5f), decalColor);
+                Vector3 middle = selected.Transform.WorldPosition;
+                view.Line(middle, middle + selected.Transform.Forward * MathF.Max(MathF.Abs(decal.Size.Z) * 0.5f * selected.Transform.WorldScale.Z, 0.05f), decalColor, 2f);
+            }
+
             if (selected.GetComponent<Light>() is { Type: not LightType.Directional } light) DrawReach(view, light, Color.Lerp(light.Color, Color.White, 0.4f).WithAlpha(0.7f));
             if (selected.GetComponent<SpringArm>() is { Enabled: true } arm) DrawArm(view, arm, Theme.Hex(0x7AA7FF));
         }
@@ -1108,7 +1117,8 @@ namespace Vertex.Editor.Panels
                 Camera? camera = gameObject.GetComponent<Camera>();
                 FogVolume? fog = light == null && camera == null ? gameObject.GetComponent<FogVolume>() : null;
                 ReflectionProbe? probe = light == null && camera == null && fog == null ? gameObject.GetComponent<ReflectionProbe>() : null;
-                if (light == null && camera == null && fog == null && probe == null) continue;
+                Decal? decal = light == null && camera == null && fog == null && probe == null ? gameObject.GetComponent<Decal>() : null;
+                if (light == null && camera == null && fog == null && probe == null && decal == null) continue;
 
                 Vector3 position = gameObject.Transform.WorldPosition;
                 if (view.ToScreen(position) is not Vector2 at) continue;
@@ -1133,6 +1143,7 @@ namespace Vertex.Editor.Panels
                 if (light != null) Icons.Light(at, 18f, tint);
                 else if (fog != null) Icons.Fog(at, 18f, tint);
                 else if (probe != null) Icons.ReflectionProbe(at, 18f, tint);
+                else if (decal != null) Icons.Decal(at, 18f, tint);
                 else Icons.Camera(at, 18f, tint);
             }
 

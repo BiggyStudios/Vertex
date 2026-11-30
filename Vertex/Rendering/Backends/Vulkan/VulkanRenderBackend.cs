@@ -209,6 +209,12 @@ namespace Vertex.Rendering.Vulkan
         private VkViewTargets _probeViews = null!;
         private Sampler _probeSampler;
 
+        // Decals' pictures (see VkDecalAtlas), a stand-in array until the first, and the view's list of decals (see WriteDecals).
+        private VkDecalAtlas _decalAtlas = null!;
+        private VkImageResource _noDecals = null!;
+        private Sampler _decalSampler;
+        private (VkBuffer Buffer, ulong Offset, ulong Size) _decals;
+
         private readonly ConditionalWeakTable<Mesh, VkMesh> _meshes = new();
         private readonly ConditionalWeakTable<Texture, VkTexture> _textures = new();
 
@@ -296,6 +302,7 @@ namespace Vertex.Rendering.Vulkan
             _pixelSampler = _context.CreateSampler(Filter.Nearest, SamplerAddressMode.ClampToEdge, mipmaps: true);
             _skySampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.Repeat, mipmaps: true, addressV: SamplerAddressMode.ClampToEdge);
             _probeSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToEdge, mipmaps: true);
+            _decalSampler = _context.CreateSampler(Filter.Linear, SamplerAddressMode.ClampToEdge, mipmaps: true, anisotropic: true);
 
             CreateLayouts();
             _gpuParticlePool = new VkGpuParticles(_context, _compiler);
@@ -305,6 +312,7 @@ namespace Vertex.Rendering.Vulkan
             _localShadowMaps = new VkShadowMaps(_context, LocalShadows.Resolution, LocalShadows.Layers);
             _screenViews = new VkViewTargets(_context);
             _probeViews = new VkViewTargets(_context);
+            _decalAtlas = new VkDecalAtlas(_context);
 
             // White, already premultiplied, for untextured canvas shapes and images a pass doesn't use; and the shadow
             // maps start fully lit, so they're ready to be read before anything's drawn into them.
@@ -314,6 +322,8 @@ namespace Vertex.Rendering.Vulkan
             _noFog = _context.CreateImage(1, 1, Format.R8G8B8A8Unorm, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, layers: 2);
             _noProbes = _context.CreateCubeArray(1, VkViewTargets.HdrFormat, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, 1, 1);
             _probeImage = _noProbes;
+            // Two layers, so it's viewed as an array, as the shaders read decals' pictures.
+            _noDecals = _context.CreateImage(1, 1, Format.R8G8B8A8Unorm, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit, layers: 2);
             _context.RunNow(commands =>
             {
                 Upload(commands, _white.Image, [255, 255, 255, 255], deleteLater: null);
@@ -343,6 +353,12 @@ namespace Vertex.Rendering.Vulkan
                 ImageSubresourceRange probeRange = new(ImageAspectFlags.ColorBit, 0, 1, 0, _noProbes.Layers);
                 _context.Vk.CmdClearColorImage(commands, _noProbes.Image, ImageLayout.TransferDstOptimal, &black, 1, &probeRange);
                 _context.Transition(commands, _noProbes, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
+
+                _context.Transition(commands, _noDecals, ImageLayout.TransferDstOptimal, Stage.None, Stage.TransferWrite, discard: true);
+                ClearColorValue clearDecals = new(0f, 0f, 0f, 0f);
+                ImageSubresourceRange decalRange = new(ImageAspectFlags.ColorBit, 0, 1, 0, _noDecals.Layers);
+                _context.Vk.CmdClearColorImage(commands, _noDecals.Image, ImageLayout.TransferDstOptimal, &clearDecals, 1, &decalRange);
+                _context.Transition(commands, _noDecals, ImageLayout.ShaderReadOnlyOptimal, Stage.TransferWrite, Stage.FragmentRead);
             });
 
             Log.Info($"Rendering with Vulkan on {_context.DeviceName}.");
@@ -363,6 +379,8 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.StorageBuffer, fragment),
                 (DescriptorType.CombinedImageSampler, fragment));
             _materialSetLayout = VkDescriptors.CreateLayout(_context,
                 // Read by surface shaders' vertex functions too (see Shader.MovesVertices).
@@ -838,6 +856,7 @@ namespace Vertex.Rendering.Vulkan
                 views.Ensure(frame.Width, frame.Height, _frame.DeleteLater);
                 _clusters = _frame.Uploads.Write(frame.Clusters.Words);
                 _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
+                _decals = WriteDecals(frame);
                 _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
                 _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
                 _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
@@ -994,6 +1013,7 @@ namespace Vertex.Rendering.Vulkan
             _probeViews.Ensure(size, size, _frame.DeleteLater);
             _clusters = _frame.Uploads.Write(frame.Clusters.Words);
             _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
+            _decals = WriteDecals(frame);
             _lightmap = frame.Lightmap != null ? TextureImage(frame.Lightmap) : _white.Image;
             _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
             _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
@@ -1128,6 +1148,7 @@ namespace Vertex.Rendering.Vulkan
             if (frame.Lightmap != null) GetTexture(commands, frame.Lightmap);
             if (frame.ShadowMask != null) GetTexture(commands, frame.ShadowMask);
             if (frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture) GetSky(commands, skyPicture);
+            if (frame.Decals.Count > 0) _decalAtlas.Prepare(commands, frame.Decals, _frameNumber, _frame.DeleteLater);
 
             IReadOnlyList<DrawCall> draws = frame.DrawCalls;
             Material? previous = null;
@@ -1270,6 +1291,31 @@ namespace Vertex.Rendering.Vulkan
             if (texture == null) return _white.Image;
             if (texture is RenderTexture renderTexture) return _renderTargets.TryGetValue(renderTexture, out VkRenderTarget? target) ? target.Color : _white.Image;
             return _textures.TryGetValue(texture, out VkTexture? existing) ? existing.Image : _white.Image;
+        }
+
+        /// <summary>
+        /// The view's decals as the scene shaders read them (see <see cref="DecalConstants"/>): how many, then each, with
+        /// its picture's layer of the atlas. One whose picture didn't fit in the atlas is left out rather than drawn as a
+        /// plain square.
+        /// </summary>
+        private (VkBuffer Buffer, ulong Offset, ulong Size) WriteDecals(RenderFrame frame)
+        {
+            int most = Math.Min(frame.Decals.Count, Decal.MaxInView);
+            ulong size = 16 + (ulong)(most * sizeof(DecalConstants));
+            (VkBuffer buffer, ulong offset, nint pointer) = _frame.Uploads.Allocate(size);
+            var decals = (DecalConstants*)(pointer + 16);
+            int count = 0;
+            for (int i = 0; i < most; i++)
+            {
+                DecalData decal = frame.Decals[i];
+                int picture = _decalAtlas.LayerOf(decal.Texture);
+                if (decal.Texture != null && picture < 0) continue;
+                decals[count++] = DecalConstants.From(in decal, picture);
+            }
+
+            new Span<uint>((void*)pointer, 4).Clear();
+            *(uint*)pointer = (uint)count;
+            return (buffer, offset, size);
         }
 
         /// <summary>
@@ -1572,6 +1618,8 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 7, _shadowMask.View, _clampSampler);
             VkDescriptors.WriteImage(_context, set, 8, _skyImage.View, _skySampler);
             VkDescriptors.WriteImage(_context, set, 9, _probeImage.View, _probeSampler);
+            VkDescriptors.WriteBuffer(_context, set, 10, DescriptorType.StorageBuffer, _decals.Buffer, _decals.Offset, _decals.Size);
+            VkDescriptors.WriteImage(_context, set, 11, (_decalAtlas.Image ?? _noDecals).View, _decalSampler);
             return set;
         }
 
@@ -1659,7 +1707,7 @@ namespace Vertex.Rendering.Vulkan
                     constants[i] = new DrawConstants
                     {
                         Model = draw.WorldMatrix,
-                        Lightmap = new Vector4(baked.Lightmapped ? 1f : 0f, baked.FromProbes ? 1f : 0f, 0f, 0f),
+                        Lightmap = new Vector4(baked.Lightmapped ? 1f : 0f, baked.FromProbes ? 1f : 0f, draw.Layer, 0f),
                         ProbeRed = baked.Probe.Red,
                         ProbeGreen = baked.Probe.Green,
                         ProbeBlue = baked.Probe.Blue
@@ -2246,6 +2294,8 @@ namespace Vertex.Rendering.Vulkan
                 _frame.DeleteLater(() => gpu.Image.Destroy(_context));
             }
 
+            _decalAtlas.Forget(texture);
+
             if (_skies.TryGetValue(texture, out VkTexture? sky))
             {
                 _skies.Remove(texture);
@@ -2287,6 +2337,8 @@ namespace Vertex.Rendering.Vulkan
             _white.Image.Destroy(_context);
             _noFog.Destroy(_context);
             _noProbes.Destroy(_context);
+            _noDecals.Destroy(_context);
+            _decalAtlas.Destroy();
             _probeMaps?.Destroy(_context);
             _probeViews.Release(delete => delete());
             _gpuParticlePool.Dispose();
@@ -2318,7 +2370,7 @@ namespace Vertex.Rendering.Vulkan
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
             foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);
-            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler, _probeSampler })
+            foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler, _probeSampler, _decalSampler })
                 _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             _swapchain.Dispose();

@@ -293,6 +293,28 @@ namespace Vertex.Editor.Gui
             Star(centre + new Vector2(size * 0.27f, -size * 0.26f), size * 0.17f);
         }
 
+        /// <summary>A square sticker with a splash on it and its corner peeling up: a decal.</summary>
+        public static void Decal(Vector2 centre, float size, Color color)
+        {
+            float h = size * 0.34f, fold = size * 0.2f;
+            var topLeft = new Vector2(centre.X - h, centre.Y - h);
+            var bottomRight = new Vector2(centre.X + h, centre.Y + h);
+            var foldTop = new Vector2(centre.X + h - fold, centre.Y - h);
+            var foldSide = new Vector2(centre.X + h, centre.Y - h + fold);
+            Ui.Line(topLeft, foldTop, color, 1.4f);
+            Ui.Line(foldSide, bottomRight, color, 1.4f);
+            Ui.Line(bottomRight, new Vector2(topLeft.X, bottomRight.Y), color, 1.4f);
+            Ui.Line(new Vector2(topLeft.X, bottomRight.Y), topLeft, color, 1.4f);
+            Ui.Line(foldTop, foldSide, color, 1.4f);
+            Ui.Line(foldTop, new Vector2(foldTop.X, foldSide.Y), color.WithAlpha(0.7f), 1.1f);
+            Ui.Line(new Vector2(foldTop.X, foldSide.Y), foldSide, color.WithAlpha(0.7f), 1.1f);
+
+            // The splash.
+            Ui.Circle(centre + new Vector2(-size * 0.05f, size * 0.06f), size * 0.13f, color);
+            Ui.Circle(centre + new Vector2(size * 0.13f, size * 0.17f), size * 0.05f, color);
+            Ui.Circle(centre + new Vector2(-size * 0.2f, -size * 0.12f), size * 0.04f, color);
+        }
+
         /// <summary>A shiny ball with a highlight and the horizon bent across it: a reflection probe.</summary>
         public static void ReflectionProbe(Vector2 centre, float size, Color color)
         {
