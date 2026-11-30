@@ -28,6 +28,7 @@ Write("nodes.js", "VertexNodes", Nodes());
 Write("api.js", "VertexApi", Api());
 Write("graphs.js", "VertexGraphs", Graphs());
 Write("samples.js", "VertexSamples", Samples());
+Write("changelog.js", "VertexChangelog", Changelog());
 Console.WriteLine($"Wrote the documentation's data to {output}");
 
 void Write(string file, string name, JsonNode data)
@@ -454,6 +455,37 @@ JsonNode Samples()
     }
 
     return samples;
+}
+
+// ---------------------------------------------------------------- What's new
+
+// CHANGELOG.md as the What's New page shows it: each version (newest first) with whether it's out yet, and its sections
+// ("Added", "Fixed") of one-line items, kept as Markdown for the page to show.
+JsonNode Changelog()
+{
+    var versions = new JsonArray();
+    JsonObject? version = null;
+    JsonArray? items = null;
+    foreach (string raw in File.ReadAllLines(Path.Combine(repo, "CHANGELOG.md")))
+    {
+        string line = raw.TrimEnd();
+        if (line.StartsWith("## "))
+        {
+            version = new JsonObject { ["title"] = line[3..].Trim(), ["status"] = "", ["sections"] = new JsonArray() };
+            versions.Add(version);
+            items = null;
+        }
+        else if (version == null) continue;
+        else if (line.StartsWith("### "))
+        {
+            items = new JsonArray();
+            ((JsonArray)version["sections"]!).Add(new JsonObject { ["title"] = line[4..].Trim(), ["items"] = items });
+        }
+        else if (line.StartsWith("- ") && items != null) items.Add(line[2..].Trim());
+        else if (line.Length > 0 && items == null) version["status"] = line.Trim();
+    }
+
+    return versions;
 }
 
 // ---------------------------------------------------------------- The C# API

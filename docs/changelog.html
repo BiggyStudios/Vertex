@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>What's new · Vertex docs</title>
+    <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="layout">
+<main class="content">
+    <span class="eyebrow">Start</span>
+    <h1>What's new</h1>
+    <p class="lead">What each version of Vertex added and fixed, newest first. The next version's list grows as it's worked on, before it's released.</p>
+    <div id="changes"></div>
+    <p>Each release's downloads are on the <a href="download.html">Download</a> page.</p>
+</main>
+</div>
+<script src="data/changelog.js"></script>
+<script>
+    // Made from CHANGELOG.md by Tools/DocsData. Items are Markdown with bold, code and links only.
+    (() => {
+        const escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const inline = text => escape(text)
+            .replace(/`([^`]+)`/g, "<code>$1</code>")
+            .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+            .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+
+        document.getElementById("changes").innerHTML = (window.VertexChangelog || []).map(version => {
+            const out = !/not released/i.test(version.status);
+            const status = out ? escape(version.status) : "In progress: not released yet";
+            return `<section class="changes${out ? "" : " upcoming"}">
+                <h2>${escape(version.title)}</h2>
+                <p class="changes-status">${out ? "" : '<span class="badge stage">next</span> '}${status}</p>
+                ${version.sections.map(section => `
+                    <h3>${escape(section.title)}</h3>
+                    <ul>${section.items.map(item => `<li>${inline(item)}</li>`).join("")}</ul>`).join("")}
+            </section>`;
+        }).join("");
+    })();
+</script>
+<script src="assets/site.js"></script>
+</body>
+</html>

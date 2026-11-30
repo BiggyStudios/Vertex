@@ -7,6 +7,7 @@ const Site = (() => {
         { group: "Start", items: [
             { href: "index.html", title: "Home", icon: "◆" },
             { href: "download.html", title: "Download", icon: "↓" },
+            { href: "changelog.html", title: "What's new", icon: "✚" },
             { href: "getting-started.html", title: "Getting started", icon: "▶" }
         ] },
         { group: "Tutorials", items: [

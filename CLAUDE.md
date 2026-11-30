@@ -38,6 +38,7 @@ Every change must keep the engine, editor and game building and all three test p
 - The engine and the game are two repos: commit each separately.
 - Never reword the game's LICENSE.
 - Commit messages are short, plain sentences about what changed for the user: "Outliner: the highlight slides up to a row above, as it does down".
+- **Keep `CHANGELOG.md` up to date** with every change a game maker would notice: one line under the top version (the one not released yet), in **Added** (new things, and things made better or faster, newest first) or **Fixed**. Commit it with the change, then rerun `Tools/DocsData` so the site's What's New page (`docs/changelog.html`, from `docs/data/changelog.js`) shows it. A release's GitHub notes are that version's part of the file (`release.yml`). When a version is released, change its "Not released yet." to "Released YYYY-MM-DD." and start the next one above it.
 
 ## How the code is written
 

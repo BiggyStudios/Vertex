@@ -99,7 +99,18 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $version = $tag.TrimStart("v")
 
-          # What's changed since the last release, from the commits (their messages say what changed for the user).
+          # What's changed: this version's part of CHANGELOG.md ("## Pre-alpha 0.2" for 0.2.0-pre-alpha) without its
+          # "Released"/"Not released yet" line; or, without one, the commits since the last release (their messages say
+          # what changed for the user).
+          $number = ($version -split "-")[0] -replace "\.0$", ""
+          $section = @()
+          $inside = $false
+          foreach ($line in Get-Content CHANGELOG.md)
+          {
+            if ($line -match "^## ") { $inside = $line -match "(^|\s)$([regex]::Escape($number))(\.0)?(\s|$)"; continue }
+            if ($inside -and $line -notmatch "^(Not released|Released)") { $section += $line }
+          }
+          $section = ($section -join "`n").Trim() -split "`n"
           $previous = git describe --tags --abbrev=0 "$tag^" 2>$null
           $changes = if ($LASTEXITCODE -eq 0 -and $previous) { git log "$previous..$tag" --no-merges --format="- %s" } else { $null }
 
@@ -125,7 +136,7 @@ jobs:
             "## What's changed"
             ""
           )
-          $notes += if ($changes) { $changes } else { "- The first release." }
+          $notes += if ($section -and $section[0]) { $section } elseif ($changes) { $changes } else { "- The first release." }
           $notes | Set-Content release-notes.md -Encoding utf8
 
           $flags = @("--title", "Vertex $version", "--notes-file", "release-notes.md")

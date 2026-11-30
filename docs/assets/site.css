@@ -1141,3 +1141,11 @@ body[data-showing="cs"] [data-track="vs"], body[data-showing="vs"] [data-track="
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     .reveal { opacity: 1; transform: none; }
 }
+
+/* What's new: each version, the one being worked on marked. */
+.changes { margin-top: 10px; }
+.changes-status { color: var(--text-faint); font-size: 14px; margin: -4px 0 6px; display: flex; align-items: center; gap: 8px; }
+.changes h3 { font-size: 16px; margin-top: 18px; }
+.changes ul { padding-left: 20px; }
+.changes li { margin: 0 0 8px; color: var(--text-dim); }
+.changes li strong { color: var(--text); }
