@@ -25,10 +25,6 @@ namespace Vertex.Rendering
             MathF.Abs(m.M13) * e.X + MathF.Abs(m.M23) * e.Y + MathF.Abs(m.M33) * e.Z);
 
         /// <summary>
-        /// Whether a world box overlaps what an orthographic <paramref name="lightSpace"/> matrix (like a shadow
-        /// cascade's) sees: x and y from -1 to 1, depth from 0 to 1.
-        /// </summary>
-        /// <summary>
         /// <see cref="InOrthographic"/> for a box already turned into the sun's view (<paramref name="centre"/> and
         /// <paramref name="extents"/> there), against a cascade that's that view scaled and moved along each axis.
         /// </summary>
@@ -39,6 +35,10 @@ namespace Vertex.Rendering
             return MathF.Abs(c.X) - e.X <= 1f && MathF.Abs(c.Y) - e.Y <= 1f && c.Z + e.Z >= 0f && c.Z - e.Z <= 1f;
         }
 
+        /// <summary>
+        /// Whether a world box overlaps what an orthographic <paramref name="lightSpace"/> matrix (like a shadow
+        /// cascade's) sees: x and y from -1 to 1, depth from 0 to 1.
+        /// </summary>
         public static bool InOrthographic(in Matrix4x4 lightSpace, Vector3 centre, Vector3 extents)
         {
             Vector3 c = Vector3.Transform(centre, lightSpace);

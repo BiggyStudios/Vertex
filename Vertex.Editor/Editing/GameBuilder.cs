@@ -60,10 +60,13 @@ namespace Vertex.Editor.Editing
             return Path.GetFullPath(Path.Combine(root, FolderNameOf(platform)));
         }
 
-        /// <summary>The game's name as a file name: what can't be in one taken out.</summary>
+        /// <summary>
+        /// The game's name as a file name: what can't be in one on any system taken out (Windows forbids the most), as a
+        /// build made on one system may be copied to another.
+        /// </summary>
         public static string FileName(string name)
         {
-            string safe = new string(name.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != '/' && c != '\\').ToArray()).Trim().TrimEnd('.');
+            string safe = new string(name.Where(c => !char.IsControl(c) && !"<>:\"/\\|?*".Contains(c)).ToArray()).Trim().TrimEnd('.');
             return safe.Length > 0 ? safe : "Game";
         }
 
