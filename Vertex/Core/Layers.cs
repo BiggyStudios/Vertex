@@ -1,7 +1,7 @@
 namespace Vertex
 {
     /// <summary>
-    /// A set of layers (see <see cref="Layers"/>): which ones a camera draws (<see cref="Camera.CullingMask"/>), or a raycast
+    /// A set of layers (see <see cref="Layers"/>): which ones a camera draws (<see cref="Rendering.Camera.CullingMask"/>), or a raycast
     /// can hit. One bit per layer, so they combine with | and &amp;.
     /// <code>
     /// LayerMask solid = LayerMask.Of("Default", "Walls");
@@ -88,7 +88,7 @@ namespace Vertex
 
     /// <summary>
     /// The 32 layers every object is on one of (<see cref="GameObject.Layer"/>), by number, with the names a game gives
-    /// them: what a camera draws (<see cref="Camera.CullingMask"/>), what a raycast can hit, and which layers' colliders
+    /// them: what a camera draws (<see cref="Rendering.Camera.CullingMask"/>), what a raycast can hit, and which layers' colliders
     /// collide with which (<see cref="SetCollide"/>). Layer 0 is Default and 1 is Ignore Raycast; the rest are the game's
     /// to name. A project's names and collisions are in its Project Settings, and come with the game when it's built.
     /// </summary>
