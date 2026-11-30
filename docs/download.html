@@ -112,11 +112,13 @@ dotnet run --project Vertex.Editor</pre>
 
         // The releases from GitHub's API, kept for a while so coming back doesn't ask again. GitHub limits how often each
         // visitor can ask, so if it doesn't answer: the last list it gave, or the copy of the newest release in
-        // data/release.js.
+        // data/release.js. A kept list without that release is from before it came out, so it's asked for again.
         async function fetchReleases() {
             const key = "vertex.releases";
+            const newest = window.VertexReleases?.[0];
             let cached = null;
             try { cached = JSON.parse(localStorage.getItem(key)); } catch { }
+            if (cached && newest && !cached.list.some(r => r.tag === newest.tag)) cached = { at: 0, list: [newest, ...cached.list] };
             if (cached && Date.now() - cached.at < 15 * 60 * 1000) return cached.list;
             try {
                 const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, { headers: { Accept: "application/vnd.github+json" } });
