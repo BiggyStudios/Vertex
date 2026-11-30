@@ -92,6 +92,9 @@ namespace Vertex
         // What it's waiting for, and the first pass of its kind that may carry it on.
         internal CoroutinePhase Phase;
         internal long ResumeAt;
+
+        // The runner it belongs to: another one's once its object moves to another scene (see <see cref="GameObject.KeepOnLoad"/>).
+        internal CoroutineRunner? Runner;
         private object? _waitingFor;
 
         internal void Stop()
@@ -137,6 +140,9 @@ namespace Vertex
                     Stop();
                     return;
                 }
+
+                // Stopped by what it just did (it loaded another scene, or destroyed its own object).
+                if (!IsRunning) return;
 
                 if (!more)
                 {
@@ -205,6 +211,7 @@ namespace Vertex
         public Coroutine Start(Component owner, IEnumerator routine)
         {
             var coroutine = new Coroutine(owner, routine);
+            coroutine.Runner = this;
             _coroutines.Add(coroutine);
 
             // The first step runs straight away, as far as its first yield.
@@ -217,12 +224,14 @@ namespace Vertex
         {
             long pass = phase == CoroutinePhase.FixedUpdate ? FixedPasses : Frame;
 
-            // Those started while this runs wait for the next pass.
-            int count = _coroutines.Count;
+            // Those started while this runs wait for the next pass. The list is held here, as one of them may load another
+            // scene (unloading this one, and emptying the runner) or move objects to another scene.
+            List<Coroutine> coroutines = _coroutines;
+            int count = coroutines.Count;
             for (int i = 0; i < count; i++)
             {
-                Coroutine coroutine = _coroutines[i];
-                if (!coroutine.IsRunning) continue;
+                Coroutine coroutine = coroutines[i];
+                if (!coroutine.IsRunning || coroutine.Runner != this) continue;
                 if (!coroutine.OwnerAlive)
                 {
                     coroutine.Stop();
@@ -262,7 +271,30 @@ namespace Vertex
         public void Clear()
         {
             foreach (Coroutine coroutine in _coroutines) coroutine.Stop();
-            _coroutines.Clear();
+            _coroutines = new List<Coroutine>();
+        }
+
+        /// <summary>
+        /// Takes over <paramref name="other"/>'s coroutines started by components on <paramref name="owners"/>: objects moving
+        /// to this scene. Each waits as long as it had left to wait.
+        /// </summary>
+        public void TakeFrom(CoroutineRunner other, HashSet<GameObject> owners)
+        {
+            var staying = new List<Coroutine>();
+            foreach (Coroutine coroutine in other._coroutines)
+            {
+                if (!coroutine.IsRunning || !owners.Contains(coroutine.Owner.GameObject))
+                {
+                    staying.Add(coroutine);
+                    continue;
+                }
+
+                coroutine.ResumeAt += coroutine.Phase == CoroutinePhase.FixedUpdate ? FixedPasses - other.FixedPasses : Frame - other.Frame;
+                coroutine.Runner = this;
+                _coroutines.Add(coroutine);
+            }
+
+            other._coroutines = staying;
         }
     }
 }

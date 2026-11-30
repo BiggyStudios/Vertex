@@ -68,6 +68,7 @@ namespace Vertex
 
             // A scene asked for last frame opens before anything else runs.
             Scene.LoadPending();
+            SceneLoad.FinishReady();
 
             // Receive first, so this frame's game code sees the latest messages.
             Network.Update();

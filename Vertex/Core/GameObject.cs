@@ -67,7 +67,16 @@ namespace Vertex
 
         private int _layer;
         public Transform Transform { get; }
-        public Scene Scene { get; }
+        /// <summary>The scene it's in: the one it was made in, or the next one if it's kept between scenes (see <see cref="KeepOnLoad"/>).</summary>
+        public Scene Scene { get; internal set; }
+
+        /// <summary>
+        /// Whether it (and everything under it) stays when another scene is loaded in place of its own
+        /// (<see cref="Scene.Load"/>, <see cref="Scene.LoadSoon"/>, <see cref="Scene.LoadInBackground"/>): it moves into the
+        /// new scene instead of being destroyed. For a player, a game manager or a menu that carry on from level to level.
+        /// Only a top-level object's counts.
+        /// </summary>
+        public bool KeepOnLoad { get; set; }
         public IReadOnlyList<Component> Components => _components;
 
         /// <summary>

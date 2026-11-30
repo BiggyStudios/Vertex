@@ -187,6 +187,7 @@ namespace Vertex.Editor.Editing
             if (_context.Project is { } played) Layers.Use(played.Settings.TagsAndLayers);
             // Nor a scene it asked for, as it stopped, open afterwards.
             Scene.Pending = null;
+            SceneLoad.CancelAll();
 
             if (_rebuild)
             {

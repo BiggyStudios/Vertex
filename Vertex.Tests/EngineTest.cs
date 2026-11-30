@@ -13,6 +13,7 @@ namespace Vertex.Tests
         {
             Scene.Active = new Scene();
             Scene.Pending = null;
+            SceneLoad.CancelAll();
             Layers.Reset();
             Camera.Main = null;
             InputSystem.Reset();

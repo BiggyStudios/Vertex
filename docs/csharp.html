@@ -168,6 +168,21 @@ Texture grass = Assets.LoadTexture(Application.AssetPath("Textures", "Grass.png"
 Material brick = Assets.LoadMaterial(Application.AssetPath("Materials", "Brick.material"));
 AudioClip boom = Assets.LoadSound(Application.AssetPath("Sounds", "Boom.wav"));</pre>
     <p>Each file is loaded once and shared, so asking again is cheap. Load files with <code>Application.AssetPath</code> so they're found however the game's run, in the editor or not.</p>
+    <h3>Loading in the background, stacking and keeping objects</h3>
+    <p><code>Scene.Load</code> stops the game while the next scene's files are read. <code>Scene.LoadInBackground</code> reads them on another thread while the game carries on (a loading screen, an animation), then switches at the start of a frame once they're all read:</p>
+    <pre class="cs">IEnumerator NextLevel()
+{
+    SceneLoad loading = Scene.LoadInBackground("Scenes/Level 2.scene");
+    loading.SwitchWhenReady = false;          // wait at 90% for a key press
+    while (!loading.IsReady) { bar.Value = loading.Progress; yield return null; }
+
+    yield return new WaitUntil(() =&gt; InputSystem.GetKeyDown(Key.Space));
+    loading.SwitchWhenReady = true;
+    yield return loading;                     // carries on once it's open
+}</pre>
+    <p>Scenes can be <strong>stacked</strong>: <code>Scene.Active.AddInBackground(path)</code> adds another scene's objects to the one that's open (the inside of a building, the next stretch of a road, a level's UI) and keeps the open scene's lighting. <code>Remove()</code> on what it returned takes them out again. <code>Scene.Active.Add(path, takeSettings: false)</code> does the same straight away.</p>
+    <p>Set <code>KeepOnLoad</code> on a top-level object (a player, a game manager, a menu) to keep it, and everything under it, when another scene is loaded in place of its own: it moves into the new one, coroutines and all.</p>
+    <pre class="cs">player.GameObject.KeepOnLoad = true;</pre>
 
     <h2>Data assets</h2>
     <p>A <strong>data asset</strong> is a set of values kept in a file of its own (a <code>.asset</code>) instead of on an object: a weapon's stats, an enemy type, a loot table, a level's settings. Write a class from <code>DataAsset</code> with its values as public fields, as a component's are:</p>

@@ -564,8 +564,123 @@ namespace Vertex.Serialization
         public static List<GameObject> LoadJson(string json, Scene scene, params string[] assetFolders)
         {
             using JsonDocument document = JsonDocument.Parse(json);
-            var reader = new Reader(document.RootElement, scene, assetFolders.Length > 0 ? assetFolders : Application.AssetFolders);
-            return reader.Read();
+            return Load(document, scene, settings: true, assetFolders);
+        }
+
+        /// <summary>
+        /// Adds the objects saved in <paramref name="document"/> to <paramref name="scene"/>, and returns them. With
+        /// <paramref name="settings"/> its lighting and navigation become the scene's; without, the scene keeps its own,
+        /// and the objects' light baked with their file isn't used (it was baked for another scene).
+        /// </summary>
+        internal static List<GameObject> Load(JsonDocument document, Scene scene, bool settings, params string[] assetFolders)
+        {
+            var reader = new Reader(document.RootElement, scene, assetFolders.Length > 0 ? assetFolders : Application.AssetFolders) { TakeSettings = settings };
+            List<GameObject> created = reader.Read();
+            if (!settings)
+            {
+                foreach (GameObject gameObject in created)
+                {
+                    foreach (Component component in gameObject.ComponentList)
+                    {
+                        if (component is MeshRenderer renderer) renderer.LightmapIndex = -1;
+                    }
+                }
+            }
+
+            return created;
+        }
+
+        /// <summary>
+        /// Everything a scene file uses (textures, models, materials, sounds, prefabs and what they use...), as a list of
+        /// jobs that each load one into <see cref="Assets"/>: for loading a scene in the background, so building its
+        /// objects afterwards finds them all loaded. Each job may throw; the file is then left for the scene's own
+        /// loading to say what's wrong with it.
+        /// </summary>
+        internal static List<(string File, Action Load)> FilesUsedBy(JsonElement root, bool settings, string[] assetFolders)
+        {
+            var jobs = new List<(string File, Action Load)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (assetFolders.Length == 0) assetFolders = Application.AssetFolders;
+
+            string? Find(string file)
+            {
+                if (Path.IsPathRooted(file)) return AssetFiles.Exists(file) ? file : null;
+                foreach (string folder in assetFolders)
+                {
+                    string full = Path.Combine(folder, file);
+                    if (AssetFiles.Exists(full)) return full;
+                }
+
+                return null;
+            }
+
+            void Add(string kind, string reference)
+            {
+                if (!reference.StartsWith("file:", StringComparison.Ordinal)) return;
+                string file = reference["file:".Length..];
+                int hash = kind is "mesh" or "animation" ? file.LastIndexOf('#') : -1;
+                if (!seen.Add(kind + ":" + file) || Find(hash > 0 ? file[..hash] : file) is not { } path) return;
+
+                switch (kind)
+                {
+                    case "texture": jobs.Add((path, () => Assets.LoadTexture(path))); break;
+                    case "material": jobs.Add((path, () => Assets.LoadMaterial(path))); break;
+                    case "font": jobs.Add((path, () => Assets.LoadFont(path))); break;
+                    case "sound": jobs.Add((path, () => Assets.LoadSound(path))); break;
+                    case "graph": jobs.Add((path, () => Assets.LoadGraph(path))); break;
+                    case "shader": jobs.Add((path, () => Assets.LoadShader(path))); break;
+                    case "data": jobs.Add((path, () => Assets.LoadData(path))); break;
+                    case "animation": jobs.Add((path, () => Assets.LoadAnimation(hash > 0 ? path + file[hash..] : path))); break;
+                    case "mesh" when hash > 0 && int.TryParse(file[(hash + 1)..], out int index):
+                        jobs.Add((path, () => Model.LoadMesh(path, index)));
+                        break;
+                    case "prefab":
+                        // And what's in it, so making copies of it later doesn't wait for its files either.
+                        jobs.Add((path, () =>
+                        {
+                            using JsonDocument prefab = JsonDocument.Parse(Assets.LoadPrefab(path).Json);
+                            Walk(prefab.RootElement);
+                        }));
+                        break;
+                }
+            }
+
+            void Walk(JsonElement element)
+            {
+                if (element.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (JsonProperty property in element.EnumerateObject())
+                    {
+                        if (property.Value.ValueKind == JsonValueKind.String) Add(property.Name, property.Value.GetString()!);
+                        else Walk(property.Value);
+                    }
+                }
+                else if (element.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement item in element.EnumerateArray()) Walk(item);
+                }
+            }
+
+            if (root.TryGetProperty("objects", out JsonElement objects)) Walk(objects);
+            if (root.TryGetProperty("resources", out JsonElement resources)) Walk(resources);
+            if (settings && root.TryGetProperty("lighting", out JsonElement lighting))
+            {
+                Walk(lighting);
+                if (lighting.TryGetProperty(nameof(Lighting.BakedLightingFile), out JsonElement baked) && baked.GetString() is { Length: > 0 } bakedFile &&
+                    Assets.FindFile(bakedFile) is { } bakedPath)
+                {
+                    jobs.Add((bakedPath, () => Assets.LoadBakedLighting(bakedPath)));
+                }
+            }
+
+            if (settings && root.TryGetProperty("navigation", out JsonElement navigation) &&
+                navigation.TryGetProperty(nameof(AI.NavigationSettings.NavMeshFile), out JsonElement navMesh) && navMesh.GetString() is { Length: > 0 } navFile &&
+                Assets.FindFile(navFile) is { } navPath)
+            {
+                jobs.Add((navPath, () => Assets.LoadNavMesh(navPath)));
+            }
+
+            return jobs;
         }
 
         private sealed class Reader(JsonElement root, Scene scene, string[] assetFolders, Dictionary<string, object>? keptResources = null)
@@ -576,10 +691,13 @@ namespace Vertex.Serialization
             /// <summary>Things that couldn't be loaded, such as a script whose code is gone.</summary>
             public List<string> Problems { get; } = new();
 
+            /// <summary>Whether the file's lighting and navigation settings become the scene's.</summary>
+            public bool TakeSettings { get; init; } = true;
+
             public List<GameObject> Read()
             {
-                if (root.TryGetProperty("lighting", out JsonElement lighting)) ReadValues(lighting, scene.Lighting);
-                if (root.TryGetProperty("navigation", out JsonElement navigation)) ReadValues(navigation, scene.Navigation);
+                if (TakeSettings && root.TryGetProperty("lighting", out JsonElement lighting)) ReadValues(lighting, scene.Lighting);
+                if (TakeSettings && root.TryGetProperty("navigation", out JsonElement navigation)) ReadValues(navigation, scene.Navigation);
 
                 var created = new List<GameObject>();
                 var componentValues = new List<(Component Component, JsonElement Values)>();

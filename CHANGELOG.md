@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Loading in the background and stacking scenes.** `Scene.LoadInBackground` reads a scene and everything it uses on another thread while the game carries on, then switches to it at the start of a frame. It gives a `Progress` for loading screens, can hold at 90% until the game says go (`SwitchWhenReady`), and can be waited for in a coroutine. `Scene.Active.AddInBackground` stacks another scene's objects on the open one (keeping its lighting), and `Remove()` takes them off again. `GameObject.KeepOnLoad` keeps an object (a player, a game manager) and everything under it when the scene changes.
 - **Data assets.** Write a class from `DataAsset` with the values it holds (a weapon's damage, an enemy's health, a loot table), then make files of it with Create › Data Asset and fill them in the inspector. A component's field of that type gets a slot that only offers files of it. Everything given the same file shares it, changes are saved to the file as they're made, and code loads one with `Assets.LoadData<T>`.
 - **Texture settings.** Select a texture to set its Wrap (Repeat, Clamp, Mirror), Filter (Point, Bilinear, Trilinear), Anisotropy, Mipmaps, Max Size and Compression: Normal (BC1/BC3, a quarter to an eighth of the graphics memory) or High Quality (BC7), with normal maps compressed as BC5. They're kept in a file beside the picture and used in the editor and the built game. Compressing happens in the background the first time and is kept, and Build Game compresses ahead, so games never wait. The same settings are on `Texture` for textures made in code.
 - **See-through materials.** A material's Transparency makes it Fade (all of it fades by its alpha), Glass (highlights and reflections stay however clear it is) or Additive (adds light, casts no shadow). Alpha Cutoff cuts clean holes for leaves and fences, Double Sided draws both faces, and see-through surfaces are drawn furthest first, with a Sorting Order to put one over another. Surface shaders work with all of them.
@@ -35,6 +36,7 @@ Not released yet.
 
 ### Fixed
 
+- A coroutine that loads another scene (or destroys its own object) no longer throws an error as it stops.
 - Tester builds' folders drop characters Windows can't have in a name (a colon in "Sam: QA") on every system, so one made on a Mac or Linux can be copied to Windows.
 - Characters stand still on slopes they can walk on, and walk up them at nearly full speed: the ground only stops a fall, it no longer eats the speed along it.
 - Navmesh agents only turn to face where they walk: shoved by others while standing, they keep facing as they were.

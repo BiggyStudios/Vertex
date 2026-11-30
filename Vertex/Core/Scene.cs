@@ -31,12 +31,41 @@ namespace Vertex
             string file = Assets.FindFile(path) ?? throw new FileNotFoundException($"There's no scene at {path} in the game's Assets folder.", path);
             var scene = new Scene();
             Serialization.SceneFile.Load(file, scene);
-
-            Scene before = Active;
-            Active = scene;
-            if (before != scene) before.Unload();
+            SwitchTo(scene);
             return scene;
         }
+
+        /// <summary>
+        /// Makes <paramref name="scene"/> the active one in place of the one that was: objects kept between scenes (see
+        /// <see cref="GameObject.KeepOnLoad"/>) move into it, and the rest of the old one is unloaded.
+        /// </summary>
+        internal static void SwitchTo(Scene scene)
+        {
+            Scene before = Active;
+            Active = scene;
+            if (before == scene) return;
+            before.MoveKeptTo(scene);
+            before.Unload();
+        }
+
+        /// <summary>
+        /// Loads a scene in the background, then switches to it in place of the active one: its file and everything it
+        /// uses are read on another thread while the game carries on (a loading screen, the last level's ending), and it
+        /// opens at the start of a frame once they're all read. Objects kept between scenes (see
+        /// <see cref="GameObject.KeepOnLoad"/>) move into it.
+        /// <code>
+        /// SceneLoad loading = Scene.LoadInBackground("Scenes/Level 2.scene");
+        /// while (!loading.IsDone) { bar.Value = loading.Progress; yield return null; }
+        /// </code>
+        /// </summary>
+        public static SceneLoad LoadInBackground(string path) => SceneLoad.Start(path, null);
+
+        /// <summary>
+        /// Adds a scene's objects to this one, loaded in the background (see <see cref="LoadInBackground"/>): another part
+        /// of a level stacked on what's here (the next stretch of road, the inside of a building, the level's UI). This
+        /// scene keeps its own lighting and navigation. <see cref="SceneLoad.Remove"/> takes them out again.
+        /// </summary>
+        public SceneLoad AddInBackground(string path) => SceneLoad.Start(path, this);
 
         /// <summary>
         /// Opens a scene at the start of the next frame, in place of the active one: what a component's Update (a menu's Play
@@ -64,6 +93,19 @@ namespace Vertex
         {
             string file = Assets.FindFile(path) ?? throw new FileNotFoundException($"There's no scene at {path} in the game's Assets folder.", path);
             return Serialization.SceneFile.Load(file, this);
+        }
+
+        /// <summary>
+        /// Adds the objects saved in a scene file to this scene, and returns them. With <paramref name="takeSettings"/>
+        /// off, this scene keeps its own lighting and navigation (and the objects' baked light, baked for their own scene,
+        /// isn't used).
+        /// </summary>
+        public List<GameObject> Add(string path, bool takeSettings)
+        {
+            if (takeSettings) return Add(path);
+            string file = Assets.FindFile(path) ?? throw new FileNotFoundException($"There's no scene at {path} in the game's Assets folder.", path);
+            using var document = System.Text.Json.JsonDocument.Parse(AssetFiles.ReadAllText(file));
+            return Serialization.SceneFile.Load(document, this, settings: false);
         }
 
         /// <summary>
@@ -310,6 +352,30 @@ namespace Vertex
             }
 
             _objects.Add(gameObject);
+        }
+
+        /// <summary>Moves the objects kept between scenes (see <see cref="GameObject.KeepOnLoad"/>), with everything under them and their coroutines, into <paramref name="next"/>.</summary>
+        private void MoveKeptTo(Scene next)
+        {
+            var moving = new List<GameObject>();
+            foreach (GameObject gameObject in _objects.Concat(_toAdd))
+            {
+                if (gameObject.KeepOnLoad && gameObject.Transform.Parent == null && !gameObject.IsDestroyed) moving.AddRange(Subtree(gameObject));
+            }
+
+            if (moving.Count == 0) return;
+            foreach (GameObject gameObject in moving)
+            {
+                if (_objects.Remove(gameObject)) Left(gameObject);
+                _toAdd.Remove(gameObject);
+                bool destroying = _toDestroy.Remove(gameObject);
+
+                gameObject.Scene = next;
+                next.Register(gameObject);
+                if (destroying) next.Destroy(gameObject);
+            }
+
+            next.Coroutines.TakeFrom(Coroutines, moving.ToHashSet());
         }
 
         private static IEnumerable<GameObject> Subtree(GameObject root)
