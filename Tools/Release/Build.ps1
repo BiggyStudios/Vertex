@@ -54,7 +54,7 @@ $notes = if ($mac)
 }
 elseif (-not $windows)
 {
-    "  - Vulkan or OpenGL drivers from your distribution (Mesa, or the GPU maker's).`n"
+    "  - Vulkan drivers from your distribution (Mesa, or the GPU maker's).`n"
 }
 else { "" }
 

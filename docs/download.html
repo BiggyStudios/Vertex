@@ -21,7 +21,7 @@
 
     <div class="note warn" id="pre-alpha"><p><strong>Vertex is in pre-alpha.</strong> It's for trying out and experimenting: expect bugs, missing features, and changes that break projects from one version to the next. It isn't recommended for production games yet.</p></div>
     <div class="note" id="mac-note" hidden><p>macOS won't open programs from the internet that aren't signed with an Apple developer account. Once, before the first run, open a terminal in the unpacked folder and run <code>xattr -dr com.apple.quarantine .</code> (the dot too). The download is for Macs with Apple silicon; on an Intel Mac, <a href="#build-from-source">build from source</a>.</p></div>
-    <div class="note" id="linux-note" hidden><p>Run the editor from a terminal. It needs your distribution's Vulkan or OpenGL drivers (Mesa, or your GPU maker's).</p></div>
+    <div class="note" id="linux-note" hidden><p>Run the editor from a terminal. It needs your distribution's Vulkan drivers (Mesa, or your GPU maker's).</p></div>
 
     <h2>Get going</h2>
     <div class="cards get-going">
@@ -64,11 +64,11 @@ dotnet run --project Vertex.Editor</pre>
         // ------------------------------------------------------------ This visitor's system
 
         const systems = {
-            windows: { name: "Windows", icon: '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M0 2.3 6.6 1.4v6.1H0zM7.4 1.3 16 0v7.5H7.4zM0 8.3h6.6v6.2L0 13.6zM7.4 8.3H16V16l-8.6-1.2z"/></svg>', file: /win-x64\.zip$/i, needs: "Windows 10 or 11, 64-bit", graphics: "Vulkan or OpenGL 3.3",
+            windows: { name: "Windows", icon: '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M0 2.3 6.6 1.4v6.1H0zM7.4 1.3 16 0v7.5H7.4zM0 8.3h6.6v6.2L0 13.6zM7.4 8.3H16V16l-8.6-1.2z"/></svg>', file: /win-x64\.zip$/i, needs: "Windows 10 or 11, 64-bit", graphics: "Vulkan 1.3",
                        run: "Editor\\Vertex.Editor.exe", duel: "Samples\\Duel\\Duel.vertexproject", engine: v => `C:\\Games\\Vertex-${v}\\Engine` },
-            linux:   { name: "Linux", icon: '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 4l4 4-4 4M8 12.5h6"/></svg>', file: /linux-x64\.tar\.gz$/i, needs: "Linux, 64-bit", graphics: "Vulkan or OpenGL 3.3",
+            linux:   { name: "Linux", icon: '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 4l4 4-4 4M8 12.5h6"/></svg>', file: /linux-x64\.tar\.gz$/i, needs: "Linux, 64-bit", graphics: "Vulkan 1.3",
                        run: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject", engine: v => `~/Games/Vertex-${v}/Engine` },
-            mac:     { name: "macOS", icon: "⌘", file: /osx-arm64\.tar\.gz$/i, needs: "A Mac with Apple silicon", graphics: "OpenGL",
+            mac:     { name: "macOS", icon: "⌘", file: /osx-arm64\.tar\.gz$/i, needs: "A Mac with Apple silicon", graphics: "Vulkan (MoltenVK, built in)",
                        run: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject", engine: v => `~/Games/Vertex-${v}/Engine` }
         };
         const agent = navigator.userAgent;

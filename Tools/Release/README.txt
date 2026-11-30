@@ -18,7 +18,7 @@ What you need
 -------------
 
   - 64-bit Windows 10 or 11, 64-bit Linux, or a Mac with Apple silicon.
-  - A graphics card with Vulkan or OpenGL 3.3. On a Mac, Vertex renders with OpenGL.
+  - A graphics card with Vulkan 1.3. On a Mac, Vertex renders through MoltenVK, which comes with it.
   - The .NET 10 SDK: https://dotnet.microsoft.com/download/dotnet/10.0
     The editor runs on .NET 10, and builds C# scripts and games written in code with the SDK.
 $(VertexPlatformNotes)

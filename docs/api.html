@@ -27,7 +27,7 @@
         for (const ns of api.namespaces) for (const t of ns.types) byName.set(t.fullName, { ...t, ns: ns.name });
 
         // The engine's own namespaces first; the graphics backends last, as few need them.
-        const order = ns => ns === "Vertex" ? 0 : /OpenGL|Vulkan/.test(ns) ? 2 : 1;
+        const order = ns => ns === "Vertex" ? 0 : /Vulkan/.test(ns) ? 2 : 1;
         const namespaces = [...api.namespaces].sort((a, b) => order(a.name) - order(b.name) || a.name.localeCompare(b.name));
         const kindLetter = k => k.includes("enum") ? ["E", "enum"] : k.includes("interface") ? ["I", "interface"] : k.includes("static") ? ["S", "static"] : k.includes("struct") ? ["S", "struct"] : k === "delegate" ? ["D", "class"] : ["C", "class"];
 
