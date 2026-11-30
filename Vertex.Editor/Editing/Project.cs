@@ -81,6 +81,9 @@ namespace Vertex.Editor.Editing
         /// <summary>The half of the game's signing key that checks keys; the secret half is kept on the computer that made it (<see cref="TesterKeys"/>).</summary>
         [HideInInspector] public string KeyCheck { get; set; } = "";
 
+        /// <summary>The game's tags, layer names and which layers collide: changed in File › Tags and Layers.</summary>
+        [HideInInspector] public TagsAndLayers TagsAndLayers { get; set; } = new();
+
         /// <summary>What the built game reads when it starts (its game.json).</summary>
         public PlayerSettings ToPlayerSettings() => new()
         {
@@ -95,7 +98,8 @@ namespace Vertex.Editor.Editing
             Resizable = Resizable,
             PhysicsRate = PhysicsRate,
             ShadowResolution = ShadowResolution,
-            DebugBuild = DebugBuild
+            DebugBuild = DebugBuild,
+            TagsAndLayers = TagsAndLayers
         };
     }
 

@@ -13,12 +13,19 @@ namespace Vertex.Physics
     /// </summary>
     public sealed class PhysicsWorld
     {
-        // Static bodies only need testing against moving ones, never against each other.
-        private static readonly ObjectLayer _staticLayer = new(0);
-        private static readonly ObjectLayer _movingLayer = new(1);
+        // Each of the game's layers (see Layers) is two of Jolt's: one for static bodies and one for moving ones, as static
+        // bodies only need testing against moving ones, never against each other. Which pairs collide follows
+        // Layers.Collide.
+        private const uint _jolts = Layers.Count * 2;
+
+        /// <summary>Jolt's layer for a body on the game's layer <paramref name="layer"/>.</summary>
+        private static ObjectLayer JoltLayer(int layer, bool moving) => new((uint)(layer * 2 + (moving ? 1 : 0)));
 
         // Collides with nothing: the body joints hold on to when they hold on to the world (see WorldAnchor).
-        private static readonly ObjectLayer _anchorLayer = new(2);
+        private static readonly ObjectLayer _anchorLayer = new(_jolts);
+
+        // Which layers collide, as last given to Jolt.
+        private int _layersVersion = -1;
 
         private static bool _foundationInitialised;
 
@@ -36,7 +43,7 @@ namespace Vertex.Physics
         // What raycasts hit: everything solid (not triggers), optionally except one collider.
         private readonly IgnoreOneBody _raycastBodies = new() { SkipTriggers = true };
         private readonly AnyBroadPhaseLayer _anyBroadPhaseLayer = new();
-        private readonly AnyObjectLayer _anyObjectLayer = new();
+        private readonly LayerFilter _raycastLayers = new();
         private readonly AcceptAllShapes _allShapes = new();
 
         private readonly Dictionary<Collider, Body> _bodies = new();
@@ -75,16 +82,24 @@ namespace Vertex.Physics
                 _foundationInitialised = true;
             }
 
-            _objectLayerPairs = new ObjectLayerPairFilterTable(3);
-            _objectLayerPairs.EnableCollision(_staticLayer, _movingLayer);
-            _objectLayerPairs.EnableCollision(_movingLayer, _movingLayer);
+            // Every moving layer with every layer to start with: the table of which layers can meet which broad phase
+            // layer is worked out from it once, here, so it mustn't rule anything out. Then the game's own collisions.
+            _objectLayerPairs = new ObjectLayerPairFilterTable(_jolts + 1);
+            _broadPhaseLayers = new BroadPhaseLayerInterfaceTable(_jolts + 1, 2);
+            for (int a = 0; a < Layers.Count; a++)
+            {
+                _broadPhaseLayers.MapObjectToBroadPhaseLayer(JoltLayer(a, false), new BroadPhaseLayer(0));
+                _broadPhaseLayers.MapObjectToBroadPhaseLayer(JoltLayer(a, true), new BroadPhaseLayer(1));
+                for (int b = 0; b < Layers.Count; b++)
+                {
+                    _objectLayerPairs.EnableCollision(JoltLayer(a, true), JoltLayer(b, true));
+                    _objectLayerPairs.EnableCollision(JoltLayer(a, true), JoltLayer(b, false));
+                }
+            }
 
-            _broadPhaseLayers = new BroadPhaseLayerInterfaceTable(3, 2);
-            _broadPhaseLayers.MapObjectToBroadPhaseLayer(_staticLayer, new BroadPhaseLayer(0));
-            _broadPhaseLayers.MapObjectToBroadPhaseLayer(_movingLayer, new BroadPhaseLayer(1));
             _broadPhaseLayers.MapObjectToBroadPhaseLayer(_anchorLayer, new BroadPhaseLayer(0));
-
-            _objectVsBroadPhase = new ObjectVsBroadPhaseLayerFilterTable(_broadPhaseLayers, 2, _objectLayerPairs, 3);
+            _objectVsBroadPhase = new ObjectVsBroadPhaseLayerFilterTable(_broadPhaseLayers, 2, _objectLayerPairs, _jolts + 1);
+            UseLayerCollisions();
 
             _system = new PhysicsSystem(new PhysicsSystemSettings
             {
@@ -107,11 +122,41 @@ namespace Vertex.Physics
             _jobSystem = new JobSystemThreadPool();
         }
 
+        /// <summary>Tells Jolt which layers collide (see <see cref="Layers.Collide"/>): static bodies never with each other.</summary>
+        private void UseLayerCollisions()
+        {
+            for (int a = 0; a < Layers.Count; a++)
+            {
+                for (int b = 0; b < Layers.Count; b++)
+                {
+                    if (Layers.Collide(a, b))
+                    {
+                        _objectLayerPairs.EnableCollision(JoltLayer(a, true), JoltLayer(b, true));
+                        _objectLayerPairs.EnableCollision(JoltLayer(a, true), JoltLayer(b, false));
+                    }
+                    else
+                    {
+                        _objectLayerPairs.DisableCollision(JoltLayer(a, true), JoltLayer(b, true));
+                        _objectLayerPairs.DisableCollision(JoltLayer(a, true), JoltLayer(b, false));
+                    }
+                }
+            }
+
+            _layersVersion = Layers.Version;
+        }
+
         /// <summary>
         /// Finds the closest solid collider along a ray. Triggers are ignored, and so is <paramref name="ignore"/>
         /// (e.g. the player's own CharacterController when shooting). Colliders added this frame are found from the next step.
         /// </summary>
-        public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit, Collider? ignore = null)
+        public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit, Collider? ignore = null) =>
+            Raycast(origin, direction, maxDistance, out hit, LayerMask.DefaultRaycast, ignore);
+
+        /// <summary>
+        /// Finds the closest solid collider along a ray on one of <paramref name="layers"/> (see <see cref="Layers"/>): the
+        /// rest are seen through. Triggers and <paramref name="ignore"/> are left out, as for the raycast without layers.
+        /// </summary>
+        public bool Raycast(Vector3 origin, Vector3 direction, float maxDistance, out RaycastHit hit, LayerMask layers, Collider? ignore = null)
         {
             hit = default;
             if (direction == Vector3.Zero || maxDistance <= 0f) return false;
@@ -120,8 +165,9 @@ namespace Vertex.Physics
             _raycastBodies.Ignored = FindBodyId(ignore);
 
             // Jolt's rays carry their length in the direction, and report hits as a fraction of it.
+            _raycastLayers.Mask = layers.Value;
             var ray = new Ray(origin, normalized * maxDistance);
-            if (!_system.NarrowPhaseQuery.CastRay(ray, out RayCastResult result, _anyBroadPhaseLayer, _anyObjectLayer, _raycastBodies)) return false;
+            if (!_system.NarrowPhaseQuery.CastRay(ray, out RayCastResult result, _anyBroadPhaseLayer, _raycastLayers, _raycastBodies)) return false;
             if (!_bodiesById.TryGetValue(result.BodyID.ID, out PhysicsObject? target)) return false;
 
             float distance = result.Fraction * maxDistance;
@@ -160,9 +206,13 @@ namespace Vertex.Physics
         /// <see cref="RaycastHit.Distance"/> is how far the ball's centre got before touching, and <see cref="RaycastHit.Point"/>
         /// where it touched. A ball that starts out touching something hits it at 0.
         /// </summary>
-        public bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out RaycastHit hit, Collider? ignore = null)
+        public bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out RaycastHit hit, Collider? ignore = null) =>
+            SphereCast(origin, radius, direction, maxDistance, out hit, LayerMask.DefaultRaycast, ignore);
+
+        /// <summary>A sphere cast that only touches colliders on one of <paramref name="layers"/>.</summary>
+        public bool SphereCast(Vector3 origin, float radius, Vector3 direction, float maxDistance, out RaycastHit hit, LayerMask layers, Collider? ignore = null)
         {
-            if (radius <= 0f) return Raycast(origin, direction, maxDistance, out hit, ignore);
+            if (radius <= 0f) return Raycast(origin, direction, maxDistance, out hit, layers, ignore);
             hit = default;
             if (direction == Vector3.Zero || maxDistance <= 0f) return false;
 
@@ -178,9 +228,10 @@ namespace Vertex.Physics
             Matrix4x4 start = Matrix4x4.Transpose(Matrix4x4.CreateTranslation(origin));
             Vector3 motion = normalized * maxDistance;
             Vector3 baseOffset = Vector3.Zero;
+            _raycastLayers.Mask = layers.Value;
             _castResults.Clear();
             if (!_system.NarrowPhaseQuery.CastShape(_castSphere, in start, in motion, _castSettings, in baseOffset, CollisionCollectorType.ClosestHit, _castResults,
-                    _anyBroadPhaseLayer, _anyObjectLayer, _raycastBodies, _allShapes) || _castResults.Count == 0) return false;
+                    _anyBroadPhaseLayer, _raycastLayers, _raycastBodies, _allShapes) || _castResults.Count == 0) return false;
 
             ShapeCastResult result = _castResults[0];
             foreach (ShapeCastResult other in _castResults) if (other.Fraction < result.Fraction) result = other;
@@ -195,6 +246,10 @@ namespace Vertex.Physics
         /// <summary>Finds the closest solid collider along a line across the X-Y plane (at Z 0): a 2D game's raycast.</summary>
         public bool Raycast(Vector2 origin, Vector2 direction, float maxDistance, out RaycastHit hit, Collider? ignore = null) =>
             Raycast(new Vector3(origin, 0f), new Vector3(direction, 0f), maxDistance, out hit, ignore);
+
+        /// <summary>A 2D raycast that only hits colliders on one of <paramref name="layers"/>.</summary>
+        public bool Raycast(Vector2 origin, Vector2 direction, float maxDistance, out RaycastHit hit, LayerMask layers, Collider? ignore = null) =>
+            Raycast(new Vector3(origin, 0f), new Vector3(direction, 0f), maxDistance, out hit, layers, ignore);
 
         /// <summary>The way the surface a ray hit faces at <paramref name="point"/>, or <paramref name="fallback"/> if Jolt can't say.</summary>
         private Vector3 SurfaceNormal(RayCastResult result, Vector3 point, Vector3 fallback)
@@ -223,6 +278,7 @@ namespace Vertex.Physics
 
         internal void Step(float deltaTime)
         {
+            if (_layersVersion != Layers.Version) UseLayerCollisions();
             SyncBodies(deltaTime);
             SyncJoints();
 
@@ -303,6 +359,15 @@ namespace Vertex.Physics
                 }
 
                 body ??= CreateBody(collider, rigidbody, scale);
+
+                // Moved to another layer: Jolt only needs telling which.
+                if (body.Layer != collider.GameObject.Layer)
+                {
+                    body.Layer = collider.GameObject.Layer;
+                    ObjectLayer joltLayer = JoltLayer(body.Layer, body.Motion != MotionType.Static);
+                    _bodyInterface.SetObjectLayer(body.Id, joltLayer);
+                }
+
                 body.LastSeenStep = _stepIndex;
                 PushToJolt(body, deltaTime);
             }
@@ -322,6 +387,13 @@ namespace Vertex.Physics
                 // machine's player, moved by the network, is still there to be shot and bumped into.
                 if (!_characters.TryGetValue(controller, out Character? character)) character = CreateCharacter(controller);
                 else if (!character.TransformUnchanged()) Teleport(character);
+                if (character.Layer != controller.GameObject.Layer)
+                {
+                    character.Layer = controller.GameObject.Layer;
+                    ObjectLayer joltLayer = JoltLayer(character.Layer, true);
+                    _bodyInterface.SetObjectLayer(character.Id, joltLayer);
+                }
+
                 character.LastSeenStep = _stepIndex;
             }
 
@@ -435,8 +507,8 @@ namespace Vertex.Physics
             Vector3 position = transform.WorldPosition;
             Quaternion rotation = transform.WorldRotation;
 
-            using var settings = new BodyCreationSettings(shape, position, rotation, motion,
-                motion == MotionType.Static ? _staticLayer : _movingLayer)
+            int layer = collider.GameObject.Layer;
+            using var settings = new BodyCreationSettings(shape, position, rotation, motion, JoltLayer(layer, motion != MotionType.Static))
             {
                 Friction = collider.Friction,
                 Restitution = collider.Bounciness,
@@ -470,7 +542,7 @@ namespace Vertex.Physics
             BodyID id = _bodyInterface.CreateAndAddBody(settings,
                 motion == MotionType.Static ? Activation.DontActivate : Activation.Activate);
 
-            var body = new Body(collider, rigidbody, id, motion, shapes, scale);
+            var body = new Body(collider, rigidbody, id, motion, shapes, scale) { Layer = layer };
             body.Teleported(transform, position, rotation);
 
             _bodies[collider] = body;
@@ -1095,13 +1167,13 @@ namespace Vertex.Physics
                     WalkStairsStepUp = new Vector3(0f, stepHeight, 0f)
                 };
 
-                jolt.ExtendedUpdate(deltaTime, settings, _movingLayer, _system, _characterBodies, _allShapes);
+                jolt.ExtendedUpdate(deltaTime, settings, JoltLayer(character.Layer, true), _system, _characterBodies, _allShapes);
             }
             else
             {
                 // In the air or on a steep slope, just move. ExtendedUpdate would first cancel any velocity heading into
                 // steep slopes, and pushing into a slope is exactly what keeps you on a surf ramp.
-                jolt.Update(deltaTime, _movingLayer, _system, _characterBodies, _allShapes);
+                jolt.Update(deltaTime, JoltLayer(character.Layer, true), _system, _characterBodies, _allShapes);
             }
 
             // The body follows during the next physics step, pushing rigidbodies out of the way like any kinematic body.
@@ -1182,10 +1254,10 @@ namespace Vertex.Physics
 
             // A kinematic body that follows the character, so rigidbodies (thrown balls, falling crates), triggers and
             // other characters notice it. Jolt can make one itself, but doesn't remove it when the character goes away.
-            using var bodySettings = new BodyCreationSettings(shape, position, Quaternion.Identity, MotionType.Kinematic, _movingLayer);
+            using var bodySettings = new BodyCreationSettings(shape, position, Quaternion.Identity, MotionType.Kinematic, JoltLayer(controller.GameObject.Layer, true));
             BodyID bodyId = _bodyInterface.CreateAndAddBody(bodySettings, Activation.Activate);
 
-            var character = new Character(controller, jolt, bodyId, capsule, shape);
+            var character = new Character(controller, jolt, bodyId, capsule, shape) { Layer = controller.GameObject.Layer };
             character.Teleported(position);
             _characters[controller] = character;
             _bodiesById[bodyId.ID] = character;
@@ -1368,7 +1440,7 @@ namespace Vertex.Physics
             _characterBodies.Dispose();
             _raycastBodies.Dispose();
             _anyBroadPhaseLayer.Dispose();
-            _anyObjectLayer.Dispose();
+            _raycastLayers.Dispose();
             _allShapes.Dispose();
             _castSphere?.Dispose();
         }
@@ -1390,9 +1462,11 @@ namespace Vertex.Physics
             protected override bool ShouldCollide(BroadPhaseLayer layer) => true;
         }
 
-        private sealed class AnyObjectLayer : ObjectLayerFilter
+        /// <summary>Jolt's layers for the game's layers in <see cref="Mask"/> (static and moving alike), never the anchor's.</summary>
+        private sealed class LayerFilter : ObjectLayerFilter
         {
-            protected override bool ShouldCollide(ObjectLayer layer) => true;
+            public uint Mask = uint.MaxValue;
+            protected override bool ShouldCollide(ObjectLayer layer) => layer.Value < _jolts && (Mask & (1u << (int)(layer.Value >> 1))) != 0;
         }
 
         private sealed class AcceptAllShapes : ShapeFilter;
@@ -1409,6 +1483,9 @@ namespace Vertex.Physics
             public abstract Rigidbody? Rigidbody { get; }
             public abstract BodyID Id { get; }
             public abstract MotionType Motion { get; }
+
+            /// <summary>The game's layer it's on in Jolt (see <see cref="Layers"/>).</summary>
+            public int Layer;
         }
 
         /// <summary>The Jolt body behind a collider, plus what it was built from so changes can be spotted.</summary>

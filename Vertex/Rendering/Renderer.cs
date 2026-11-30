@@ -536,11 +536,15 @@ namespace Vertex.Rendering
             Matrix4x4 sunTurn = _frame.Cascades.Rotation;
             Vector3[] lightScales = _frame.Cascades.LightScale, lightOffsets = _frame.Cascades.LightOffset;
 
+            // Only those on the layers the camera draws.
+            LayerMask layers = camera.CullingMask;
+
             // Each renderer's mesh first, here on this thread: a skinned one bends itself to its bones when asked.
             _renderers.Clear();
             _drawnMeshes.Clear();
             foreach (MeshRenderer meshRenderer in scene.FindComponents<MeshRenderer>())
             {
+                if (!layers.Contains(meshRenderer.GameObject.Layer)) continue;
                 if (meshRenderer.DrawnMesh is not { } mesh) continue;
                 _renderers.Add(meshRenderer);
                 _drawnMeshes.Add(mesh);
@@ -590,8 +594,16 @@ namespace Vertex.Rendering
 
             CollectFlat(scene, camera, frustum);
 
-            foreach (ParticleSystem particles in scene.FindComponents<ParticleSystem>()) particles.Collect(_frame.ParticleList);
-            foreach (Effects.VisualEffect effect in scene.FindComponents<Effects.VisualEffect>()) effect.Collect(_frame.ParticleList);
+            foreach (ParticleSystem particles in scene.FindComponents<ParticleSystem>())
+            {
+                if (layers.Contains(particles.GameObject.Layer)) particles.Collect(_frame.ParticleList);
+            }
+
+            foreach (Effects.VisualEffect effect in scene.FindComponents<Effects.VisualEffect>())
+            {
+                if (layers.Contains(effect.GameObject.Layer)) effect.Collect(_frame.ParticleList);
+            }
+
             _cpuParticles?.Collect(_frame.ParticleList);
 
             // Furthest first, so nearer dust and smoke covers what's behind it. Additive ones don't mind the order.
@@ -622,6 +634,7 @@ namespace Vertex.Rendering
 
             foreach (FlatRenderer flat in scene.FindComponents<FlatRenderer>())
             {
+                if (!camera.CullingMask.Contains(flat.GameObject.Layer)) continue;
                 int start = _flatQuads.Count;
                 flat.Collect(_flatQuads, view);
                 int count = _flatQuads.Count - start;

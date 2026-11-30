@@ -62,6 +62,12 @@ namespace Vertex.Rendering
         public float FarPlane { get; set; } = 1000f;
         public Color ClearColor { get; set; } = Color.CornflowerBlue;
 
+        /// <summary>
+        /// The layers it draws (see <see cref="GameObject.Layer"/>): everything to start with. Take a layer out to keep what's on
+        /// it out of this camera's view (a first-person player's own body, a minimap's markers from the main view).
+        /// </summary>
+        public LayerMask CullingMask { get; set; } = LayerMask.Everything;
+
         public Matrix4x4 ViewMatrix
         {
             get

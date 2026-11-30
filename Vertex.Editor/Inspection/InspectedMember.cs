@@ -32,7 +32,10 @@ namespace Vertex.Editor.Inspection
         Nested,
 
         /// <summary>Another object or component: shown by name, not yet pickable.</summary>
-        Reference
+        Reference,
+
+        /// <summary>A set of layers (<see cref="Vertex.LayerMask"/>): a dropdown of the named layers, each switched on or off.</summary>
+        LayerMask
     }
 
     /// <summary>
@@ -186,6 +189,7 @@ namespace Vertex.Editor.Inspection
             if (type == typeof(Rendering.FloatRange)) return MemberKind.FloatRange;
             if (type == typeof(Quaternion)) return MemberKind.Rotation;
             if (type == typeof(Color)) return MemberKind.Color;
+            if (type == typeof(LayerMask)) return MemberKind.LayerMask;
             if (type.IsEnum) return MemberKind.Enum;
             if (type == typeof(Mesh)) return MemberKind.Mesh;
             if (typeof(Texture).IsAssignableFrom(type)) return MemberKind.Texture;

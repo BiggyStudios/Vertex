@@ -195,6 +195,8 @@ namespace Vertex.Serialization
                 json.WriteNumber("id", _ids[gameObject]);
                 json.WriteString("name", gameObject.Name);
                 if (!gameObject.Active) json.WriteBoolean("active", false);
+                if (gameObject.Tag != Tags.Untagged) json.WriteString("tag", gameObject.Tag);
+                if (gameObject.Layer != Layers.Default) json.WriteNumber("layer", gameObject.Layer);
                 if (gameObject.GetType() != typeof(GameObject)) json.WriteString("type", TypeName(gameObject.GetType()));
                 if (transform.Parent != null && _ids.TryGetValue(transform.Parent.GameObject, out int parent)) json.WriteNumber("parent", parent);
                 if (gameObject.Prefab is { } prefab && gameObject != SkipPrefabLinkOf) json.WriteString("prefab", "file:" + AssetPath(prefab.Source));
@@ -267,6 +269,7 @@ namespace Vertex.Serialization
                     case Quaternion q: WriteFloats(json, null, q.X, q.Y, q.Z, q.W); return true;
                     case Color c: WriteFloats(json, null, c.R, c.G, c.B, c.A); return true;
                     case FloatRange r: WriteFloats(json, null, r.Min, r.Max); return true;
+                    case LayerMask m: json.WriteNumberValue(m.Value); return true;
 
                     case RenderTexture:
                         return false;
@@ -518,6 +521,8 @@ namespace Vertex.Serialization
                     string name = element.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "GameObject" : "GameObject";
                     GameObject gameObject = CreateObject(element, name);
                     if (element.TryGetProperty("active", out JsonElement active)) gameObject.Active = active.GetBoolean();
+                    if (element.TryGetProperty("tag", out JsonElement tag)) gameObject.Tag = tag.GetString() ?? Tags.Untagged;
+                    if (element.TryGetProperty("layer", out JsonElement layer) && layer.TryGetInt32(out int number) && number is >= 0 and < Layers.Count) gameObject.Layer = number;
                     if (element.TryGetProperty("prefab", out JsonElement prefab) && prefab.GetString() is { } prefabFile)
                     {
                         gameObject.Prefab = LoadFile(prefabFile, "Prefab", Assets.LoadPrefab);
@@ -623,6 +628,7 @@ namespace Vertex.Serialization
                 else if (type == typeof(double)) value = element.GetDouble();
                 else if (type == typeof(string)) value = element.GetString();
                 else if (type.IsEnum) value = Enum.Parse(type, element.GetString()!);
+                else if (type == typeof(LayerMask)) value = new LayerMask(element.GetUInt32());
                 else if (type == typeof(Vector2)) value = new Vector2(element[0].GetSingle(), element[1].GetSingle());
                 else if (type == typeof(FloatRange)) value = element.ValueKind == JsonValueKind.Number ? new FloatRange(element.GetSingle(), element.GetSingle()) : new FloatRange(element[0].GetSingle(), element[1].GetSingle());
                 else if (type == typeof(Vector3)) value = ReadVector3(element);
@@ -863,7 +869,7 @@ namespace Vertex.Serialization
         /// <summary>Whether a value of <paramref name="type"/> can be saved in a scene: what lists are checked against before they're written.</summary>
         internal static bool CanSave(Type type) =>
             type == typeof(bool) || type == typeof(int) || type == typeof(float) || type == typeof(double) || type.IsEnum || type == typeof(string) || type == typeof(Vector2) || type == typeof(Vector3) ||
-            type == typeof(Vector4) || type == typeof(Quaternion) || type == typeof(Color) || type == typeof(FloatRange) ||
+            type == typeof(Vector4) || type == typeof(Quaternion) || type == typeof(Color) || type == typeof(FloatRange) || type == typeof(LayerMask) ||
             typeof(Mesh).IsAssignableFrom(type) || typeof(Texture).IsAssignableFrom(type) || type == typeof(Material) || type == typeof(Prefab) ||
             type == typeof(Font) || type == typeof(Graphs.Graph) || type == typeof(Audio.AudioClip) || type == typeof(Shader) || type == typeof(Animation.AnimationClip) ||
             typeof(GameObject).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || IsSettingsObject(type);

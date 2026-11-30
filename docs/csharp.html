@@ -142,6 +142,23 @@ Vector3 move = arm.FlatForward * forward + arm.FlatRight * sideways;   // from W
 controller.Velocity = move * Speed;</pre>
     <p>The arm finds walls with <code>Scene.Physics.SphereCast</code>, which game code can use too: a raycast with thickness, for what a ball would hit on its way.</p>
 
+    <h2>Tags and layers</h2>
+    <p>A <strong>tag</strong> says what kind of thing an object is, so code can find it or tell it apart without looking at its components. Untagged and Player are built in; add your own in <strong>File › Tags and Layers</strong> (or <code>Tags.Add</code>), and pick an object's at the top of the inspector.</p>
+    <pre class="cs">GameObject? player = GameObject.FindWithTag(Tags.Player);
+foreach (GameObject enemy in GameObject.FindAllWithTag("Enemy")) { }
+if (collision.GameObject.CompareTag("Pickup")) { }</pre>
+    <p>Every object is also on one of 32 <strong>layers</strong> (0 Default, 1 Ignore Raycast, the rest yours to name in the same window). Layers decide three things: which cameras draw an object (a camera's <code>CullingMask</code>), which raycasts hit it, and which colliders collide (the Collisions part of the window, or <code>Layers.SetCollide</code>). A <code>LayerMask</code> is a set of layers:</p>
+    <pre class="cs">// Only walls and the floor: shots past enemies' trigger zones and the player's own body.
+LayerMask solid = LayerMask.Of("Default", "Walls");
+if (Scene.Physics.Raycast(eye.WorldPosition, eye.Forward, 100f, out RaycastHit hit, solid)) { }
+
+// Bits of debris that don't bump into the player.
+Layers.SetCollide(Layers.Find("Debris"), Layers.Find("Player"), false);
+
+// The minimap camera leaves out the main view's effects; the main one leaves out the map markers.
+Camera.Main!.CullingMask = LayerMask.Everything.Without(Layers.Find("Map Markers"));</pre>
+    <p>Raycasts without a mask see every layer but Ignore Raycast. An object's layer is its own: children don't follow their parent's.</p>
+
     <h2>Scenes and files</h2>
     <pre class="cs">Scene.Load("Scenes/Level 2.scene");          // switch level (the old one's objects go)
 Scene.Active.Add("Scenes/Bonus Room.scene");  // add a scene's objects to this one

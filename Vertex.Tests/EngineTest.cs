@@ -13,6 +13,7 @@ namespace Vertex.Tests
         {
             Scene.Active = new Scene();
             Scene.Pending = null;
+            Layers.Reset();
             Camera.Main = null;
             InputSystem.Reset();
             Time.FixedDeltaTime = 1f / 60f;
@@ -32,6 +33,7 @@ namespace Vertex.Tests
         public virtual void Dispose()
         {
             Scene.Active.Unload();
+            Layers.Reset();
             AssetFiles.UnmountAll();
             Camera.Main = null;
             InputSystem.Reset();

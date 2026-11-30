@@ -48,6 +48,9 @@ namespace Vertex
         /// <summary>A debug build: see <see cref="Application.IsDebugBuild"/>.</summary>
         public bool DebugBuild { get; set; }
 
+        /// <summary>The game's tags, layer names and which layers collide (see <see cref="Layers"/>).</summary>
+        public TagsAndLayers TagsAndLayers { get; set; } = new();
+
         private static readonly JsonSerializerOptions _json = new()
         {
             WriteIndented = true,
@@ -140,6 +143,7 @@ namespace Vertex
             Application.Version = settings.Version;
             Application.IsDebugBuild = settings.DebugBuild;
             Time.FixedDeltaTime = 1f / Math.Clamp(settings.PhysicsRate, 10, 240);
+            Layers.Use(settings.TagsAndLayers);
         }
 
         /// <summary>

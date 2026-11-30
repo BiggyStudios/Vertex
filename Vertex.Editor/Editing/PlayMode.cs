@@ -89,7 +89,11 @@ namespace Vertex.Editor.Editing
                 _snapshot = SceneFile.TakeSnapshot(scene);
             }
 
-            if (_context.Project is { } project) Time.FixedDeltaTime = 1f / Math.Clamp(project.Settings.PhysicsRate, 10, 240);
+            if (_context.Project is { } project)
+            {
+                Time.FixedDeltaTime = 1f / Math.Clamp(project.Settings.PhysicsRate, 10, 240);
+                Layers.Use(project.Settings.TagsAndLayers);
+            }
 
             if (_context.Preferences.ClearConsoleOnPlay) _context.ConsoleLog.Clear();
             GameLoop.Start();
@@ -179,6 +183,8 @@ namespace Vertex.Editor.Editing
             Time.FixedDeltaTime = 1f / 60f;
             // A game stopped in the middle of a slow-motion moment mustn't leave the next play slowed.
             Time.Scale = 1f;
+            // The game may have changed which layers collide, or added tags: the project's again.
+            if (_context.Project is { } played) Layers.Use(played.Settings.TagsAndLayers);
             // Nor a scene it asked for, as it stopped, open afterwards.
             Scene.Pending = null;
 

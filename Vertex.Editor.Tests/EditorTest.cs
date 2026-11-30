@@ -19,6 +19,7 @@ namespace Vertex.Editor.Tests
         protected EditorTest()
         {
             Scene.Active = new Scene();
+            Layers.Reset();
             Camera.Main = null;
             InputSystem.Reset();
             Canvas.FixedScale = 1f;
@@ -66,6 +67,7 @@ namespace Vertex.Editor.Tests
             Scene.Active.Unload();
             InputSystem.Reset();
             Canvas.FixedScale = 0f;
+            Layers.Reset();
         }
     }
 }

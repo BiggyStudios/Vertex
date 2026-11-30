@@ -120,6 +120,7 @@ namespace Vertex.Editor
             }
 
             Context.LightingRequested += () => _dock.Show(_lighting.Title);
+            Context.TagsAndLayersRequested += ShowTagsAndLayers;
             Context.AnimationOpenRequested += _ => _dock.Show(_animation.Title);
             Context.ConsoleRequested += () => _dock.Show(_console.Title);
             Context.Notified += text =>
@@ -477,6 +478,7 @@ namespace Vertex.Editor
                     items.Add(new MenuItem("Build Game…", ShowBuildGame) { Shortcut = "Ctrl+Shift+B", Enabled = Context.Project != null, Icon = Icons.Package });
                     items.Add(new MenuItem("Tester Builds…", ShowTesterBuilds) { Enabled = Context.Project != null, Icon = Icons.UnlockKey });
                     items.Add(new MenuItem("Project Settings…", ShowProjectSettings) { Enabled = Context.Project != null });
+                    items.Add(new MenuItem("Tags and Layers…", ShowTagsAndLayers) { Enabled = Context.Project != null });
                     items.Add(MenuItem.Separator);
                     items.Add(new MenuItem("Exit", RequestExit) { Shortcut = "Alt+F4" });
                     return items;
@@ -614,6 +616,118 @@ namespace Vertex.Editor
                 Application.Company = project.Settings.Company;
                 Application.Version = project.Settings.Version;
                 Context.Notify("Project settings saved");
+            });
+        }
+
+        /// <summary>
+        /// File › Tags and Layers: the project's own tags, the names of its layers, and which layers' colliders collide.
+        /// Changes take effect at once (the editor uses <see cref="Layers"/> as the project has them) and are saved on closing.
+        /// </summary>
+        private void ShowTagsAndLayers()
+        {
+            if (Context.Project is not { } project) return;
+
+            string newTag = "";
+            Dialog.Show("Tags and Layers", new Vector2(640f, 660f), rect =>
+            {
+                var scroll = ScrollView.Begin(Ui.Id("tagsLayers.scroll"), rect);
+                float x = rect.X, width = rect.Width - 12f, y = scroll.Top;
+                bool changed = false;
+
+                float Heading(string title, string note)
+                {
+                    Ui.Text(new Rect(x, y, width, 24f), title, Theme.Text, bold: true);
+                    Ui.Text(new Rect(x, y + 24f, width, 20f), note, Theme.TextFaint, size: Theme.SmallTextSize);
+                    return y + 52f;
+                }
+
+                // Tags: the built-in ones, then the game's own, each with a button to take it away; then a new one.
+                y = Heading("Tags", "Untagged and Player are built in. Objects keep a tag that's taken away.");
+                foreach (string tag in Tags.All.ToList())
+                {
+                    var row = new Rect(x, y, width, Theme.RowHeight);
+                    bool builtIn = tag is Tags.Untagged or Tags.Player;
+                    Ui.Text(row.CutRight(40f), tag, builtIn ? Theme.TextDim : Theme.Text);
+                    if (!builtIn && Widgets.IconButton(Ui.Id(Ui.Id("tagsLayers.remove"), tag), row.TakeRight(32f), Icons.Trash, $"Take away {tag}"))
+                    {
+                        Tags.Remove(tag);
+                        changed = true;
+                    }
+
+                    y += Theme.RowHeight + 4f;
+                }
+
+                var add = new Rect(x, y, width, Theme.RowHeight);
+                TextInput.Draw(Ui.Id("tagsLayers.newTag"), add.CutRight(90f), ref newTag, "A new tag");
+                if (Widgets.Button(Ui.Id("tagsLayers.addTag"), add.TakeRight(80f), "Add", ButtonStyle.Normal, "Add the tag") && newTag.Trim().Length > 0)
+                {
+                    Tags.Add(newTag);
+                    newTag = "";
+                    changed = true;
+                }
+
+                y += Theme.RowHeight + 24f;
+
+                // Layers: 0 and 1 are built in; the rest are named here to be used.
+                y = Heading("Layers", "Name a layer to use it. Cameras draw, raycasts hit and colliders collide by layer.");
+                for (int layer = 0; layer < Layers.Count; layer++)
+                {
+                    var row = new Rect(x, y, width, Theme.RowHeight);
+                    Ui.Text(row.TakeLeft(40f), layer.ToString(), Theme.TextFaint);
+                    if (layer < 2)
+                    {
+                        Ui.Text(row.CutLeft(48f), Layers.NameOf(layer), Theme.TextDim);
+                    }
+                    else
+                    {
+                        string name = Layers.NameOf(layer);
+                        if (TextInput.Draw(Ui.Id(Ui.Id("tagsLayers.layer"), layer), row.CutLeft(48f), ref name, "Unnamed", live: true))
+                        {
+                            Layers.SetName(layer, name);
+                            changed = true;
+                        }
+                    }
+
+                    y += Theme.RowHeight + 4f;
+                }
+
+                y += 20f;
+
+                // Which named layers collide: each layer's row lights up the layers it collides with.
+                y = Heading("Collisions", "Each layer's colliders collide with the layers lit up beside it (triggers too). Click to switch.");
+                int[] named = Layers.Named().ToArray();
+                foreach (int a in named)
+                {
+                    var row = new Rect(x, y, width, Theme.RowHeight);
+                    Ui.Text(row.TakeLeft(130f), Layers.NameOf(a), Theme.Text);
+                    Rect chips = row.CutLeft(138f);
+                    for (int i = 0; i < named.Length; i++)
+                    {
+                        int b = named[i];
+                        Rect chip = chips.Column(i, named.Length, 4f);
+                        int chipId = Ui.Id(Ui.Id(Ui.Id("tagsLayers.collide"), a), b);
+                        Interaction interaction = Ui.Interact(chipId, chip);
+                        bool on = Layers.Collide(a, b);
+                        Ui.Rect(chip, Ui.Smooth(chipId, on ? Theme.Accent : interaction.Hovered ? Theme.ControlHover : Theme.Control, 24f), Theme.ControlRadius);
+                        Ui.Text(chip, Layers.NameOf(b), on ? Color.White : Theme.TextDim, align: 0.5f, size: Theme.SmallTextSize);
+                        Ui.Tooltip(chipId, $"{Layers.NameOf(a)} and {Layers.NameOf(b)} {(on ? "collide" : "pass through each other")}");
+                        if (interaction.Clicked)
+                        {
+                            Layers.SetCollide(a, b, !on);
+                            changed = true;
+                        }
+                    }
+
+                    y += Theme.RowHeight + 4f;
+                }
+
+                scroll.End(y - scroll.Top);
+                if (changed) project.Settings.TagsAndLayers = Layers.Current();
+            }, closed: () =>
+            {
+                project.Settings.TagsAndLayers = Layers.Current();
+                project.Save();
+                Context.Notify("Tags and layers saved");
             });
         }
 

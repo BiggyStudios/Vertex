@@ -139,6 +139,26 @@ namespace Vertex.Editor.Gui
         }
 
         /// <summary>
+        /// A dropdown showing <paramref name="shown"/> that opens <paramref name="items"/> (made when it's clicked), for menus
+        /// that aren't a plain list of choices: ticks of their own, separators. Returns the number of the item picked.
+        /// </summary>
+        public static int? MenuButton(int id, Rect rect, string shown, Func<IReadOnlyList<MenuItem>> items, string? tooltip = null)
+        {
+            Interaction interaction = Ui.Interact(id, rect);
+            bool open = Menu.IsOpen(id);
+
+            Color background = Ui.Smooth(id, interaction.Hovered || open ? Theme.ControlHover : Theme.Control, 24f);
+            Ui.Rect(rect, background, Theme.ControlRadius);
+            Ui.Text(rect.Shrink(8f, 0f).CutRight(16f), shown, Theme.Text);
+            Icons.Chevron(new Vector2(rect.Right - 12f, rect.Centre.Y), 13f, Theme.TextDim, Ui.Smooth(Ui.Id(id, "turn"), open ? -90f : 90f, 22f));
+
+            if (interaction.Clicked && !open) Menu.OpenBelow(id, rect, items());
+
+            Ui.Tooltip(id, tooltip);
+            return Menu.TakeChoice(id);
+        }
+
+        /// <summary>
         /// A bar to drag between <paramref name="min"/> and <paramref name="max"/>, its value written over it. Double-click
         /// to type a value. Returns true while the value changes.
         /// </summary>

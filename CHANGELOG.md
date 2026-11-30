@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Tags and layers.** Every object has a tag (`GameObject.FindWithTag`, `FindAllWithTag`, `CompareTag`) and is on one of 32 layers, named in the new File › Tags and Layers window and picked at the top of the inspector. Layers decide which cameras draw an object (`Camera.CullingMask`), which raycasts hit it (`LayerMask` on `Raycast` and `SphereCast`; Ignore Raycast is skipped unless asked for), and which colliders collide with which (`Layers.SetCollide`, or the window's Collisions).
 - **Coroutines:** `StartCoroutine` runs a method that pauses at each `yield return` and carries on later: `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitUntil`, `WaitWhile`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, another coroutine, or a `Task`. `StopCoroutine` and `StopAllCoroutines` stop them, and they stop by themselves when their object is destroyed or made inactive.
 - **Vulkan everywhere.** Macs render with Vulkan too, through MoltenVK, which comes with the engine (nothing to install). The OpenGL renderer is gone, and a computer without Vulkan 1.3 says so in a message box instead of failing quietly.
 - **Tester builds.** Build Game can make a build for one tester: who it's for and the last day it works are signed into the program, and past that day it says so instead of starting. File › Tester Builds lists the builds made.

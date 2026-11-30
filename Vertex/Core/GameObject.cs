@@ -28,6 +28,44 @@ namespace Vertex
         }
 
         private bool _active = true;
+
+        /// <summary>
+        /// A word that says what kind of object this is ("Player", "Enemy", "Pickup"), to tell them apart without looking at
+        /// their components: <see cref="CompareTag"/>, <see cref="FindWithTag"/>. Untagged to start with. See <see cref="Tags"/>.
+        /// </summary>
+        public string Tag
+        {
+            get => _tag;
+            set
+            {
+                value = string.IsNullOrWhiteSpace(value) ? Tags.Untagged : value.Trim();
+                if (_tag == value) return;
+                string old = _tag;
+                _tag = value;
+                if (Joined) Scene.TagChanged(this, old);
+            }
+        }
+
+        private string _tag = Tags.Untagged;
+
+        /// <summary>Whether the object has tag <paramref name="tag"/>.</summary>
+        public bool CompareTag(string tag) => _tag == tag;
+
+        /// <summary>
+        /// Which of the 32 layers it's on (see <see cref="Layers"/>): which cameras draw it, which raycasts hit it, and what
+        /// its collider collides with. 0, Default, to start with. Children don't follow their parent's.
+        /// </summary>
+        public int Layer
+        {
+            get => _layer;
+            set
+            {
+                if (value is < 0 or >= Layers.Count) throw new ArgumentOutOfRangeException(nameof(value), $"Layers go from 0 to {Layers.Count - 1}.");
+                _layer = value;
+            }
+        }
+
+        private int _layer;
         public Transform Transform { get; }
         public Scene Scene { get; }
         public IReadOnlyList<Component> Components => _components;
@@ -142,6 +180,12 @@ namespace Vertex
 
         /// <summary>The first object in the active scene called <paramref name="name"/>, or null: to find one made in the editor from code.</summary>
         public static GameObject? Find(string name) => Scene.Active.Find(name);
+
+        /// <summary>The first active object in the active scene tagged <paramref name="tag"/>, or null.</summary>
+        public static GameObject? FindWithTag(string tag) => Scene.Active.FindWithTag(tag);
+
+        /// <summary>Every active object in the active scene tagged <paramref name="tag"/>.</summary>
+        public static IEnumerable<GameObject> FindAllWithTag(string tag) => Scene.Active.FindAllWithTag(tag);
 
         /// <summary>A cube one unit across at <paramref name="position"/>, that things bump into (it has a box collider).</summary>
         public static GameObject CreateCube(Vector3 position, Color? color = null, string name = "Cube") =>

@@ -277,6 +277,12 @@ namespace Vertex.Editor
         /// <summary>Brings up the Lighting panel (baking, and the sky).</summary>
         public void ShowLighting() => LightingRequested?.Invoke();
 
+        /// <summary>Raised to bring up the Tags and Layers window.</summary>
+        public event Action? TagsAndLayersRequested;
+
+        /// <summary>Brings up the Tags and Layers window: the project's tags, layer names and which layers collide.</summary>
+        public void ShowTagsAndLayers() => TagsAndLayersRequested?.Invoke();
+
         public void ShowConsole() => ConsoleRequested?.Invoke();
 
         private readonly System.Diagnostics.Stopwatch _buildTimer = new();
@@ -546,6 +552,7 @@ namespace Vertex.Editor
             Application.Company = project.Settings.Company;
             Application.Version = project.Settings.Version;
             Application.AssetFolders = AssetFolders;
+            Layers.Use(project.Settings.TagsAndLayers);
 
             WatchCode();
             if (project.GameProjectFile is { } gameProject && File.Exists(gameProject))

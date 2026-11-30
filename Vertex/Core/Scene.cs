@@ -106,6 +106,43 @@ namespace Vertex
             return _objects.FirstOrDefault(o => o.Name == name) ?? _toAdd.FirstOrDefault(o => o.Name == name);
         }
 
+        /// <summary>The first active object tagged <paramref name="tag"/> (see <see cref="GameObject.Tag"/>), or null.</summary>
+        public GameObject? FindWithTag(string tag) => FindAllWithTag(tag).FirstOrDefault();
+
+        /// <summary>Every active object tagged <paramref name="tag"/>, including those made this frame.</summary>
+        public IEnumerable<GameObject> FindAllWithTag(string tag)
+        {
+            // Kept by tag, so a big scene isn't gone through to find its one player. Untagged ones aren't kept.
+            IEnumerable<GameObject> joined = tag == Tags.Untagged ? _objects.Where(o => o.Tag == tag)
+                : _byTag.TryGetValue(tag, out List<GameObject>? list) ? list : [];
+            foreach (GameObject gameObject in joined.ToArray())
+            {
+                if (!gameObject.IsDestroyed && gameObject.ActiveInHierarchy) yield return gameObject;
+            }
+
+            foreach (GameObject gameObject in _toAdd.ToArray())
+            {
+                if (gameObject.Tag == tag && !gameObject.IsDestroyed && gameObject.ActiveInHierarchy) yield return gameObject;
+            }
+        }
+
+        // The objects in the scene's list with each tag but Untagged.
+        private readonly Dictionary<string, List<GameObject>> _byTag = new();
+
+        /// <summary>An object in the scene's list was given another tag.</summary>
+        internal void TagChanged(GameObject gameObject, string old)
+        {
+            if (_byTag.TryGetValue(old, out List<GameObject>? list)) list.Remove(gameObject);
+            AddTagged(gameObject);
+        }
+
+        private void AddTagged(GameObject gameObject)
+        {
+            if (gameObject.Tag == Tags.Untagged) return;
+            if (!_byTag.TryGetValue(gameObject.Tag, out List<GameObject>? list)) _byTag[gameObject.Tag] = list = new List<GameObject>();
+            list.Add(gameObject);
+        }
+
         /// <summary>All enabled components of type T on active objects.</summary>
         public IEnumerable<T> FindComponents<T>() where T : Component
         {
@@ -409,6 +446,7 @@ namespace Vertex
             if (gameObject.Joined) return;
             gameObject.Joined = true;
             _liveChanged = true;
+            AddTagged(gameObject);
 
             // A plain object with nothing to start has, in effect, started.
             if (gameObject.GetType() == typeof(GameObject)) gameObject.Started = true;
@@ -422,6 +460,7 @@ namespace Vertex
             if (!gameObject.Joined) return;
             gameObject.Joined = false;
             _liveChanged = true;
+            if (_byTag.TryGetValue(gameObject.Tag, out List<GameObject>? tagged)) tagged.Remove(gameObject);
             List<Component> components = gameObject.ComponentList;
             for (int i = 0; i < components.Count; i++) Untrack(components[i]);
         }
@@ -500,6 +539,7 @@ namespace Vertex
 
             _byType.Clear();
             _listsFor.Clear();
+            _byTag.Clear();
             _untracked = 0;
             foreach (GameObject gameObject in _objects) gameObject.Joined = false;
             _live = new List<GameObject>();

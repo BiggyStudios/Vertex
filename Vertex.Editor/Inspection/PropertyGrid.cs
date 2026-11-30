@@ -413,6 +413,10 @@ namespace Vertex.Editor.Inspection
                     break;
                 }
 
+                case MemberKind.LayerMask:
+                    if (LayerMaskField(id, field, (LayerMask)(value ?? LayerMask.Everything), mixed != 0) is { } mask) Set(target, member, mask, others);
+                    break;
+
                 case MemberKind.Mesh:
                     MeshField(id, field, target, member, value as Mesh, others, mixed != 0);
                     break;
@@ -426,6 +430,35 @@ namespace Vertex.Editor.Inspection
                     ReferenceField(id, field, member.Type, value, member.CanWrite, picked => Set(target, member, picked, others), mixed != 0);
                     break;
             }
+        }
+
+        /// <summary>
+        /// A set of layers: shows which ("Everything", "Default, Walls"), and drops open a menu of Everything, Nothing and
+        /// each named layer, ticked when it's in. Picking a layer switches it in or out. Returns the new set the frame after
+        /// one's picked.
+        /// </summary>
+        public static LayerMask? LayerMaskField(int id, Rect field, LayerMask mask, bool mixed)
+        {
+            int[] named = Layers.Named().ToArray();
+            int? picked = Widgets.MenuButton(id, field, mixed ? "—" : mask.ToString(), () =>
+            {
+                var items = new List<MenuItem>
+                {
+                    new("Everything") { Checked = !mixed && mask == LayerMask.Everything },
+                    new("Nothing") { Checked = !mixed && mask == LayerMask.Nothing },
+                    MenuItem.Separator
+                };
+                foreach (int layer in named) items.Add(new MenuItem($"{layer}  {Layers.NameOf(layer)}") { Checked = !mixed && mask.Contains(layer) });
+                return items;
+            }, "Which layers");
+
+            return picked switch
+            {
+                0 => LayerMask.Everything,
+                1 => LayerMask.Nothing,
+                int i when i >= 3 && i - 3 < named.Length => mask.Contains(named[i - 3]) ? mask.Without(named[i - 3]) : mask.With(named[i - 3]),
+                _ => null
+            };
         }
 
         /// <summary>

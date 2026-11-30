@@ -348,7 +348,8 @@ namespace Vertex.Editor.Panels
 
             _grid.TypingSession(nameId);
 
-            y += 30f + 12f;
+            y += 34f;
+            y = TagAndLayer([gameObject], x, y, width) + 10f;
 
             if (gameObject.Prefab is { } prefab && _context.Stage?.Root != gameObject) y = PrefabBar(gameObject, prefab, x, y, width);
 
@@ -368,6 +369,45 @@ namespace Vertex.Editor.Panels
 
             y += 4f;
             return AddComponentButton([gameObject], x, y, width);
+        }
+
+        private static readonly System.Reflection.PropertyInfo _tagProperty = typeof(GameObject).GetProperty(nameof(GameObject.Tag))!;
+        private static readonly System.Reflection.PropertyInfo _layerProperty = typeof(GameObject).GetProperty(nameof(GameObject.Layer))!;
+
+        /// <summary>
+        /// The objects' tag and layer, side by side, each a dropdown of the project's (see <see cref="Tags"/> and
+        /// <see cref="Layers"/>) ending in a way to add one. Returns where the row ends.
+        /// </summary>
+        private float TagAndLayer(IReadOnlyList<GameObject> objects, float x, float y, float width)
+        {
+            GameObject main = objects[^1];
+            var row = new Rect(x, y, width, Theme.RowHeight);
+            Rect left = row.Column(0, 2, 14f), right = row.Column(1, 2, 14f);
+
+            // Tags: the project's, and the objects' own if it isn't one of them.
+            Ui.Text(left.TakeLeft(36f), "Tag", Theme.TextDim, size: Theme.SmallTextSize);
+            List<string> tags = Tags.All.ToList();
+            if (!tags.Contains(main.Tag)) tags.Add(main.Tag);
+            bool sameTag = objects.All(o => o.Tag == main.Tag);
+            int? tagPick = Widgets.MenuButton(Ui.Id("object.tag"), left.CutLeft(36f), sameTag ? main.Tag : "—",
+                () => [.. tags.Select(t => new MenuItem(t) { Checked = sameTag && t == main.Tag }), MenuItem.Separator, new MenuItem("Add Tag…")],
+                "A word for what kind of object it is, for code to find it by (GameObject.FindWithTag, CompareTag)");
+            if (tagPick is int t && t < tags.Count) SetAll(objects, "Change Tag", _tagProperty, _ => tags[t]);
+            else if (tagPick == tags.Count + 1) _context.ShowTagsAndLayers();
+
+            // Layers: the named ones, and the objects' own if it has no name.
+            Ui.Text(right.TakeLeft(42f), "Layer", Theme.TextDim, size: Theme.SmallTextSize);
+            List<int> layers = Layers.Named().ToList();
+            if (!layers.Contains(main.Layer)) layers.Add(main.Layer);
+            static string LayerLabel(int layer) => Layers.NameOf(layer) is { Length: > 0 } name ? name : $"Layer {layer}";
+            bool sameLayer = objects.All(o => o.Layer == main.Layer);
+            int? layerPick = Widgets.MenuButton(Ui.Id("object.layer"), right.CutLeft(42f), sameLayer ? LayerLabel(main.Layer) : "—",
+                () => [.. layers.Select(l => new MenuItem($"{l}  {LayerLabel(l)}") { Checked = sameLayer && l == main.Layer }), MenuItem.Separator, new MenuItem("Add Layer…")],
+                "Which cameras draw it (Culling Mask), which raycasts hit it, and what its collider collides with");
+            if (layerPick is int l && l < layers.Count) SetAll(objects, "Change Layer", _layerProperty, _ => layers[l]);
+            else if (layerPick == layers.Count + 1) _context.ShowTagsAndLayers();
+
+            return y + Theme.RowHeight;
         }
 
         // ---------------------------------------------------------------- Several objects
@@ -405,6 +445,7 @@ namespace Vertex.Editor.Panels
 
             _grid.TypingSession(nameId);
             y += 32f;
+            y = TagAndLayer(objects, x, y, width) + 4f;
             Ui.Text(new Rect(x, y, width, 18f), $"{objects.Count} objects selected  ·  changes go to them all", Theme.TextFaint, size: Theme.SmallTextSize);
             y += 26f;
 
