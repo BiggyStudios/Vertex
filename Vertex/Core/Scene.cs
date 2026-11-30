@@ -142,9 +142,9 @@ namespace Vertex
             }
 
             // Don't start Jolt for scenes that never use physics.
-            if (_physics == null && FindComponent<Collider>() == null) return;
+            if (_physics != null || FindComponent<Collider>() != null) Physics.Step(deltaTime);
 
-            Physics.Step(deltaTime);
+            Coroutines.Run(CoroutinePhase.FixedUpdate);
         }
 
         /// <summary>Called before a frame's fixed steps: undoes interpolation, so they start from the real simulated positions.</summary>
@@ -163,6 +163,7 @@ namespace Vertex
         /// </summary>
         public void Unload()
         {
+            Coroutines.Clear();
             ForgetComponents();
 
             // OnDestroy may create new objects (an effect where something was), which would land back in here, so
@@ -193,6 +194,7 @@ namespace Vertex
         /// </summary>
         internal void Discard()
         {
+            Coroutines.Clear();
             ForgetComponents();
             _objects.Clear();
             _toAdd.Clear();
@@ -282,9 +284,13 @@ namespace Vertex
             }
         }
 
+        /// <summary>The scene's coroutines (see <see cref="Component.StartCoroutine"/>).</summary>
+        internal CoroutineRunner Coroutines { get; } = new();
+
         internal void Update()
         {
             JoinNew();
+            Coroutines.BeginFrame();
 
             // Objects created during this loop are picked up next frame.
             List<GameObject> live = Live();
@@ -317,6 +323,9 @@ namespace Vertex
                 gameObject.Update();
             }
 
+            // Coroutines carry on after every Update, so they see this frame's changes, and before animation.
+            Coroutines.Run(CoroutinePhase.Frame);
+
             // Animators pose their objects after everything's Update, so what the game set this frame is seen this frame.
             Animation.Animator.AnimateAll(this, Time.DeltaTime);
 
@@ -333,6 +342,7 @@ namespace Vertex
                 }
             }
 
+            Coroutines.Run(CoroutinePhase.EndOfFrame);
             DestroyPending();
         }
 

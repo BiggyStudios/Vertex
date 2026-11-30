@@ -69,6 +69,41 @@ namespace Vertex
         [HideInInspector]
         public bool IsMine => GameObject.IsMine;
 
+        /// <summary>
+        /// Starts a coroutine: a method that pauses at each <c>yield return</c> and carries on later, so something that
+        /// takes time reads as one method rather than state kept between Updates.
+        /// <code>
+        /// IEnumerator Flash()
+        /// {
+        ///     light.Enabled = true;
+        ///     yield return new WaitForSeconds(0.1f);
+        ///     light.Enabled = false;
+        /// }
+        /// ...
+        /// StartCoroutine(Flash());
+        /// </code>
+        /// It runs as far as its first <c>yield</c> straight away. See <see cref="Coroutine"/> for what it can wait for. It
+        /// stops when this object is destroyed or made inactive, or this component is removed, but not when the component
+        /// is disabled.
+        /// </summary>
+        public Coroutine StartCoroutine(System.Collections.IEnumerator routine)
+        {
+            ArgumentNullException.ThrowIfNull(routine);
+            return GameObject.Scene.Coroutines.Start(this, routine);
+        }
+
+        /// <summary>Stops a coroutine this component started. One already finished is left as it is.</summary>
+        public void StopCoroutine(Coroutine coroutine)
+        {
+            if (coroutine.Owner == this) coroutine.Stop();
+        }
+
+        /// <summary>Stops the coroutines this component started from <paramref name="routine"/> (the same object StartCoroutine was given).</summary>
+        public void StopCoroutine(System.Collections.IEnumerator routine) => GameObject.Scene.Coroutines.Stop(this, routine);
+
+        /// <summary>Stops every coroutine this component started.</summary>
+        public void StopAllCoroutines() => GameObject.Scene.Coroutines.StopAll(this);
+
         public T AddComponent<T>() where T : Component, new() => GameObject.AddComponent<T>();
         public T? GetComponent<T>() where T : Component => GameObject.GetComponent<T>();
     }

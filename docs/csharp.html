@@ -91,6 +91,27 @@ crate.Destroy();</pre>
     <h2>Time</h2>
     <p><code>Time.DeltaTime</code> is how long the last frame took, in seconds: multiply speeds by it so things move the same at any frame rate. <code>Time.TotalTime</code> is the seconds since the game started; <code>Time.FixedDeltaTime</code> is the length of a physics step.</p>
 
+    <h2>Coroutines</h2>
+    <p>Something that takes time (a flash, a countdown, a door that opens, waits and shuts) reads best as one method that pauses. A coroutine is a method returning <code>IEnumerator</code>; each <code>yield return</code> pauses it, and it carries on later from there:</p>
+    <pre class="cs">using System.Collections;
+
+public class Door : Component
+{
+    public void Open() => StartCoroutine(OpenForAWhile());
+
+    IEnumerator OpenForAWhile()
+    {
+        Transform.Position += new Vector3(0, 3, 0);
+        yield return new WaitForSeconds(5f);              // five seconds of game time
+        yield return new WaitUntil(() => !playerInTheWay); // asked once a frame
+        Transform.Position -= new Vector3(0, 3, 0);
+    }
+
+    bool playerInTheWay;
+}</pre>
+    <p>What it can wait for: <code>yield return null</code> (the next frame), <code>WaitForSeconds</code>, <code>WaitForSecondsRealtime</code> (ignores <code>Time.Scale</code>, for paused menus), <code>WaitUntil</code>, <code>WaitWhile</code>, <code>WaitForFixedUpdate</code>, <code>WaitForEndOfFrame</code>, another coroutine method (it runs inside this one), a <code>Coroutine</code> already started (to wait for it to finish), or a <code>Task</code>. Make your own wait by deriving from <code>YieldInstruction</code>.</p>
+    <p>It runs as far as its first <code>yield</code> straight away, then carries on after every component's <code>Update</code>. <code>StartCoroutine</code> gives back a <code>Coroutine</code> to stop with <code>StopCoroutine</code> (or <code>StopAllCoroutines()</code>). Coroutines stop by themselves when their object is destroyed or made inactive, but not when their component is disabled.</p>
+
     <h2>Input</h2>
     <pre class="cs">if (InputSystem.GetKey(Key.W)) { }              // held
 if (InputSystem.GetKeyDown(Key.Space)) { }      // pressed this frame

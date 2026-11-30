@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Coroutines:** `StartCoroutine` runs a method that pauses at each `yield return` and carries on later: `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitUntil`, `WaitWhile`, `WaitForFixedUpdate`, `WaitForEndOfFrame`, another coroutine, or a `Task`. `StopCoroutine` and `StopAllCoroutines` stop them, and they stop by themselves when their object is destroyed or made inactive.
 - **Vulkan everywhere.** Macs render with Vulkan too, through MoltenVK, which comes with the engine (nothing to install). The OpenGL renderer is gone, and a computer without Vulkan 1.3 says so in a message box instead of failing quietly.
 - **Tester builds.** Build Game can make a build for one tester: who it's for and the last day it works are signed into the program, and past that day it says so instead of starting. File › Tester Builds lists the builds made.
 - **Packed assets.** Built games pack their assets into one scrambled file by default, so players can't easily copy them out. Build Game's Assets: As a Folder keeps them loose, for mods.
@@ -30,6 +31,7 @@ Not released yet.
 
 ### Fixed
 
+- Tester builds' folders drop characters Windows can't have in a name (a colon in "Sam: QA") on every system, so one made on a Mac or Linux can be copied to Windows.
 - Characters stand still on slopes they can walk on, and walk up them at nearly full speed: the ground only stops a fall, it no longer eats the speed along it.
 - Navmesh agents only turn to face where they walk: shoved by others while standing, they keep facing as they were.
 - Objects an `OnDestroy` destroys go too: they were left in the scene.

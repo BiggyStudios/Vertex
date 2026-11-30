@@ -43,6 +43,9 @@ namespace Vertex
         /// </summary>
         internal static double PreciseTotalTime { get; private set; }
 
+        /// <summary><see cref="UnscaledTotalTime"/> kept to more places.</summary>
+        internal static double PreciseUnscaledTotalTime => _unscaledTotal;
+
         private static double _unscaledTotal;
 
         internal static void Advance(double deltaTime)
