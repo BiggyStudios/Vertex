@@ -239,9 +239,11 @@ namespace Vertex.Editor.Panels
             return y;
         }
 
-        /// <summary>A small faint note, wrapped onto as many lines as it takes. Returns where it ends.</summary>
         // Each texture's settings as shown, and as last saved, by path.
         private readonly Dictionary<string, (TextureSettings Shown, string Saved)> _textureSettings = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The settings being shown for the texture at <paramref name="path"/>, once it's been shown: for tests.</summary>
+        internal TextureSettings? TextureSettingsShown(string path) => _textureSettings.TryGetValue(path, out var entry) ? entry.Shown : null;
 
         /// <summary>
         /// A texture file's settings (see <see cref="TextureSettings"/>): changed in place, undoable, saved beside it as they
@@ -281,6 +283,9 @@ namespace Vertex.Editor.Panels
                     if (resized) loaded.Reload(settings);
                     else settings.ApplyTo(loaded);
                 }
+
+                // Its picture here and in the Assets panel shows them too.
+                Thumbnails.Forget(path);
             }
 
             // What it takes on the graphics card, and whether compressing is still going on.
@@ -303,6 +308,7 @@ namespace Vertex.Editor.Panels
             return y + 28f;
         }
 
+        /// <summary>A small faint note, wrapped onto as many lines as it takes. Returns where it ends.</summary>
         private static float Note(string text, float x, float y, float width)
         {
             foreach (string line in Ui.Wrap(text, width, Theme.SmallTextSize))

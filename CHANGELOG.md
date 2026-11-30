@@ -42,6 +42,7 @@ Not released yet.
 
 ### Fixed
 
+- A texture's picture in the inspector and the Assets panel follows its settings as they're changed: set to Point it shows square pixels, and a smaller Max Size shows it smaller. UI images of a texture set to Point keep square pixels too.
 - GPU particles follow a camera's Culling Mask, as everything else does.
 - A coroutine that loads another scene (or destroys its own object) no longer throws an error as it stops.
 - Tester builds' folders drop characters Windows can't have in a name (a colon in "Sam: QA") on every system, so one made on a Mac or Linux can be copied to Windows.

@@ -2274,7 +2274,8 @@ namespace Vertex.Rendering.Vulkan
 
             set = _frame.Descriptors.Allocate(_textureSetLayout);
             VkImageResource image = texture == _whiteKey ? _white.Image : TextureImage(texture);
-            VkDescriptors.WriteImage(_context, set, 0, image.View, _repeatSampler);
+            // A texture set to Point keeps its square pixels in the UI too (pixel art, and its preview in the editor).
+            VkDescriptors.WriteImage(_context, set, 0, image.View, texture.Filter == TextureFilter.Point ? _pixelSampler : _repeatSampler);
             _textureSets.Add(texture, set);
             return set;
         }

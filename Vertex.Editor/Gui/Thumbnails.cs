@@ -3,8 +3,6 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
-using StbImageSharp;
-
 using Vertex.Editor.Editing;
 using Vertex.Rendering;
 
@@ -24,7 +22,7 @@ namespace Vertex.Editor.Gui
         public const int Size = 128;
 
         // Bumped when thumbnails are made differently, so the ones kept on disk are made again.
-        private const int _format = 1;
+        private const int _format = 2;
         private const uint _magic = 0x42485456; // "VTHB"
 
         /// <summary>A thumbnail made, and the file as it was when it was (see <see cref="KeyOf"/>). Null if it can't be made.</summary>
@@ -212,6 +210,7 @@ namespace Vertex.Editor.Gui
                 shown.Width == made.Width && shown.Height == made.Height)
             {
                 lock (shown) shown.SetPixels(0, 0, made.Width, made.Height, made.Pixels);
+                shown.Filter = made.Filter;
                 picture.Texture = shown;
             }
 
@@ -224,34 +223,39 @@ namespace Vertex.Editor.Gui
         /// <summary>A material's settings, as a number that changes when any of them do.</summary>
         internal static int SettingsOf(Material material) => material.SettingsHash();
 
-        /// <summary>An image shrunk to fit <see cref="Size"/>, averaging boxes of pixels so detail doesn't shimmer away.</summary>
+        /// <summary>
+        /// An image as its settings have it (no bigger than their Max Size: see <see cref="TextureSettings"/>), shrunk to
+        /// fit <see cref="Size"/>, averaging boxes of pixels so detail doesn't shimmer away. One set to Point is kept whole
+        /// up to four times that and drawn with square pixels, so pixel art shows the pixels it has.
+        /// </summary>
         private static Texture Shrink(string path)
         {
-            using FileStream stream = File.OpenRead(path);
-            ImageResult image = ImageResult.FromStream(stream, ColorComponents.RedGreenBlueAlpha);
+            TextureSettings settings = TextureSettings.For(path);
+            (int imageWidth, int imageHeight, byte[] data, _) = Texture.DecodeAny(path, settings.MaxSize);
 
-            float scale = MathF.Min(1f, (float)Size / MathF.Max(image.Width, image.Height));
-            int width = Math.Max((int)(image.Width * scale), 1), height = Math.Max((int)(image.Height * scale), 1);
+            bool crisp = settings.Filter == TextureFilter.Point && Math.Max(imageWidth, imageHeight) <= Size * 4;
+            float scale = crisp ? 1f : MathF.Min(1f, (float)Size / MathF.Max(imageWidth, imageHeight));
+            int width = Math.Max((int)(imageWidth * scale), 1), height = Math.Max((int)(imageHeight * scale), 1);
             byte[] pixels = new byte[width * height * 4];
 
             for (int y = 0; y < height; y++)
             {
-                int y0 = y * image.Height / height, y1 = Math.Max((y + 1) * image.Height / height, y0 + 1);
+                int y0 = y * imageHeight / height, y1 = Math.Max((y + 1) * imageHeight / height, y0 + 1);
                 for (int x = 0; x < width; x++)
                 {
-                    int x0 = x * image.Width / width, x1 = Math.Max((x + 1) * image.Width / width, x0 + 1);
+                    int x0 = x * imageWidth / width, x1 = Math.Max((x + 1) * imageWidth / width, x0 + 1);
                     float r = 0, g = 0, b = 0, a = 0;
                     int count = 0;
                     for (int sy = y0; sy < y1; sy++)
                     {
                         for (int sx = x0; sx < x1; sx++)
                         {
-                            int i = (sy * image.Width + sx) * 4;
-                            float alpha = image.Data[i + 3] / 255f;
-                            r += image.Data[i] * alpha;
-                            g += image.Data[i + 1] * alpha;
-                            b += image.Data[i + 2] * alpha;
-                            a += image.Data[i + 3];
+                            int i = (sy * imageWidth + sx) * 4;
+                            float alpha = data[i + 3] / 255f;
+                            r += data[i] * alpha;
+                            g += data[i + 1] * alpha;
+                            b += data[i + 2] * alpha;
+                            a += data[i + 3];
                             count++;
                         }
                     }
@@ -265,16 +269,20 @@ namespace Vertex.Editor.Gui
                 }
             }
 
-            return new Texture(width, height, pixels);
+            return new Texture(width, height, pixels) { Filter = crisp ? TextureFilter.Point : TextureFilter.Trilinear };
         }
 
         // ---------------------------------------------------------------- Kept on disk
 
-        /// <summary>The file as it is now: where it is, how big, and when it was last written. A thumbnail's kept by this.</summary>
+        /// <summary>
+        /// The file as it is now: where it is, how big, when it was last written, and for an image its settings. A
+        /// thumbnail's kept by this.
+        /// </summary>
         private static string KeyOf(string path)
         {
             var file = new FileInfo(path);
-            string text = $"{_format}|{file.FullName.ToLowerInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
+            string settings = AssetDatabase.KindOf(path) == AssetKind.Texture ? TextureSettings.For(path).ToJson() : "";
+            string text = $"{_format}|{file.FullName.ToLowerInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{settings}";
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)), 0, 16);
         }
 
@@ -291,10 +299,11 @@ namespace Vertex.Editor.Gui
                 using var reader = new BinaryReader(stream);
                 if (reader.ReadUInt32() != _magic) return null;
                 int width = reader.ReadUInt16(), height = reader.ReadUInt16();
+                bool crisp = reader.ReadByte() == 1;
                 byte[] pixels = new byte[width * height * 4];
                 using var unzip = new ZLibStream(stream, CompressionMode.Decompress);
                 unzip.ReadExactly(pixels);
-                return new Texture(width, height, pixels);
+                return new Texture(width, height, pixels) { Filter = crisp ? TextureFilter.Point : TextureFilter.Trilinear };
             }
             catch (Exception)
             {
@@ -320,6 +329,7 @@ namespace Vertex.Editor.Gui
                     writer.Write(_magic);
                     writer.Write((ushort)texture.Width);
                     writer.Write((ushort)texture.Height);
+                    writer.Write((byte)(texture.Filter == TextureFilter.Point ? 1 : 0));
                     writer.Flush();
                     using var zip = new ZLibStream(stream, CompressionLevel.Fastest);
                     lock (texture) zip.Write(texture.Pixels);
