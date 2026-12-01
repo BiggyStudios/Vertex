@@ -47,5 +47,27 @@ namespace Vertex.Tests
             Assert.IsType<UdpTransport>(Network.Transport);
             Assert.Equal("Joining Kitchen...", manager.Status);
         }
+
+        [Fact]
+        public void Inviting_friends_opens_nothing_outside_a_room_on_Steam()
+        {
+            var manager = new GameObject("Network").AddComponent<NetworkManager>();
+            manager.Service = NetworkService.LocalNetwork;
+            manager.SpawnWhenOffline = false;
+            manager.FriendsOnly = true;
+            var loop = new GameLoop(new EmptyGame());
+            loop.Load();
+            RunFrames(loop, 2);
+
+            Assert.False(manager.CanInvite);
+            Assert.False(manager.InviteFriends());
+
+            // Hosting on the local network: still no Steam room to invite into, and friends-only changes nothing there.
+            manager.Port = UdpTransport.DefaultPort + 9;
+            manager.Host();
+            Assert.IsType<UdpTransport>(Network.Transport);
+            Assert.False(manager.InviteFriends());
+            Assert.False(new RoomSettings("Island").FriendsOnly);
+        }
     }
 }

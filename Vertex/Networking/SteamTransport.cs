@@ -112,6 +112,13 @@ namespace Vertex.Networking
         /// <summary>Raised with this game's rooms after <see cref="FindRooms"/>.</summary>
         public event Action<IReadOnlyList<RoomInfo>>? RoomsFound;
 
+        /// <summary>
+        /// Raised with a friend's lobby when the player accepts an invite or picks Join Game in Steam while the game's
+        /// running. With nothing listening, the transport joins it straight away; a game that needs to get ready first
+        /// (open another scene, say) listens and joins when it's ready.
+        /// </summary>
+        public event Action<ulong>? JoinRequested;
+
         private PeerId Owner => new(SteamMatchmaking.GetLobbyOwner(_lobby).m_SteamID);
         private double Now => _clock.Elapsed.TotalSeconds;
 
@@ -122,10 +129,10 @@ namespace Vertex.Networking
 
             _lobbyEntered = Callback<LobbyEnter_t>.Create(OnLobbyEntered);
             _lobbyMembersChanged = Callback<LobbyChatUpdate_t>.Create(OnLobbyMembersChanged);
-            _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(request => JoinLobby(request.m_steamIDLobby.m_SteamID));
+            _joinRequested = Callback<GameLobbyJoinRequested_t>.Create(request => AskedToJoin(request.m_steamIDLobby.m_SteamID));
             _presenceJoinRequested = Callback<GameRichPresenceJoinRequested_t>.Create(request =>
             {
-                if (LobbyIn(request.m_rgchConnect) is ulong lobby and not 0) JoinLobby(lobby);
+                if (LobbyIn(request.m_rgchConnect) is ulong lobby and not 0) AskedToJoin(lobby);
             });
             _sessionRequested = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequested);
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
@@ -167,8 +174,9 @@ namespace Vertex.Networking
         public string GetName(PeerId peer) => SteamFriends.GetFriendPersonaName(new CSteamID(peer.Value));
 
         /// <summary>
-        /// Creates a lobby for <paramref name="room"/> and joins it. It's listed for anyone to find, and friends can
-        /// join through Steam; with a password, only those who give it get in. With no room, it's named after you.
+        /// Creates a lobby for <paramref name="room"/> and joins it. It's listed for anyone to find (unless it's
+        /// <see cref="RoomSettings.FriendsOnly"/>), and friends can join through Steam; with a password, only those who
+        /// give it get in. With no room, it's named after you.
         /// </summary>
         public void HostLobby(RoomSettings? room = null)
         {
@@ -176,7 +184,7 @@ namespace Vertex.Networking
             _creating = true;
             _hosting = room ?? new RoomSettings($"{GetName(LocalPeer)}'s room");
             _password = Encoding.UTF8.GetBytes(_hosting.Password);
-            _lobbyCreated.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePublic, Math.Clamp(_hosting.MaxPlayers, 1, 250)));
+            _lobbyCreated.Set(SteamMatchmaking.CreateLobby(_hosting.FriendsOnly ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypePublic, Math.Clamp(_hosting.MaxPlayers, 1, 250)));
             Log.Info("Creating a Steam lobby...");
         }
 
@@ -193,6 +201,23 @@ namespace Vertex.Networking
             _password = Encoding.UTF8.GetBytes(password);
             SteamMatchmaking.JoinLobby(new CSteamID(lobbyId));
             Log.Info("Joining a Steam lobby...");
+        }
+
+        private void AskedToJoin(ulong lobby)
+        {
+            if (JoinRequested != null) JoinRequested(lobby);
+            else JoinLobby(lobby);
+        }
+
+        /// <summary>
+        /// Opens Steam's overlay on the list of friends to invite into the lobby we're in. Returns false, opening nothing,
+        /// when we aren't in one.
+        /// </summary>
+        public bool ShowInviteDialog()
+        {
+            if (!InSession) return false;
+            SteamFriends.ActivateGameOverlayInviteDialog(_lobby);
+            return true;
         }
 
         /// <summary>Lists this game's rooms from anywhere in the world, full ones included: see <see cref="RoomsFound"/>.</summary>

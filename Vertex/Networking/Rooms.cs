@@ -12,6 +12,12 @@ namespace Vertex.Networking
         public const int MaxNameLength = 40;
         public const int MaxPasswordLength = 64;
 
+        /// <summary>
+        /// Only the host's Steam friends can join, from Steam's friends list or an invite (see
+        /// <see cref="NetworkManager.InviteFriends"/>); room searches don't find it. On the local network it changes nothing.
+        /// </summary>
+        public bool FriendsOnly { get; init; }
+
         public bool HasPassword => Password.Length > 0;
     }
 

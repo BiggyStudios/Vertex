@@ -50,6 +50,9 @@ namespace Vertex.Networking
         /// <summary>The most players in a room: 2 for a duel.</summary>
         public int MaxPlayers { get; set; } = 2;
 
+        /// <summary>A room hosted on Steam lets in only the host's friends, who join from Steam's friends list or an invite, and isn't listed.</summary>
+        public bool FriendsOnly { get; set; }
+
         /// <summary>The port a local network game is hosted on.</summary>
         public int Port { get; set; } = UdpTransport.DefaultPort;
 
@@ -61,6 +64,13 @@ namespace Vertex.Networking
 
         /// <summary>Gives this machine its player while it isn't connected too, to play alone (it's swapped for a networked one on connecting).</summary>
         public bool SpawnWhenOffline { get; set; } = true;
+
+        /// <summary>
+        /// Raised with a friend's Steam lobby when the player accepts an invite or picks Join Game in Steam while the game's
+        /// running. With nothing listening, the manager joins it straight away; a game that opens another scene first
+        /// listens, and joins with <see cref="JoinLobby"/> once it's there.
+        /// </summary>
+        public event Action<ulong>? JoinRequested;
 
         /// <summary>The network manager in the scene, if there is one.</summary>
         public static NetworkManager? Instance { get; private set; }
@@ -206,7 +216,7 @@ namespace Vertex.Networking
         /// <summary>Hosts a room for others to join.</summary>
         public void Host()
         {
-            var room = new RoomSettings(RoomName, "", Math.Max(MaxPlayers, 1));
+            var room = new RoomSettings(RoomName, "", Math.Max(MaxPlayers, 1)) { FriendsOnly = FriendsOnly };
             Status = "Hosting...";
             if (Service == NetworkService.LocalNetwork)
             {
@@ -225,6 +235,15 @@ namespace Vertex.Networking
 
             if (StartSteam() is { } steam) steam.HostLobby(room);
         }
+
+        /// <summary>Whether <see cref="InviteFriends"/> can open anything: we're in a room on Steam.</summary>
+        public bool CanInvite => _steam is { InSession: true } && Network.Transport == _steam;
+
+        /// <summary>
+        /// Opens Steam's overlay on the list of friends to invite into the room. Returns false, opening nothing, when not
+        /// in a room on Steam.
+        /// </summary>
+        public bool InviteFriends() => CanInvite && _steam!.ShowInviteDialog();
 
         /// <summary>Joins a game that has room, or hosts one if there isn't one.</summary>
         public void QuickMatch()
@@ -280,8 +299,15 @@ namespace Vertex.Networking
                 return null;
             }
 
+            _steam.JoinRequested += OnJoinRequested;
             Network.Start(_steam);
             return _steam;
+        }
+
+        private void OnJoinRequested(ulong lobby)
+        {
+            if (JoinRequested != null) JoinRequested(lobby);
+            else JoinLobby(lobby);
         }
 
         private void OnSteamRooms(IReadOnlyList<RoomInfo> rooms)
