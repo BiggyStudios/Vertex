@@ -40,7 +40,7 @@ namespace Vertex.Tests
 
         private List<Material> DrawnFrom(float distance)
         {
-            _eye.Transform.Position = new Vector3(0f, 0f, distance);
+            _eye.Transform.Position = new Vector3(0f, 0f, -distance);
             Scene.Active.Update();
             _renderer.Render(Scene.Active);
             return _backend.LastDraws.Select(d => d.Material).ToList();

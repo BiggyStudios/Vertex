@@ -47,8 +47,8 @@ namespace NeonCity
         private void Look()
         {
             Vector2 mouse = InputSystem.MouseDelta * MouseSensitivity;
-            Transform.EulerAngles += new Vector3(0f, -mouse.X, 0f);
-            _pitch = Math.Clamp(_pitch - mouse.Y, -85f, 85f);
+            Transform.EulerAngles += new Vector3(0f, mouse.X, 0f);
+            _pitch = Math.Clamp(_pitch + mouse.Y, -85f, 85f);
             if (Head != null) Head.Transform.EulerAngles = new Vector3(_pitch, 0f, 0f);
         }
 

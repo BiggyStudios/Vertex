@@ -79,14 +79,8 @@ namespace Vertex.Rendering
         /// </summary>
         public LayerMask CullingMask { get; set; } = LayerMask.Everything;
 
-        public Matrix4x4 ViewMatrix
-        {
-            get
-            {
-                Vector3 position = Transform.WorldPosition;
-                return Matrix4x4.CreateLookAt(position, position + Transform.Forward, Transform.Up);
-            }
-        }
+        /// <summary>Takes the world to what the camera sees: it looks along its +Z, with its +X to the right (see <see cref="MathHelper.ViewMatrix(Vector3, Quaternion)"/>).</summary>
+        public Matrix4x4 ViewMatrix => MathHelper.ViewMatrix(Transform.WorldPosition, Transform.WorldRotation);
 
         public Matrix4x4 GetProjectionMatrix(float aspectRatio)
         {

@@ -35,7 +35,9 @@ public class Spinner : Component
     <p>Override any of these; leave out the ones you don't need.</p>
     <table>
         <tr><th>Method</th><th>Called</th></tr>
-        <tr><td><code>Start()</code></td><td>Once, just before the component's first <code>Update</code>. Find things and set up here.</td></tr>
+        <tr><td><code>Awake()</code></td><td>Once, as soon as it's in the running game: when the scene opens, when it's added, or when its object is first switched on. Before any <code>Start</code>, even if it's disabled. Set the component itself up here.</td></tr>
+        <tr><td><code>OnEnable()</code>, <code>OnDisable()</code></td><td>Whenever it starts or stops running: switched on or off, its object switched on or off, or (<code>OnDisable</code>) destroyed.</td></tr>
+        <tr><td><code>Start()</code></td><td>Once, just before the component's first <code>Update</code>. Find other things and set up here.</td></tr>
         <tr><td><code>Update()</code></td><td>Every frame. Read input, move things that aren't physics, update UI.</td></tr>
         <tr><td><code>FixedUpdate()</code></td><td>Before every physics step, a fixed number of times a second (60 unless the project says otherwise). Push rigidbodies here.</td></tr>
         <tr><td><code>OnCollisionEnter(Collision)</code>, <code>…Stay</code>, <code>…Exit</code></td><td>When the object's collider starts, keeps, or stops touching another.</td></tr>
@@ -86,7 +88,7 @@ GameObject fired = rocket.Instantiate(Transform.WorldPosition, Transform.WorldRo
 
 // Gone at the end of the frame (with everything under it).
 crate.Destroy();</pre>
-    <p>Children: set <code>child.Transform.Parent = parent.Transform</code>. <code>Position</code>, <code>Rotation</code> and <code>EulerAngles</code> are relative to the parent; <code>WorldPosition</code> and <code>WorldRotation</code> aren't. <code>Forward</code>, <code>Right</code> and <code>Up</code> are the ways an object faces, in the world (forward is −Z).</p>
+    <p>Children: set <code>child.Transform.Parent = parent.Transform</code>. <code>Position</code>, <code>Rotation</code> and <code>EulerAngles</code> are relative to the parent; <code>WorldPosition</code> and <code>WorldRotation</code> aren't. <code>Forward</code>, <code>Right</code> and <code>Up</code> are the ways an object faces, in the world (forward is +Z, as in Unity).</p>
 
     <h2>Time</h2>
     <p><code>Time.DeltaTime</code> is how long the last frame took, in seconds: multiply speeds by it so things move the same at any frame rate. <code>Time.TotalTime</code> is the seconds since the game started; <code>Time.FixedDeltaTime</code> is the length of a physics step.</p>
@@ -111,6 +113,7 @@ public class Door : Component
 }</pre>
     <p>What it can wait for: <code>yield return null</code> (the next frame), <code>WaitForSeconds</code>, <code>WaitForSecondsRealtime</code> (ignores <code>Time.Scale</code>, for paused menus), <code>WaitUntil</code>, <code>WaitWhile</code>, <code>WaitForFixedUpdate</code>, <code>WaitForEndOfFrame</code>, another coroutine method (it runs inside this one), a <code>Coroutine</code> already started (to wait for it to finish), or a <code>Task</code>. Make your own wait by deriving from <code>YieldInstruction</code>.</p>
     <p>It runs as far as its first <code>yield</code> straight away, then carries on after every component's <code>Update</code>. <code>StartCoroutine</code> gives back a <code>Coroutine</code> to stop with <code>StopCoroutine</code> (or <code>StopAllCoroutines()</code>). Coroutines stop by themselves when their object is destroyed or made inactive, but not when their component is disabled.</p>
+    <p>For a simple delay, <code>Invoke(nameof(Explode), 2f)</code> calls a method of the component after two seconds, and <code>InvokeRepeating(nameof(Spawn), 1f, 5f)</code> after one and then every five. <code>CancelInvoke</code> stops them, and <code>IsInvoking</code> says whether any are to come.</p>
 
     <h2>Input</h2>
     <pre class="cs">if (InputSystem.GetKey(Key.W)) { }              // held
@@ -121,12 +124,14 @@ Vector2 look = InputSystem.MouseDelta;          // how far the mouse moved this 
 Vector2 at = InputSystem.MousePosition;          // where it is in the window
 float wheel = InputSystem.ScrollDelta;
 InputSystem.CursorLocked = true;                 // hide the pointer and keep it in the window, to look round</pre>
+    <p>Or read named inputs, as in Unity, so the keys can change without changing the game: <code>InputSystem.GetAxis("Horizontal")</code> and <code>"Vertical"</code> ease from −1 to 1 with WASD or the arrows (<code>GetAxisRaw</code> jumps), <code>GetAxis("Mouse X")</code> and <code>"Mouse Y"</code> are how far the mouse moved, and <code>GetButtonDown("Jump")</code>, <code>"Fire1"</code>, <code>"Fire2"</code>... read buttons. <code>InputAxes.Define("Lean", [Key.E], [Key.Q])</code> adds one.</p>
 
     <h2>Physics</h2>
     <p>A <strong>collider</strong> gives an object a shape (Box, Sphere, Capsule, Mesh, Convex). Alone it doesn't move: walls, floors. Add a <strong>Rigidbody</strong> and physics moves it: it falls, bounces, and can be pushed.</p>
     <pre class="cs">var body = GetComponent&lt;Rigidbody&gt;()!;
 body.AddForce(Vector3.UnitY * 20f);       // over time (call in FixedUpdate)
 body.AddImpulse(Vector3.UnitY * 5f);      // all at once: a jump, a knockback
+body.AddForce(Vector3.UnitY * 5f, ForceMode.VelocityChange);   // or say how: Force, Acceleration, Impulse, VelocityChange
 body.Velocity = Vector3.Zero;
 
 // What's in front of the camera?

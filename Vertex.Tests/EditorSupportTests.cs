@@ -31,12 +31,12 @@ namespace Vertex.Tests
         [Fact]
         public void Angles_read_straight_up_still_turn_the_same_way()
         {
-            Quaternion rotation = Quaternion.CreateFromYawPitchRoll(0.7f, MathF.PI / 2f, 0.3f);
+            Quaternion rotation = Quaternion.CreateFromYawPitchRoll(-0.7f, -MathF.PI / 2f, 0.3f);
             Vector3 angles = Transform.ToEuler(rotation);
             Quaternion again = Quaternion.CreateFromYawPitchRoll(angles.Y * MathF.PI / 180f, angles.X * MathF.PI / 180f, angles.Z * MathF.PI / 180f);
 
-            Vector3 forward = Vector3.Transform(-Vector3.UnitZ, rotation), up = Vector3.Transform(Vector3.UnitY, rotation);
-            Assert.True(Vector3.Distance(forward, Vector3.Transform(-Vector3.UnitZ, again)) < 1e-3f);
+            Vector3 forward = Vector3.Transform(Vector3.UnitZ, rotation), up = Vector3.Transform(Vector3.UnitY, rotation);
+            Assert.True(Vector3.Distance(forward, Vector3.Transform(Vector3.UnitZ, again)) < 1e-3f);
             Assert.True(Vector3.Distance(up, Vector3.Transform(Vector3.UnitY, again)) < 1e-3f);
         }
 
@@ -146,7 +146,7 @@ namespace Vertex.Tests
 
             // The editor's camera, in a scene of its own.
             var editorCamera = new GameObject("Editor camera", new Scene()).AddComponent<Camera>();
-            editorCamera.Transform.Position = new Vector3(0f, 0f, 5f);
+            editorCamera.Transform.Position = new Vector3(0f, 0f, -5f);
             var view = new RenderTexture(320, 200);
 
             renderer.Render(Scene.Active, screenCamera: null, [new RenderView(editorCamera, view)]);
@@ -167,7 +167,7 @@ namespace Vertex.Tests
 
             var stage = new Scene();
             var camera = new GameObject("Camera", stage).AddComponent<Camera>();
-            camera.Transform.Position = new Vector3(0f, 0f, 5f);
+            camera.Transform.Position = new Vector3(0f, 0f, -5f);
             new GameObject("Ball", stage).AddComponent<MeshRenderer>().Mesh = Primitives.Sphere;
             stage.ApplyChanges();
             var picture = new RenderTexture(64, 64);

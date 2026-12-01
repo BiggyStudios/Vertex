@@ -28,6 +28,15 @@ namespace Vertex.Rendering
             | PostProcessSteps.LimitBoneWeights
             | PostProcessSteps.FlipUVs;
 
+        // Model files (glTF, FBX, OBJ) are right-handed, and Vertex, like Unity, is left-handed: everything read is mirrored
+        // left to right (X turned round), as Unity does, so a model whose front is +Z in its file (glTF's front) faces
+        // forward here, with its left and right where they were.
+        private static readonly Matrix4x4 _mirror = Matrix4x4.CreateScale(-1f, 1f, 1f);
+
+        private static Vector3 Mirrored(Vector3 v) => new(-v.X, v.Y, v.Z);
+        private static Quaternion Mirrored(Quaternion q) => new(q.X, -q.Y, -q.Z, q.W);
+        private static Matrix4x4 Mirrored(Matrix4x4 m) => _mirror * m * _mirror;
+
         private static readonly Dictionary<string, Mesh?[]> _loadedMeshes = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, List<AnimationClip>> _loadedAnimations = new(StringComparer.OrdinalIgnoreCase);
 
@@ -238,7 +247,7 @@ namespace Vertex.Rendering
                         for (int k = 0; k < channel->MNumPositionKeys; k++)
                         {
                             VectorKey key = channel->MPositionKeys[k];
-                            track.Keys.Add(new Keyframe((float)(key.MTime / ticks), new Vector4(key.MValue, 0f), KeyInterpolation.Linear));
+                            track.Keys.Add(new Keyframe((float)(key.MTime / ticks), new Vector4(Mirrored(key.MValue), 0f), KeyInterpolation.Linear));
                         }
                     }
 
@@ -249,7 +258,8 @@ namespace Vertex.Rendering
                         for (int k = 0; k < channel->MNumRotationKeys; k++)
                         {
                             QuatKey key = channel->MRotationKeys[k];
-                            var value = new Vector4(key.MValue.X, key.MValue.Y, key.MValue.Z, key.MValue.W);
+                            Quaternion turn = Mirrored(new Quaternion(key.MValue.X, key.MValue.Y, key.MValue.Z, key.MValue.W));
+                            var value = new Vector4(turn.X, turn.Y, turn.Z, turn.W);
                             // The same turn either way round: kept on the side of the key before, so it goes the short way.
                             if (k > 0 && Vector4.Dot(value, previous) < 0f) value = -value;
                             previous = value;
@@ -324,7 +334,7 @@ namespace Vertex.Rendering
                 var gameObject = new GameObject(node->MName.AsString);
                 gameObject.Transform.Parent = parent?.Transform;
 
-                Matrix4x4.Decompose(Matrix4x4.Transpose(node->MTransformation), out Vector3 scale, out Quaternion rotation, out Vector3 position);
+                Matrix4x4.Decompose(Mirrored(Matrix4x4.Transpose(node->MTransformation)), out Vector3 scale, out Quaternion rotation, out Vector3 position);
                 gameObject.Transform.Position = position;
                 gameObject.Transform.Rotation = rotation;
                 gameObject.Transform.Scale = scale;
@@ -360,8 +370,8 @@ namespace Vertex.Rendering
                 for (int i = 0; i < vertices.Length; i++)
                 {
                     vertices[i] = new MeshVertex(
-                        mesh->MVertices[i],
-                        mesh->MNormals != null ? mesh->MNormals[i] : Vector3.UnitY,
+                        Mirrored(mesh->MVertices[i]),
+                        mesh->MNormals != null ? Mirrored(mesh->MNormals[i]) : Vector3.UnitY,
                         uvs != null ? new Vector2(uvs[i].X, uvs[i].Y) : Vector2.Zero);
                 }
 
@@ -371,9 +381,10 @@ namespace Vertex.Rendering
                     Face face = mesh->MFaces[i];
                     if (face.MNumIndices != 3) continue;
 
+                    // Wound the other way round, as mirroring turned the triangles over.
                     indices.Add(face.MIndices[0]);
-                    indices.Add(face.MIndices[1]);
                     indices.Add(face.MIndices[2]);
+                    indices.Add(face.MIndices[1]);
                 }
 
                 return new Mesh(vertices, indices.ToArray()) { Skin = LoadSkin(mesh) };
@@ -392,7 +403,7 @@ namespace Vertex.Rendering
                 {
                     Bone* bone = mesh->MBones[b];
                     names[b] = bone->MName.AsString;
-                    bindPoses[b] = Matrix4x4.Transpose(bone->MOffsetMatrix);
+                    bindPoses[b] = Mirrored(Matrix4x4.Transpose(bone->MOffsetMatrix));
                     for (int w = 0; w < bone->MNumWeights; w++)
                     {
                         VertexWeight weight = bone->MWeights[w];

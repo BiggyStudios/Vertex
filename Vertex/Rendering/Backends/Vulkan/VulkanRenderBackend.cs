@@ -1710,7 +1710,7 @@ namespace Vertex.Rendering.Vulkan
             VkPipelines.BeginRendering(_context, commands, frame.Width, frame.Height,
                 [(views.Color!, new ClearColorValue(clear.X, clear.Y, clear.Z, 1f)), (views.Ambient!, new ClearColorValue(0f, 0f, 0f, 0f)), (views.Glow!, new ClearColorValue(0f, 0f, 0f, 0f))],
                 views.Depth);
-            VkPipelines.SetViewport(_context, commands, frame.Width, frame.Height, flipped: true);
+            VkPipelines.SetViewport(_context, commands, frame.Width, frame.Height, flipped: true, mirrored: frame.ViewMatrix.GetDeterminant() < 0f);
             _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _sceneLayout, 0, 1, &frameSet, 0, null);
 
             // Every draw's own constants (where it is, its baked light) go into this frame's uploads at once, as instance data:

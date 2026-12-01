@@ -50,7 +50,7 @@ namespace Vertex.Tests
             InputSystem.PressKey(Key.W);
             RunFrames(loop, 60);
             InputSystem.ReleaseAll();
-            Assert.True(ball.Transform.Position.Z < z - 0.5f, $"The ball didn't roll: {z} to {ball.Transform.Position.Z}");
+            Assert.True(ball.Transform.Position.Z > z + 0.5f, $"The ball didn't roll: {z} to {ball.Transform.Position.Z}");
             Assert.True(game.TimeLeft < CoinGame.TimeLimit);
         }
 
@@ -66,7 +66,7 @@ namespace Vertex.Tests
 
             // Alone, the network manager gives this machine its player at the first spawn point.
             GameObject player = NetworkManager.Instance!.LocalPlayer!;
-            Assert.Equal(new Vector3(0f, 0f, 15f), player.Transform.Position, new Vector3Comparer(0.3f));
+            Assert.Equal(new Vector3(0f, 0f, -15f), player.Transform.Position, new Vector3Comparer(0.3f));
             Assert.Empty(_logged.Where(e => e.Level >= LogLevel.Warning).Select(e => e.Message));
 
             // W walks forwards (towards the middle).
@@ -80,7 +80,7 @@ namespace Vertex.Tests
             // Someone to shoot, standing in front. Playing alone it would count as this machine's too, so it's made like
             // another machine's player: its camera off, and nothing moving or shooting it here.
             Prefab prefab = NetworkManager.Instance.PlayerPrefab!;
-            GameObject other = prefab.Instantiate(new Vector3(0f, 0f, walkedTo - 6f));
+            GameObject other = prefab.Instantiate(new Vector3(0f, 0f, walkedTo + 6f));
             other.Transform.Children.First(c => c.GameObject.Name == "Head").GameObject.GetComponent<Camera>()!.Enabled = false;
             foreach (Component component in other.Components)
             {
@@ -131,7 +131,7 @@ namespace Vertex.Tests
             var moved = new byte[33];
             moved[0] = 0xE2;
             BitConverter.TryWriteBytes(moved.AsSpan(1), 4321u);
-            float[] place = [mine.Transform.Position.X, 0f, mine.Transform.Position.Z - 5f, 0f, 0f, 0f, 1f];
+            float[] place = [mine.Transform.Position.X, 0f, mine.Transform.Position.Z + 5f, 0f, 0f, 0f, 1f];
             for (int i = 0; i < place.Length; i++) BitConverter.TryWriteBytes(moved.AsSpan(5 + i * 4), place[i]);
             for (int i = 0; i < 30; i++)
             {
@@ -170,11 +170,11 @@ namespace Vertex.Tests
             InputSystem.PressKey(Key.W);
             RunFrames(loop, 60);
             InputSystem.ReleaseAll();
-            Assert.True(player.Transform.Position.Z < z - 2f, $"The walker didn't walk: {z} to {player.Transform.Position.Z}");
+            Assert.True(player.Transform.Position.Z > z + 2f, $"The walker didn't walk: {z} to {player.Transform.Position.Z}");
 
             // From the pavement in front of the night market, turned to face its door, W goes in.
-            player.Transform.Position = new Vector3(6f, 0.15f, 17f);
-            player.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2f);
+            player.Transform.Position = new Vector3(6f, 0.15f, -17f);
+            player.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
             RunFrames(loop, 5);
             InputSystem.PressKey(Key.W);
             RunFrames(loop, 120);

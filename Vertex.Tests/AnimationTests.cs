@@ -93,8 +93,8 @@ namespace Vertex.Tests
         public void A_rotation_key_is_kept_on_the_same_side_as_the_one_before_so_it_turns_the_short_way()
         {
             var track = new AnimationTrack("", "Rotation", 4);
-            Quaternion a = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.1f);
-            Quaternion b = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.3f);
+            Quaternion a = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.1f);
+            Quaternion b = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.3f);
             track.SetKey(0f, new Vector4(a.X, a.Y, a.Z, a.W));
             track.SetKey(1f, -new Vector4(b.X, b.Y, b.Z, b.W));
             Assert.True(Vector4.Dot(track.Keys[0].Value, track.Keys[1].Value) > 0f);
@@ -140,9 +140,9 @@ namespace Vertex.Tests
 
             Animator animator = root.AddComponent<Animator>();
             animator.Sample(clip, 0.25f);
-            // A quarter of a second is 90 degrees round.
+            // A quarter of a second is 90 degrees round, to the right.
             Vector3 forward = arm.Transform.Forward;
-            Assert.Equal(-1f, forward.X, 3);
+            Assert.Equal(1f, forward.X, 3);
             Assert.Equal(1.5f, light.Intensity, 3);
             Assert.True(arm.Active);
 
@@ -547,14 +547,14 @@ namespace Vertex.Tests
             Assert.Equal(2f, rest.Vertices.Max(v => v.Position.Y), 3);
 
             // Bent: the knee turns a quarter round, so the top ring swings out to the side; the middle ring, moved half by
-            // each bone, goes halfway.
+            // each bone, goes halfway. It comes in mirrored left to right, as every model does.
             animator.Sample(clips[0], 1f);
             Mesh bent = leg.DrawnMesh!;
             Assert.True(bent.Version > 0);
-            Assert.Contains(bent.Vertices, v => Vector3.Distance(v.Position, new Vector3(-1f, 1.1f, 0.1f)) < 0.01f);
-            Assert.Contains(bent.Vertices, v => Vector3.Distance(v.Position, new Vector3(0.05f, 1.05f, 0.1f)) < 0.01f);
+            Assert.Contains(bent.Vertices, v => Vector3.Distance(v.Position, new Vector3(1f, 1.1f, 0.1f)) < 0.01f);
+            Assert.Contains(bent.Vertices, v => Vector3.Distance(v.Position, new Vector3(-0.05f, 1.05f, 0.1f)) < 0.01f);
             Assert.DoesNotContain(bent.Vertices, v => v.Position.Y > 1.5f);
-            Assert.True(bent.BoundsCentre.X < -0.1f);
+            Assert.True(bent.BoundsCentre.X > 0.1f);
 
             // Lift moves the hip, so everything goes up.
             animator.Sample(clips[1], 2f);

@@ -21,7 +21,7 @@ namespace Vertex.Rendering
     /// <summary>
     /// Something drawn as flat pictures in the world: a <see cref="SpriteRenderer"/>, or <see cref="WorldText"/>. It lies
     /// in its object's X-Y plane, X to the right and Y up, the right way round for a camera looking the way cameras do
-    /// unturned (along -Z), and see-through parts show what's behind. Where they overlap, a higher
+    /// unturned (along +Z), and see-through parts show what's behind. Where they overlap, a higher
     /// <see cref="SortingOrder"/> draws on top; with the same order, the nearer one does.
     /// </summary>
     public abstract class FlatRenderer : Component
@@ -41,28 +41,29 @@ namespace Vertex.Rendering
             if (Billboard == Billboard.None) return Transform.WorldMatrix;
 
             Vector3 position = Transform.WorldPosition;
-            Vector3 right, up, back;
+            // Turned as the camera is (its +Z away from it, +X to the right of the picture), or only about the up axis.
+            Vector3 right, up, forward;
             if (Billboard == Billboard.FaceCamera)
             {
                 right = view.Right;
                 up = view.Up;
-                back = -view.Forward;
+                forward = view.Forward;
             }
             else
             {
                 up = Vector3.UnitY;
-                Vector3 toCamera = view.Position - position;
-                toCamera.Y = 0f;
-                back = toCamera.LengthSquared() > 1e-8f ? Vector3.Normalize(toCamera) : -new Vector3(view.Forward.X, 0f, view.Forward.Z);
-                if (back.LengthSquared() < 1e-8f) back = Vector3.UnitZ;
-                back = Vector3.Normalize(back);
-                right = Vector3.Cross(up, back);
+                Vector3 away = position - view.Position;
+                away.Y = 0f;
+                forward = away.LengthSquared() > 1e-8f ? Vector3.Normalize(away) : new Vector3(view.Forward.X, 0f, view.Forward.Z);
+                if (forward.LengthSquared() < 1e-8f) forward = Vector3.UnitZ;
+                forward = Vector3.Normalize(forward);
+                right = Vector3.Cross(up, forward);
             }
 
             var facing = new Matrix4x4(
                 right.X, right.Y, right.Z, 0f,
                 up.X, up.Y, up.Z, 0f,
-                back.X, back.Y, back.Z, 0f,
+                forward.X, forward.Y, forward.Z, 0f,
                 position.X, position.Y, position.Z, 1f);
             return Matrix4x4.CreateScale(Transform.WorldScale) * facing;
         }

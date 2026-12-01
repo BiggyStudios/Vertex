@@ -226,7 +226,7 @@ namespace Vertex.Tests
             Camera view = camera.GetComponent<Camera>() ?? camera.AddComponent<Camera>();
             view.FarPlane = 5000f;
             camera.Transform.Position = eye;
-            camera.Transform.Rotation = Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero, Vector3.Normalize(lookAt - eye), Vector3.UnitY));
+            camera.Transform.LookAt(lookAt);
             Camera.Main = view;
             var renderer = new Renderer(_backend);
             renderer.Resize(640, 360);

@@ -100,7 +100,7 @@ namespace Vertex.Rendering
         [Range(0.02f, 3f)]
         public float SwaySpeed { get; set; } = 0.3f;
 
-        /// <summary>Which way it faces round, in degrees: 0 looks along -Z (forward), and more turns it to the left.</summary>
+        /// <summary>Which way it faces round, in degrees: 0 looks along +Z (forward), and more turns it to the right.</summary>
         [DontSave]
         [HideInInspector]
         public float Yaw { get; set; }
@@ -109,7 +109,7 @@ namespace Vertex.Rendering
         public float CurrentLength => _reach;
 
         /// <summary>Which way it looks, along the ground: to move a character the way the camera faces.</summary>
-        public Vector3 FlatForward => new(-MathF.Sin(Yaw * _degrees), 0f, -MathF.Cos(Yaw * _degrees));
+        public Vector3 FlatForward => new(MathF.Sin(Yaw * _degrees), 0f, MathF.Cos(Yaw * _degrees));
 
         /// <summary>Its right, along the ground.</summary>
         public Vector3 FlatRight => new(MathF.Cos(Yaw * _degrees), 0f, -MathF.Sin(Yaw * _degrees));
@@ -145,8 +145,8 @@ namespace Vertex.Rendering
             Vector3 pivot = followed != null ? PivotOf(followed) : Transform.WorldPosition;
             float yaw = Started ? Yaw : YawOf((followed ?? Transform).Forward);
             float pitch = Math.Clamp(Pitch, MathF.Min(MinPitch, MaxPitch), MathF.Max(MinPitch, MaxPitch));
-            Quaternion look = Quaternion.CreateFromYawPitchRoll(yaw * _degrees, pitch * _degrees, 0f);
-            return (pivot, pivot + Vector3.Transform(Offset + new Vector3(0f, 0f, Length), look));
+            Quaternion look = Look(yaw, pitch);
+            return (pivot, pivot + Vector3.Transform(Offset + new Vector3(0f, 0f, -Length), look));
         }
 
         private Vector3 PivotOf(Transform followed) => followed.WorldPosition + Vector3.Transform(PivotOffset, followed.WorldRotation);
@@ -159,7 +159,7 @@ namespace Vertex.Rendering
             if (TurnWithMouse)
             {
                 Vector2 mouse = InputSystem.MouseDelta;
-                Yaw -= mouse.X * Sensitivity;
+                Yaw += mouse.X * Sensitivity;
                 Pitch -= mouse.Y * Sensitivity * (InvertY ? -1f : 1f);
             }
             else if (followed != null)
@@ -182,8 +182,8 @@ namespace Vertex.Rendering
             if (followed == null && !_placed) pivot = Transform.WorldPosition;
             _pivot = _placed ? Damp(_pivot, pivot, FollowLag, deltaTime) : pivot;
 
-            Quaternion look = Quaternion.CreateFromYawPitchRoll(Yaw * _degrees, Pitch * _degrees, 0f);
-            Vector3 wanted = _pivot + Vector3.Transform(Offset + new Vector3(0f, 0f, Length), look);
+            Quaternion look = Look(Yaw, Pitch);
+            Vector3 wanted = _pivot + Vector3.Transform(Offset + new Vector3(0f, 0f, -Length), look);
 
             // As far as it can reach from where the pivot really is, so lagging behind never takes it through a wall.
             Vector3 toEnd = wanted - pivot;
@@ -225,7 +225,10 @@ namespace Vertex.Rendering
         }
 
         private static float YawOf(Vector3 forward) =>
-            forward.X * forward.X + forward.Z * forward.Z < 1e-8f ? 0f : MathF.Atan2(-forward.X, -forward.Z) / _degrees;
+            forward.X * forward.X + forward.Z * forward.Z < 1e-8f ? 0f : MathF.Atan2(forward.X, forward.Z) / _degrees;
+
+        /// <summary>The way it looks, turned <paramref name="yaw"/> degrees right and <paramref name="pitch"/> up (a positive turn about X tips down).</summary>
+        private static Quaternion Look(float yaw, float pitch) => Quaternion.CreateFromYawPitchRoll(yaw * _degrees, -pitch * _degrees, 0f);
 
         /// <summary>An angle in degrees, from -180 to 180.</summary>
         private static float Wrap(float degrees)

@@ -4,7 +4,7 @@ namespace Vertex.Physics
 {
     /// <summary>
     /// A <see cref="Rigidbody"/> for a 2D game: it only moves across the X-Y plane (the picture a 2D camera, looking
-    /// along -Z, sees) and only turns about Z, so it never tips out of the picture. Lock rotation about Z too to keep
+    /// along +Z, sees) and only turns about Z, so it never tips out of the picture. Lock rotation about Z too to keep
     /// it upright, as a platformer's player should be. Give it a 2D collider: a <see cref="BoxCollider2D"/>,
     /// <see cref="CircleCollider2D"/> or <see cref="CapsuleCollider2D"/>. Gravity pulls down Y, as in 3D.
     /// </summary>

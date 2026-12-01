@@ -41,7 +41,7 @@ namespace Vertex.Editor.Graphs
             lighting.CloudCover = 0.2f;
 
             var sun = new GameObject("Sun", _scene);
-            sun.Transform.EulerAngles = new Vector3(-40f, 35f, 0f);
+            sun.Transform.EulerAngles = new Vector3(40f, -35f, 0f);
             sun.AddComponent<Light>().Intensity = 2.2f;
 
             _pivot = new GameObject("Shape", _scene);
@@ -62,8 +62,8 @@ namespace Vertex.Editor.Graphs
             ball.AddComponent<MeshRenderer>(r => { r.Mesh = Primitives.Sphere; r.Material = new Material(new Color(0.9f, 0.35f, 0.25f)) { Roughness = 0.3f }; });
             var block = new GameObject("Block", _scene);
             block.Transform.Parent = _stage.Transform;
-            block.Transform.Position = new Vector3(0.7f, -0.1f, -0.4f);
-            block.Transform.EulerAngles = new Vector3(0f, 30f, 0f);
+            block.Transform.Position = new Vector3(0.7f, -0.1f, 0.4f);
+            block.Transform.EulerAngles = new Vector3(0f, -30f, 0f);
             block.AddComponent<MeshRenderer>(r => { r.Mesh = Primitives.Cube; r.Material = new Material(new Color(0.3f, 0.55f, 0.9f)); });
 
             var camera = new GameObject("Camera", _scene);
@@ -92,18 +92,18 @@ namespace Vertex.Editor.Graphs
             if (Shape == PreviewShape.Plane)
             {
                 // Flat on, facing the camera.
-                _pivot.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f);
+                _pivot.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2f);
                 _pivot.Transform.Scale = new Vector3(1.4f);
             }
             else
             {
-                _pivot.Transform.Rotation = Quaternion.CreateFromYawPitchRoll(_angles.Y * MathF.PI / 180f, _angles.X * MathF.PI / 180f, 0f);
+                _pivot.Transform.Rotation = Quaternion.CreateFromYawPitchRoll(-_angles.Y * MathF.PI / 180f, -_angles.X * MathF.PI / 180f, 0f);
                 _pivot.Transform.Scale = new Vector3(Shape == PreviewShape.Cube ? 0.85f : 1f);
             }
 
             Transform eye = _camera.Transform;
-            eye.Position = surface ? new Vector3(0f, 0f, 3f) : new Vector3(0f, 1.1f, 4.2f);
-            eye.EulerAngles = surface ? Vector3.Zero : new Vector3(-14f, 0f, 0f);
+            eye.Position = surface ? new Vector3(0f, 0f, -3f) : new Vector3(0f, 1.1f, -4.2f);
+            eye.EulerAngles = surface ? Vector3.Zero : new Vector3(14f, 0f, 0f);
             _scene.ApplyChanges();
             return new RenderView(_camera, _texture, Scene: _scene);
         }

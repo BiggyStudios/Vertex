@@ -49,8 +49,8 @@
         </ol>
         <p>Use <kbd>W</kbd>, <kbd>E</kbd> and <kbd>R</kbd> to move, rotate and scale in the scene, and hold <kbd>Ctrl</kbd> while dragging to snap.</p>
         <h3>Spawn points</h3>
-        <p>Where the players start: make two empties, <em>Spawn A</em> at 0, 0, 15 and <em>Spawn B</em> at 0, 0, −15 with <strong>Rotation</strong> 0, 180, 0. Give each a <strong>Spawn Point</strong> component. The first player starts at the first one, the second at the next, and after dying each comes back at the one furthest from the other player.</p>
-        <div class="note tip"><p>Forwards is −Z. A spawn point with no rotation faces −Z, which is towards the middle from Spawn A. That's why Spawn B is turned round.</p></div>
+        <p>Where the players start: make two empties, <em>Spawn A</em> at 0, 0, −15 and <em>Spawn B</em> at 0, 0, 15 with <strong>Rotation</strong> 0, 180, 0. Give each a <strong>Spawn Point</strong> component. The first player starts at the first one, the second at the next, and after dying each comes back at the one furthest from the other player.</p>
+        <div class="note tip"><p>Forwards is +Z, as in Unity. A spawn point with no rotation faces +Z, which is towards the middle from Spawn A. That's why Spawn B is turned round.</p></div>
     </section>
 
     <!-- ------------------------------------------------------------ -->
@@ -66,8 +66,8 @@
                 </ul></li>
             <li>A body to see: a cube under Player named <em>Body</em>, at 0, 0.9, 0, scaled 0.8, 1.8, 0.8, in a bright colour. No collider: the Character Controller is the player's shape.</li>
             <li>Eyes: an empty under Player named <em>Head</em>, at 0, 1.6, 0, with a <strong>Camera</strong> (Field Of View 75). Other players' cameras are switched off by themselves, so you only ever see through your own.</li>
-            <li>A gun in view: a small dark cube under Head named <em>Gun</em>, at 0.2, −0.17, −0.4, scaled 0.05, 0.065, 0.32.</li>
-            <li>A muzzle flash: an empty under Head named <em>Muzzle Flash</em>, at 0.2, −0.15, −0.58, with a <strong>Particle System</strong>. Turn <strong>Emitting</strong> and <strong>Loop</strong> off, set <strong>Rate</strong> to 0, <strong>Burst</strong> to 10 and <strong>Duration</strong> to 0.1; <strong>Direction</strong> 0, 0, −1; short <strong>Lifetime</strong> (0.04 to 0.09), <strong>Look</strong> Spark, some <strong>Glow</strong>, and <strong>Local Space</strong> on. Selected, it plays in the scene view as you change it. It's set up so each shot plays it once.</li>
+            <li>A gun in view: a small dark cube under Head named <em>Gun</em>, at 0.2, −0.17, 0.4, scaled 0.05, 0.065, 0.32.</li>
+            <li>A muzzle flash: an empty under Head named <em>Muzzle Flash</em>, at 0.2, −0.15, 0.58, with a <strong>Particle System</strong>. Turn <strong>Emitting</strong> and <strong>Loop</strong> off, set <strong>Rate</strong> to 0, <strong>Burst</strong> to 10 and <strong>Duration</strong> to 0.1; <strong>Direction</strong> 0, 0, 1; short <strong>Lifetime</strong> (0.04 to 0.09), <strong>Look</strong> Spark, some <strong>Glow</strong>, and <strong>Local Space</strong> on. Selected, it plays in the scene view as you change it. It's set up so each shot plays it once.</li>
         </ol>
         <h3>Make it a prefab</h3>
         <p>Make an <code>Assets/Prefabs</code> folder (right-click in Assets › New Folder), then drag <em>Player</em> from the outliner into it. That makes <code>Player.prefab</code>, a reusable copy. Then delete the Player from the scene: the network manager makes one for each player when the game starts.</p>

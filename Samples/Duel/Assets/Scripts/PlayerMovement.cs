@@ -48,8 +48,8 @@ namespace Duel
             Vector2 mouse = InputSystem.MouseDelta * MouseSensitivity;
 
             // Turning left and right turns the whole player; looking up and down only tips the head.
-            Transform.EulerAngles += new Vector3(0f, -mouse.X, 0f);
-            _pitch = Math.Clamp(_pitch - mouse.Y, -85f, 85f);
+            Transform.EulerAngles += new Vector3(0f, mouse.X, 0f);
+            _pitch = Math.Clamp(_pitch + mouse.Y, -85f, 85f);
             if (Head != null) Head.Transform.EulerAngles = new Vector3(_pitch, 0f, 0f);
         }
 

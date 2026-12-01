@@ -13,7 +13,7 @@ namespace Vertex.Editor
 
             var sun = new GameObject("Sun", scene);
             sun.AddComponent<Light>().Intensity = 1.1f;
-            sun.Transform.EulerAngles = new Vector3(-48f, 35f, 0f);
+            sun.Transform.EulerAngles = new Vector3(48f, -35f, 0f);
 
             var floor = new GameObject("Floor", scene);
             floor.Transform.Scale = new Vector3(40f, 1f, 40f);
@@ -34,14 +34,14 @@ namespace Vertex.Editor
             }
 
             Shape("Cube", Primitives.Cube, new Vector3(-2f, 0.5f, 0f), Color.FromBytes(226, 109, 90));
-            GameObject sphere = Shape("Sphere", Primitives.Sphere, new Vector3(0.5f, 0.5f, 1.5f), Color.FromBytes(84, 150, 230), roughness: 0.2f);
+            GameObject sphere = Shape("Sphere", Primitives.Sphere, new Vector3(0.5f, 0.5f, -1.5f), Color.FromBytes(84, 150, 230), roughness: 0.2f);
             sphere.Transform.Scale = new Vector3(1f);
-            GameObject tower = Shape("Tower", Primitives.Cube, new Vector3(2.5f, 1.5f, -1.5f), Color.FromBytes(230, 190, 90), roughness: 0.35f, metallic: 1f);
+            GameObject tower = Shape("Tower", Primitives.Cube, new Vector3(2.5f, 1.5f, 1.5f), Color.FromBytes(230, 190, 90), roughness: 0.35f, metallic: 1f);
             tower.Transform.Scale = new Vector3(1f, 3f, 1f);
-            tower.Transform.EulerAngles = new Vector3(0f, 25f, 0f);
+            tower.Transform.EulerAngles = new Vector3(0f, -25f, 0f);
 
             var lamp = new GameObject("Lamp", scene);
-            lamp.Transform.Position = new Vector3(-0.5f, 2.2f, -2f);
+            lamp.Transform.Position = new Vector3(-0.5f, 2.2f, 2f);
             Light light = lamp.AddComponent<Light>();
             light.Type = LightType.Point;
             light.Color = Color.FromBytes(255, 170, 90);
@@ -50,8 +50,8 @@ namespace Vertex.Editor
             light.CastShadows = false;
 
             var camera = new GameObject("Main Camera", scene);
-            camera.Transform.Position = new Vector3(0f, 3f, 9f);
-            camera.Transform.EulerAngles = new Vector3(-15f, 0f, 0f);
+            camera.Transform.Position = new Vector3(0f, 3f, -9f);
+            camera.Transform.EulerAngles = new Vector3(15f, 0f, 0f);
             camera.AddComponent<Camera>();
 
             context.SceneName = "Starter Scene";

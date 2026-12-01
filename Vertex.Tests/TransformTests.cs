@@ -12,13 +12,13 @@ namespace Vertex.Tests
         {
             var parent = new GameObject();
             parent.Transform.Position = new Vector3(10f, 0f, 0f);
-            parent.Transform.EulerAngles = new Vector3(0f, 90f, 0f);
+            parent.Transform.EulerAngles = new Vector3(0f, -90f, 0f);
 
             var child = new GameObject();
             child.Transform.Parent = parent.Transform;
-            child.Transform.Position = new Vector3(0f, 0f, -1f);
+            child.Transform.Position = new Vector3(0f, 0f, 1f);
 
-            // Forward is -Z; turned 90 degrees left (about +Y), the parent's forward is -X.
+            // Forward is +Z; turned 90 degrees left (a negative turn about +Y), the parent's forward is -X.
             AssertClose(new Vector3(9f, 0f, 0f), child.Transform.WorldPosition);
             AssertClose(-Vector3.UnitX, child.Transform.Forward);
         }
@@ -27,15 +27,15 @@ namespace Vertex.Tests
         public void Setting_world_position_under_a_parent_lands_there()
         {
             var parent = new GameObject();
-            parent.Transform.Position = new Vector3(3f, 2f, 1f);
-            parent.Transform.EulerAngles = new Vector3(20f, 45f, 0f);
+            parent.Transform.Position = new Vector3(3f, 2f, -1f);
+            parent.Transform.EulerAngles = new Vector3(-20f, -45f, 0f);
             parent.Transform.Scale = new Vector3(2f);
 
             var child = new GameObject();
             child.Transform.Parent = parent.Transform;
-            child.Transform.WorldPosition = new Vector3(-5f, 7f, 4f);
+            child.Transform.WorldPosition = new Vector3(-5f, 7f, -4f);
 
-            AssertClose(new Vector3(-5f, 7f, 4f), child.Transform.WorldPosition);
+            AssertClose(new Vector3(-5f, 7f, -4f), child.Transform.WorldPosition);
         }
 
         [Fact]
@@ -75,10 +75,10 @@ namespace Vertex.Tests
             AssertClose(new Vector3(1f, 5f, 0f), leaf.Transform.WorldPosition);
             Assert.NotEqual(version, leaf.Transform.Version);
 
-            middle.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
-            AssertClose(new Vector3(0f, 5f, -1f), leaf.Transform.WorldPosition);
+            middle.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2f);
+            AssertClose(new Vector3(0f, 5f, 1f), leaf.Transform.WorldPosition);
             middle.Transform.Scale = new Vector3(2f);
-            AssertClose(new Vector3(0f, 5f, -2f), leaf.Transform.WorldPosition);
+            AssertClose(new Vector3(0f, 5f, 2f), leaf.Transform.WorldPosition);
             AssertClose(new Vector3(2f), leaf.Transform.WorldScale);
 
             // Moved under another parent, it's where that one puts it.

@@ -82,6 +82,7 @@ namespace Vertex.Audio.OpenAL
             {
                 SpatialSettings spatial = placement.Spatial.Clamped();
                 _al.SetSourceProperty(voice, SourceBoolean.SourceRelative, false);
+                world = ToOpenAL(world);
                 _al.SetSourceProperty(voice, SourceVector3.Position, world.X, world.Y, world.Z);
                 _al.SetSourceProperty(voice, SourceFloat.ReferenceDistance, spatial.FullVolumeDistance);
                 _al.SetSourceProperty(voice, SourceFloat.MaxDistance, spatial.MaxDistance);
@@ -93,13 +94,13 @@ namespace Vertex.Audio.OpenAL
                 }
 
                 // A cone all round is no cone: OpenAL takes a voice with no direction as sounding the same every way.
-                Vector3 facing = spatial.ConeAngle >= 360f || placement.Forward == Vector3.Zero ? Vector3.Zero : Vector3.Normalize(placement.Forward);
+                Vector3 facing = spatial.ConeAngle >= 360f || placement.Forward == Vector3.Zero ? Vector3.Zero : ToOpenAL(Vector3.Normalize(placement.Forward));
                 _al.SetSourceProperty(voice, SourceVector3.Direction, facing.X, facing.Y, facing.Z);
                 _al.SetSourceProperty(voice, SourceFloat.ConeInnerAngle, spatial.ConeAngle);
                 _al.SetSourceProperty(voice, SourceFloat.ConeOuterAngle, spatial.OuterConeAngle);
                 _al.SetSourceProperty(voice, SourceFloat.ConeOuterGain, spatial.OuterConeVolume);
 
-                Vector3 velocity = (placement.Velocity - _listenerVelocity) * spatial.Doppler;
+                Vector3 velocity = ToOpenAL((placement.Velocity - _listenerVelocity) * spatial.Doppler);
                 _al.SetSourceProperty(voice, SourceVector3.Velocity, velocity.X, velocity.Y, velocity.Z);
             }
             else
@@ -157,9 +158,18 @@ namespace Vertex.Audio.OpenAL
             foreach (uint voice in _voices) _al.SourceStop(voice);
         }
 
+        /// <summary>
+        /// A point or direction in the world as OpenAL takes it. Its axes are the other way round from Vertex's (its -Z is
+        /// ahead with +X to the right; Vertex's +Z is), so Z is turned round, or the left and right ears would swap.
+        /// </summary>
+        private static Vector3 ToOpenAL(Vector3 v) => new(v.X, v.Y, -v.Z);
+
         public void SetListener(Vector3 position, Vector3 forward, Vector3 up, Vector3 velocity)
         {
             _listenerVelocity = velocity;
+            position = ToOpenAL(position);
+            forward = ToOpenAL(forward);
+            up = ToOpenAL(up);
             _al.SetListenerProperty(ListenerVector3.Position, position.X, position.Y, position.Z);
 
             float* orientation = stackalloc float[6] { forward.X, forward.Y, forward.Z, up.X, up.Y, up.Z };

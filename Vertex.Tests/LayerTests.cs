@@ -170,7 +170,7 @@ namespace Vertex.Tests
             var hidden = new GameObject("Hidden") { Layer = 8 };
             hidden.AddComponent<MeshRenderer>().Mesh = Primitives.Cube;
             var eye = new GameObject("Camera");
-            eye.Transform.Position = new Vector3(0f, 0f, 5f);
+            eye.Transform.Position = new Vector3(0f, 0f, -5f);
             Camera camera = eye.AddComponent<Camera>();
             Scene.Active.Update();
 

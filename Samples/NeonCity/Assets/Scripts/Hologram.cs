@@ -23,7 +23,7 @@ namespace NeonCity
         protected override void Update()
         {
             Transform.Position = _home + new Vector3(0f, MathF.Sin(Time.TotalTime * 1.3f) * Bob, 0f);
-            Transform.EulerAngles = new Vector3(0f, Time.TotalTime * Spin % 360f, 0f);
+            Transform.EulerAngles = new Vector3(0f, -(Time.TotalTime * Spin % 360f), 0f);
         }
     }
 }

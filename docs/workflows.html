@@ -36,11 +36,11 @@ public class BobbingGame : Game
     {
         var sun = new GameObject("Sun");
         sun.AddComponent&lt;Light&gt;();
-        sun.Transform.EulerAngles = new Vector3(-50f, 30f, 0f);
+        sun.Transform.EulerAngles = new Vector3(50f, -30f, 0f);
 
         var camera = new GameObject("Camera");
         camera.AddComponent&lt;Camera&gt;();
-        camera.Transform.Position = new Vector3(0f, 1f, 6f);
+        camera.Transform.Position = new Vector3(0f, 1f, -6f);
 
         GameObject.CreatePlane(Vector3.Zero, size: 20f);
         GameObject cube = GameObject.CreateCube(new Vector3(0f, 1f, 0f), Color.Orange);

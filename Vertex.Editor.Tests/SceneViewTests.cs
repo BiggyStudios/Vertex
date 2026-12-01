@@ -188,13 +188,13 @@ namespace Vertex.Editor.Tests
             camera.Set2D(true);
             Assert.True(camera.Is2D);
             Assert.Equal(CameraProjection.Orthographic, camera.Camera.Projection);
-            Assert.True(Vector3.Distance(camera.Forward, -Vector3.UnitZ) < 1e-4f);
+            Assert.True(Vector3.Distance(camera.Forward, Vector3.UnitZ) < 1e-4f);
             Assert.Equal(0f, camera.Pivot.Z);
 
-            // Rays go straight along -Z, from where they cross the screen.
+            // Rays go straight along +Z, from where they cross the screen.
             (Vector3 leftOrigin, Vector3 leftDirection) = camera.Ray(new Vector2(0f, 0.5f), 16f / 9f);
             (Vector3 rightOrigin, Vector3 rightDirection) = camera.Ray(new Vector2(1f, 0.5f), 16f / 9f);
-            Assert.True(Vector3.Distance(leftDirection, -Vector3.UnitZ) < 1e-4f && Vector3.Distance(rightDirection, -Vector3.UnitZ) < 1e-4f);
+            Assert.True(Vector3.Distance(leftDirection, Vector3.UnitZ) < 1e-4f && Vector3.Distance(rightDirection, Vector3.UnitZ) < 1e-4f);
             Assert.Equal(2f * camera.Camera.OrthographicSize * 16f / 9f, rightOrigin.X - leftOrigin.X, 0.01f);
 
             // Zooming in shows less; there's no turning.
@@ -204,7 +204,7 @@ namespace Vertex.Editor.Tests
             camera.Orbit(30f, 30f);
             for (int i = 0; i < 120; i++) camera.Update(1f / 60f);
             Assert.True(camera.Camera.OrthographicSize < size * 0.7f);
-            Assert.True(Vector3.Distance(camera.Forward, -Vector3.UnitZ) < 1e-4f);
+            Assert.True(Vector3.Distance(camera.Forward, Vector3.UnitZ) < 1e-4f);
 
             // Remembered, and back to 3D turned as before.
             EditorCamera.Placement placement = camera.Remember();

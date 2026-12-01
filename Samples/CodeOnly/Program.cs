@@ -25,7 +25,7 @@ public class CoinGame : Game
         // Light and ground.
         var sun = new GameObject("Sun");
         sun.AddComponent<Light>();
-        sun.Transform.EulerAngles = new Vector3(-50f, 30f, 0f);
+        sun.Transform.EulerAngles = new Vector3(50f, -30f, 0f);
         GameObject.CreatePlane(Vector3.Zero, size: 30f, color: new Color(0.35f, 0.55f, 0.35f), name: "Ground");
 
         // Low walls round the edge, so the ball stays in.
@@ -90,7 +90,7 @@ public class Roller : Component
     {
         float forward = (InputSystem.GetKey(Key.W) ? 1f : 0f) - (InputSystem.GetKey(Key.S) ? 1f : 0f);
         float right = (InputSystem.GetKey(Key.D) ? 1f : 0f) - (InputSystem.GetKey(Key.A) ? 1f : 0f);
-        GetComponent<Rigidbody>()?.AddForce(new Vector3(right, 0f, -forward) * Push);
+        GetComponent<Rigidbody>()?.AddForce(new Vector3(right, 0f, forward) * Push);
     }
 }
 
@@ -98,7 +98,7 @@ public class Roller : Component
 public class Follow : Component
 {
     public GameObject? Target { get; set; }
-    public Vector3 Offset { get; set; } = new(0f, 8f, 10f);
+    public Vector3 Offset { get; set; } = new(0f, 8f, -10f);
 
     protected override void Update()
     {

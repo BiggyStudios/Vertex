@@ -4,7 +4,7 @@ namespace Vertex
 {
     /// <summary>
     /// Position, rotation and scale of a GameObject, relative to its parent (or the world if it has none).
-    /// Right-handed coordinates: +X right, +Y up, -Z forward.
+    /// Left-handed coordinates, as in Unity: +X right, +Y up, +Z forward.
     /// </summary>
     public class Transform
     {
@@ -166,7 +166,8 @@ namespace Vertex
         }
 
         /// <summary>
-        /// The rotation as euler angles in degrees (X = pitch, Y = yaw, Z = roll), applied roll first, then pitch, then yaw.
+        /// The rotation as euler angles in degrees (X = pitch, Y = yaw, Z = roll), applied roll first, then pitch, then yaw,
+        /// as in Unity: a positive pitch tips forward and down, a positive yaw turns right.
         /// Reading gives pitch from -90 to 90 and yaw and roll from -180 to 180, which may differ from the angles set but
         /// turn the same way.
         /// </summary>
@@ -233,8 +234,13 @@ namespace Vertex
             }
         }
 
-        public Vector3 Forward => Vector3.Transform(-Vector3.UnitZ, WorldRotation);
+        /// <summary>Which way it faces in the world: its +Z, as in Unity. A camera looks this way.</summary>
+        public Vector3 Forward => Vector3.Transform(Vector3.UnitZ, WorldRotation);
+
+        /// <summary>Its right in the world: its +X.</summary>
         public Vector3 Right => Vector3.Transform(Vector3.UnitX, WorldRotation);
+
+        /// <summary>Its up in the world: its +Y.</summary>
         public Vector3 Up => Vector3.Transform(Vector3.UnitY, WorldRotation);
 
         public void Translate(Vector3 offset) => Position += offset;
@@ -251,9 +257,7 @@ namespace Vertex
             Vector3 position = WorldPosition;
             if (Vector3.DistanceSquared(position, target) < 1e-8f) return;
 
-            Matrix4x4 view = Matrix4x4.CreateLookAt(position, target, worldUp ?? Vector3.UnitY);
-            Matrix4x4.Invert(view, out Matrix4x4 world);
-            Quaternion worldRotation = Quaternion.CreateFromRotationMatrix(world);
+            Quaternion worldRotation = MathHelper.LookRotation(target - position, worldUp ?? Vector3.UnitY);
 
             Rotation = _parent == null
                 ? worldRotation

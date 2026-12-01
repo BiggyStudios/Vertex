@@ -43,7 +43,7 @@ namespace Vertex.Rendering
             AddQuad(vertices, indices, Vector3.UnitZ, Vector3.UnitX, 0.5f, Vector2.One, Vector2.One);
             AddQuad(vertices, indices, -Vector3.UnitZ, -Vector3.UnitX, 0.5f, Vector2.One, Vector2.One);
 
-            return new Mesh(vertices.ToArray(), indices.ToArray());
+            return Mirrored(vertices, indices);
         }
 
         /// <summary>
@@ -63,7 +63,7 @@ namespace Vertex.Rendering
             AddBoxFace(Vector3.UnitZ, Vector3.UnitX, size.Z, new Vector2(size.X, size.Y));
             AddBoxFace(-Vector3.UnitZ, -Vector3.UnitX, size.Z, new Vector2(size.X, size.Y));
 
-            return new Mesh(vertices.ToArray(), indices.ToArray());
+            return Mirrored(vertices, indices);
 
             void AddBoxFace(Vector3 normal, Vector3 right, float depth, Vector2 faceSize)
             {
@@ -206,7 +206,7 @@ namespace Vertex.Rendering
 
             AddQuad(vertices, indices, Vector3.UnitY, Vector3.UnitX, 0f, Vector2.One, new Vector2(uvScale));
 
-            return new Mesh(vertices.ToArray(), indices.ToArray());
+            return Mirrored(vertices, indices);
         }
 
         public static Mesh CreateSphere(int segments = 32, int rings = 16)
@@ -239,7 +239,25 @@ namespace Vertex.Rendering
                 }
             }
 
-            return new Mesh(vertices.ToArray(), indices.ToArray());
+            return Mirrored(vertices, indices);
+        }
+
+        /// <summary>
+        /// The mesh turned front to back (Z the other way, triangles wound the other way round), so pictures on these
+        /// shapes read the right way round from outside, with +Z forward.
+        /// </summary>
+        private static Mesh Mirrored(List<MeshVertex> vertices, List<uint> indices)
+        {
+            MeshVertex[] mirrored = vertices.ToArray();
+            for (int i = 0; i < mirrored.Length; i++)
+            {
+                mirrored[i].Position.Z = -mirrored[i].Position.Z;
+                mirrored[i].Normal.Z = -mirrored[i].Normal.Z;
+            }
+
+            uint[] wound = indices.ToArray();
+            for (int i = 0; i + 2 < wound.Length; i += 3) (wound[i + 1], wound[i + 2]) = (wound[i + 2], wound[i + 1]);
+            return new Mesh(mirrored, wound);
         }
 
         /// <summary>

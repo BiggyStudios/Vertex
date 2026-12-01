@@ -14,7 +14,7 @@ namespace Vertex.Tests
         {
             _renderer = new Renderer(_backend);
             _renderer.Resize(640, 360);
-            new GameObject("Camera").AddComponent<Camera>().Transform.Position = new Vector3(0f, 1f, 10f);
+            new GameObject("Camera").AddComponent<Camera>().Transform.Position = new Vector3(0f, 1f, -10f);
         }
 
         private void Frame(int count = 1)
@@ -52,15 +52,15 @@ namespace Vertex.Tests
         [Fact]
         public void A_probe_takes_six_pictures_of_the_static_meshes_round_it_and_the_view_reflects_it()
         {
-            MeshRenderer wall = AddMesh("Wall", new Vector3(0f, 0f, -3f), isStatic: true);
-            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, 3f), isStatic: false);
+            MeshRenderer wall = AddMesh("Wall", new Vector3(0f, 0f, 3f), isStatic: true);
+            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, -3f), isStatic: false);
             AddProbe(Vector3.Zero, 10f);
 
             Frame();
 
             Assert.Equal([0, 1, 2, 3, 4, 5], _backend.ProbeFaces.Select(f => f.Face));
             for (int face = 0; face < 6; face++) Assert.Equal(ReflectionProbes.Faces[face].Forward, _backend.ProbeFaces[face].Forward, new VectorClose());
-            Assert.True(Shows(_backend.ProbeFaces[4].Draws, wall), "The wall is ahead, down -Z.");
+            Assert.True(Shows(_backend.ProbeFaces[4].Draws, wall), "The wall is ahead, down +Z.");
             Assert.DoesNotContain(_backend.ProbeFaces, f => Shows(f.Draws, crate));
 
             ReflectionProbeData seen = Assert.Single(_backend.LastProbes);
@@ -76,8 +76,8 @@ namespace Vertex.Tests
         [Fact]
         public void A_static_probe_is_taken_again_when_what_it_shows_changes_but_not_for_things_that_move()
         {
-            MeshRenderer wall = AddMesh("Wall", new Vector3(0f, 0f, -3f), isStatic: true);
-            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, 3f), isStatic: false);
+            MeshRenderer wall = AddMesh("Wall", new Vector3(0f, 0f, 3f), isStatic: true);
+            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, -3f), isStatic: false);
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.Type = LightType.Directional;
             AddProbe(Vector3.Zero, 10f);
@@ -118,7 +118,7 @@ namespace Vertex.Tests
         [Fact]
         public void A_realtime_probe_is_taken_every_frame_with_everything_in_it()
         {
-            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, -3f), isStatic: false);
+            MeshRenderer crate = AddMesh("Crate", new Vector3(0f, 0f, 3f), isStatic: false);
             AddProbe(Vector3.Zero, 10f, ReflectionProbeMode.Realtime);
 
             Frame(3);
@@ -132,7 +132,7 @@ namespace Vertex.Tests
         {
             AddProbe(Vector3.Zero, 40f);
             AddProbe(Vector3.Zero, 4f);
-            AddProbe(new Vector3(0f, 0f, 200f), 4f);
+            AddProbe(new Vector3(0f, 0f, -200f), 4f);
 
             Frame();
             Assert.Equal(6, _backend.ProbeFaces.Count);
@@ -148,7 +148,7 @@ namespace Vertex.Tests
         [Fact]
         public void Only_the_nearest_probes_get_pictures()
         {
-            for (int i = 0; i < ReflectionProbes.MaxProbes + 4; i++) AddProbe(new Vector3(0f, 0f, 8f - i * 3f), 2f);
+            for (int i = 0; i < ReflectionProbes.MaxProbes + 4; i++) AddProbe(new Vector3(0f, 0f, -(8f - i * 3f)), 2f);
 
             Frame(ReflectionProbes.MaxProbes + 4);
 
@@ -173,8 +173,8 @@ namespace Vertex.Tests
         }
 
         /// <summary>
-        /// Each face's picture, taken as an ordinary camera sees (top row first), is where the GPU looks when the shaders
-        /// look up a direction with z turned round (Vulkan's cube map rules, from the spec's table).
+        /// Each face's picture, taken as a camera sees (top row first, +X to the right), is where the GPU looks when the
+        /// shaders look up a direction (Vulkan's cube map rules, from the spec's table).
         /// </summary>
         [Fact]
         public void Each_face_is_where_the_shaders_look_it_up()
@@ -182,13 +182,11 @@ namespace Vertex.Tests
             for (int face = 0; face < 6; face++)
             {
                 (Vector3 forward, Vector3 up) = ReflectionProbes.Faces[face];
-                Vector3 right = Vector3.Cross(forward, up);
+                Vector3 right = Vector3.Cross(up, forward);
                 foreach ((float across, float upwards) in new[] { (0f, 0f), (0.6f, 0.2f), (-0.5f, -0.7f), (0.9f, -0.9f) })
                 {
                     Vector3 d = forward + right * across + up * upwards;
-                    var c = new Vector3(d.X, d.Y, -d.Z);
-
-                    (int chosen, float sc, float tc, float ma) = Major(c);
+                    (int chosen, float sc, float tc, float ma) = Major(d);
                     Assert.Equal(face, chosen);
                     Assert.Equal((across + 1f) * 0.5f, (sc / ma + 1f) * 0.5f, 1e-5f);
                     Assert.Equal((1f - upwards) * 0.5f, (tc / ma + 1f) * 0.5f, 1e-5f);

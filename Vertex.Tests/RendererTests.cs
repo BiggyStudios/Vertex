@@ -117,11 +117,11 @@ namespace Vertex.Tests
             renderer.Resize(1280, 720);
 
             AddCube();
-            AddCamera("Player", new Vector3(0f, 0f, 5f));
+            AddCamera("Player", new Vector3(0f, 0f, -5f));
             var minimap = new RenderTexture(256, 128);
             Camera map = AddCamera("Minimap", new Vector3(0f, 20f, 0f));
             map.Target = minimap;
-            map.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+            map.Transform.EulerAngles = new Vector3(90f, 0f, 0f);
             Scene.Active.Update();
 
             // Something on the 2D layer, as a HUD would have.

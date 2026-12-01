@@ -263,7 +263,7 @@ namespace Vertex.Tests
             tree.SetVariable("Target", player);
 
             RunFrames(_loop, 60 * 2);
-            player.Transform.Position = new Vector3(6f, 0f, 8f);
+            player.Transform.Position = new Vector3(6f, 0f, -8f);
             RunFrames(_loop, 60 * 4);
 
             float apart = Vector3.Distance(guard.Transform.WorldPosition, player.Transform.WorldPosition);
@@ -285,7 +285,7 @@ namespace Vertex.Tests
             body.Transform.Position = new Vector3(0f, 0.9f, 0f);
             body.AddComponent<BoxCollider>().Size = new Vector3(0.6f, 1.8f, 0.6f);
             var player = new GameObject("Player");
-            player.Transform.Position = new Vector3(0f, 0f, -6f);
+            player.Transform.Position = new Vector3(0f, 0f, 6f);
             player.AddComponent<BoxCollider>().Size = new Vector3(0.6f, 1.8f, 0.6f);
 
             BehaviorTree tree = Run(guard);
@@ -294,7 +294,7 @@ namespace Vertex.Tests
             Assert.Equal(BehaviorStatus.Success, tree.Status);
 
             var wall = new GameObject("Wall");
-            wall.Transform.Position = new Vector3(0f, 1.5f, -3f);
+            wall.Transform.Position = new Vector3(0f, 1.5f, 3f);
             wall.AddComponent<BoxCollider>().Size = new Vector3(4f, 3f, 0.5f);
             RunFrames(_loop, 3);
             Assert.Equal(BehaviorStatus.Failure, tree.Status);
@@ -305,7 +305,7 @@ namespace Vertex.Tests
         {
             Floor();
             var route = new GameObject("Route");
-            foreach (Vector3 point in (Vector3[])[new(4f, 0f, 0f), new(4f, 0f, 4f), new(0f, 0f, 4f)])
+            foreach (Vector3 point in (Vector3[])[new(4f, 0f, 0f), new(4f, 0f, -4f), new(0f, 0f, -4f)])
             {
                 var waypoint = new GameObject("Point");
                 waypoint.Transform.Parent = route.Transform;
@@ -338,9 +338,9 @@ namespace Vertex.Tests
             Floor();
             Graph starter = BehaviorNodes.Starter();
             var player = new GameObject("Player");
-            player.Transform.Position = new Vector3(0f, 0f, -10f);
+            player.Transform.Position = new Vector3(0f, 0f, 10f);
 
-            // Facing away from the player (forward is -z, the player's behind it at +z later).
+            // Facing the player (forward is +z), who later goes behind it, to -z.
             GameObject guard = Walker(new Vector3(0f, 0f, 0f));
             BehaviorTree tree = guard.AddComponent<BehaviorTree>();
             tree.Tree = starter;
@@ -351,9 +351,9 @@ namespace Vertex.Tests
             Assert.True(apart < 2f, $"It sees the player in front of it and goes to them: {apart} away");
 
             // Out of sight behind a wall, far off: it goes back to wandering round where it started.
-            player.Transform.Position = new Vector3(0f, 0f, 14f);
+            player.Transform.Position = new Vector3(0f, 0f, -14f);
             var wall = new GameObject("Wall");
-            wall.Transform.Position = new Vector3(0f, 1.5f, 12f);
+            wall.Transform.Position = new Vector3(0f, 1.5f, -12f);
             wall.AddComponent<BoxCollider>().Size = new Vector3(8f, 3f, 0.5f);
             RunFrames(_loop, 60 * 6);
             Assert.Contains(tree.Instance!.Running, n => n.Type == BehaviorNodes.Wander || n.Type == BehaviorNodes.Wait);

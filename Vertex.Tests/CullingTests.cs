@@ -15,7 +15,7 @@ namespace Vertex.Tests
             _renderer = new Renderer(_backend);
             _renderer.Resize(1280, 720);
 
-            // Looking along -Z from just above the ground.
+            // Looking along +Z from just above the ground.
             var camera = new GameObject("Camera");
             camera.Transform.Position = new Vector3(0f, 2f, 0f);
             camera.AddComponent<Camera>();
@@ -34,7 +34,7 @@ namespace Vertex.Tests
         {
             var sun = new GameObject("Sun");
             sun.AddComponent<Light>();
-            sun.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+            sun.Transform.EulerAngles = new Vector3(90f, 0f, 0f);
         }
 
         private List<string> Drawn() => _backend.LastDraws.Select(draw => Scene.Active.FindComponents<MeshRenderer>()
@@ -56,10 +56,10 @@ namespace Vertex.Tests
         [Fact]
         public void Only_what_the_camera_can_see_is_drawn()
         {
-            AddBox("Ahead", new Vector3(0f, 1f, -10f));
-            AddBox("Behind", new Vector3(0f, 1f, 10f));
-            AddBox("Far to the side", new Vector3(200f, 1f, -10f));
-            AddBox("Past the far plane", new Vector3(0f, 1f, -5000f));
+            AddBox("Ahead", new Vector3(0f, 1f, 10f));
+            AddBox("Behind", new Vector3(0f, 1f, -10f));
+            AddBox("Far to the side", new Vector3(200f, 1f, 10f));
+            AddBox("Past the far plane", new Vector3(0f, 1f, 5000f));
 
             Render();
 
@@ -72,7 +72,7 @@ namespace Vertex.Tests
         public void Something_only_partly_in_view_is_still_drawn()
         {
             // Its middle is out of view to the right, but it's long enough to reach in.
-            AddBox("Long", new Vector3(30f, 1f, -10f), new Vector3(60f, 1f, 1f));
+            AddBox("Long", new Vector3(30f, 1f, 10f), new Vector3(60f, 1f, 1f));
 
             Render();
 
@@ -83,11 +83,11 @@ namespace Vertex.Tests
         public void Things_out_of_view_still_cast_shadows_into_it_but_only_into_cascades_they_reach()
         {
             AddSun();
-            AddBox("Ground", new Vector3(0f, -0.5f, -20f), new Vector3(40f, 1f, 40f));
+            AddBox("Ground", new Vector3(0f, -0.5f, 20f), new Vector3(40f, 1f, 40f));
             // Overhead, above the top of the view, with its shadow falling straight down onto the ground in view.
-            AddBox("Overhead", new Vector3(0f, 40f, -10f));
+            AddBox("Overhead", new Vector3(0f, 40f, 10f));
             // Far off and out of view, too far to shadow anything seen.
-            AddBox("Far away", new Vector3(0f, 1f, 3000f));
+            AddBox("Far away", new Vector3(0f, 1f, -3000f));
 
             Render();
 
@@ -95,8 +95,8 @@ namespace Vertex.Tests
 
             List<List<DrawCall>> casters = _backend.LastShadowCasters;
             Assert.NotEmpty(casters);
-            Assert.Contains(casters, cascade => cascade.Any(draw => draw.WorldMatrix.Translation == new Vector3(0f, 40f, -10f)));
-            Assert.DoesNotContain(casters, cascade => cascade.Any(draw => draw.WorldMatrix.Translation == new Vector3(0f, 1f, 3000f)));
+            Assert.Contains(casters, cascade => cascade.Any(draw => draw.WorldMatrix.Translation == new Vector3(0f, 40f, 10f)));
+            Assert.DoesNotContain(casters, cascade => cascade.Any(draw => draw.WorldMatrix.Translation == new Vector3(0f, 1f, -3000f)));
             Assert.Equal(casters.Sum(cascade => cascade.Count), _renderer.Stats.ShadowDrawCalls);
         }
 

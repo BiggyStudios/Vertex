@@ -64,7 +64,7 @@ public class CoinGame : Game
         <pre class="cs" data-file="Program.cs: in Load()">// Light and ground.
 var sun = new GameObject("Sun");
 sun.AddComponent&lt;Light&gt;();
-sun.Transform.EulerAngles = new Vector3(-50f, 30f, 0f);
+sun.Transform.EulerAngles = new Vector3(50f, -30f, 0f);
 GameObject.CreatePlane(Vector3.Zero, size: 30f, color: new Color(0.35f, 0.55f, 0.35f), name: "Ground");
 
 // Low walls round the edge, so the ball stays in.
@@ -75,7 +75,7 @@ for (int side = 0; side &lt; 4; side++)
     GameObject wall = GameObject.CreateCube(along * 15f + new Vector3(0f, 0.5f, 0f), new Color(0.5f, 0.45f, 0.4f), "Wall");
     wall.Transform.Scale = side % 2 == 0 ? new Vector3(0.5f, 1f, 30f) : new Vector3(30f, 1f, 0.5f);
 }</pre>
-        <p>Every object has a <code>Transform</code>: its <code>Position</code>, its rotation (<code>EulerAngles</code>, in degrees) and its <code>Scale</code>. Up is +Y, and forwards is −Z.</p>
+        <p>Every object has a <code>Transform</code>: its <code>Position</code>, its rotation (<code>EulerAngles</code>, in degrees) and its <code>Scale</code>. Up is +Y, and forwards is +Z, as in Unity.</p>
     </section>
 
     <section class="step" data-step="ball">
@@ -94,7 +94,7 @@ public class Roller : Component
     {
         float forward = (InputSystem.GetKey(Key.W) ? 1f : 0f) - (InputSystem.GetKey(Key.S) ? 1f : 0f);
         float right = (InputSystem.GetKey(Key.D) ? 1f : 0f) - (InputSystem.GetKey(Key.A) ? 1f : 0f);
-        GetComponent&lt;Rigidbody&gt;()?.AddForce(new Vector3(right, 0f, -forward) * Push);
+        GetComponent&lt;Rigidbody&gt;()?.AddForce(new Vector3(right, 0f, forward) * Push);
     }
 }</pre>
         <div class="note"><p><code>Update</code> runs every frame, and <code>FixedUpdate</code> runs before every physics step (60 times a second). Push physics objects in <code>FixedUpdate</code> so they move the same however fast the screen draws.</p></div>
@@ -111,7 +111,7 @@ camera.AddComponent&lt;Follow&gt;(follow =&gt; follow.Target = ball);</pre>
 public class Follow : Component
 {
     public GameObject? Target { get; set; }
-    public Vector3 Offset { get; set; } = new(0f, 8f, 10f);
+    public Vector3 Offset { get; set; } = new(0f, 8f, -10f);
 
     protected override void Update()
     {

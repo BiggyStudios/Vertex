@@ -627,7 +627,7 @@ namespace Vertex.Rendering
                 for (int face = 0; face < 6; face++)
                 {
                     (Vector3 forward, Vector3 up) = ReflectionProbes.Faces[face];
-                    _probeCamera.Transform.Rotation = Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero, forward, up));
+                    _probeCamera.Transform.Rotation = MathHelper.LookRotation(forward, up);
                     Collect(scene, _probeCamera, ReflectionProbes.Resolution, ReflectionProbes.Resolution, target: null);
                     _frame.ProbeFace = slot * 6 + face;
                     // Light as it falls, without what's only for the screen: the volumetric fog's history is the view's own.

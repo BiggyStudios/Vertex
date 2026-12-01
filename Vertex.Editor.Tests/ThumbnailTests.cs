@@ -124,8 +124,8 @@ namespace Vertex.Editor.Tests
             Assert.Equal(objects, Scene.Active.GameObjects.Count);
             MeshRenderer ramp = view.Scene!.FindComponents<MeshRenderer>().Single(r => r.Mesh != Primitives.Sphere);
 
-            // Framed whole: the camera's looking at the middle of it.
-            Vector3 middle = new(1f, 0.5f, -0.5f);
+            // Framed whole: the camera's looking at the middle of it (read in mirrored left to right, as models are).
+            Vector3 middle = new(-1f, 0.5f, -0.5f);
             Vector3 toMiddle = Vector3.Normalize(middle - view.Camera.Transform.WorldPosition);
             Assert.True(Vector3.Dot(toMiddle, view.Camera.Transform.Forward) > 0.999f);
 

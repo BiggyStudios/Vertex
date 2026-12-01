@@ -20,7 +20,7 @@ namespace Vertex.Editor.Gui
         private GameObject? _model;
 
         // From the front, a little to the right and above, as things are usually shown.
-        private static readonly Vector3 _angles = new(-28f, 30f, 0f);
+        private static readonly Vector3 _angles = new(28f, 150f, 0f);
 
         public ThumbnailStage()
         {
@@ -32,7 +32,7 @@ namespace Vertex.Editor.Gui
 
             // From above and to the left of the camera, so a shine sits up on the left of a ball.
             var sun = new GameObject("Sun", _scene);
-            sun.Transform.EulerAngles = new Vector3(-45f, -10f, 0f);
+            sun.Transform.EulerAngles = new Vector3(45f, -170f, 0f);
             Light light = sun.AddComponent<Light>();
             light.Intensity = 2.2f;
             light.CastShadows = false;

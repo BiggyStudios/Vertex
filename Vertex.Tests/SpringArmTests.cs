@@ -69,16 +69,16 @@ namespace Vertex.Tests
             // Before the game runs, where the editor shows it'll be.
             (Vector3 pivot, Vector3 end) = arm.Resting();
             Assert.Equal(new Vector3(0f, 1.6f, 0f), pivot, new Vector3Comparer(0.001f));
-            Assert.Equal(new Vector3(0f, 1.6f, 4f), end, new Vector3Comparer(0.001f));
+            Assert.Equal(new Vector3(0f, 1.6f, -4f), end, new Vector3Comparer(0.001f));
 
             _loop.Load();
             RunFrames(_loop, 3);
 
-            Assert.Equal(new Vector3(0f, 1.6f, 4f), arm.Transform.WorldPosition, new Vector3Comparer(0.01f));
-            Assert.True(Vector3.Dot(arm.Transform.Forward, -Vector3.UnitZ) > 0.999f);
+            Assert.Equal(new Vector3(0f, 1.6f, -4f), arm.Transform.WorldPosition, new Vector3Comparer(0.01f));
+            Assert.True(Vector3.Dot(arm.Transform.Forward, Vector3.UnitZ) > 0.999f);
 
             // Turned to face +X, without the mouse it swings round behind, taking a moment.
-            character.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2f);
+            character.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
             RunFrames(_loop, 2);
             Assert.True(arm.Transform.WorldPosition.X > -3.9f, "It shouldn't swing round at once");
             RunFrames(_loop, 120);
@@ -90,20 +90,20 @@ namespace Vertex.Tests
         public void A_wall_pulls_the_arm_in_at_once_and_it_springs_back_out_when_the_wall_goes()
         {
             (_, SpringArm arm) = Character();
-            GameObject wall = Box(new Vector3(0f, 1.5f, 2.5f), new Vector3(6f, 4f, 0.2f));
+            GameObject wall = Box(new Vector3(0f, 1.5f, -2.5f), new Vector3(6f, 4f, 0.2f));
             _loop.Load();
             RunFrames(_loop, 3);
 
             // The wall's near face is at 2.4; the camera stays its thickness in front of it, not behind.
-            float z = arm.Transform.WorldPosition.Z;
+            float z = -arm.Transform.WorldPosition.Z;
             Assert.InRange(z, 1.9f, 2.4f - arm.Thickness + 0.02f);
             Assert.Equal(z, arm.CurrentLength, 0.01f);
 
             wall.Destroy();
             RunFrames(_loop, 3);
-            Assert.InRange(arm.Transform.WorldPosition.Z, z + 0.1f, 3.9f);
+            Assert.InRange(-arm.Transform.WorldPosition.Z, z + 0.1f, 3.9f);
             RunFrames(_loop, 120);
-            Assert.Equal(4f, arm.Transform.WorldPosition.Z, 0.02f);
+            Assert.Equal(4f, -arm.Transform.WorldPosition.Z, 0.02f);
         }
 
         [Fact]
@@ -133,8 +133,8 @@ namespace Vertex.Tests
             // 300 pixels right turns it 30 degrees right.
             InputSystem.MoveMouse(new Vector2(700f, 300f));
             RunFrames(_loop, 1);
-            Assert.Equal(-30f, arm.Yaw, 0.01f);
-            Assert.Equal(new Vector3(MathF.Sin(MathF.PI / 6f), 0f, -MathF.Cos(MathF.PI / 6f)), arm.FlatForward, new Vector3Comparer(0.001f));
+            Assert.Equal(30f, arm.Yaw, 0.01f);
+            Assert.Equal(new Vector3(MathF.Sin(MathF.PI / 6f), 0f, MathF.Cos(MathF.PI / 6f)), arm.FlatForward, new Vector3Comparer(0.001f));
             Assert.Equal(Vector3.UnitY * 1.6f - arm.FlatForward * 4f, arm.Transform.WorldPosition, new Vector3Comparer(0.01f));
 
             // Far up the screen looks up, but no further than it's allowed; the camera dips below the pivot.
@@ -173,8 +173,8 @@ namespace Vertex.Tests
             for (int i = 0; i < 240; i++)
             {
                 RunFrames(_loop, 1);
-                Assert.Equal(new Vector3(0f, 1.6f, 4f), arm.Transform.WorldPosition, new Vector3Comparer(0.01f));
-                float off = MathF.Acos(Math.Clamp(Vector3.Dot(arm.Transform.Forward, -Vector3.UnitZ), -1f, 1f)) * 180f / MathF.PI;
+                Assert.Equal(new Vector3(0f, 1.6f, -4f), arm.Transform.WorldPosition, new Vector3Comparer(0.01f));
+                float off = MathF.Acos(Math.Clamp(Vector3.Dot(arm.Transform.Forward, Vector3.UnitZ), -1f, 1f)) * 180f / MathF.PI;
                 biggest = MathF.Max(biggest, off);
             }
 

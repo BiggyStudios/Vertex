@@ -147,11 +147,12 @@ namespace Vertex.Rendering.Vulkan
                         PAttachments = blends
                     };
 
-                    DynamicState* dynamicStates = stackalloc DynamicState[2] { DynamicState.Viewport, DynamicState.Scissor };
+                    // Which way round a front face winds is set per view: views through a camera are mirrored (see MathHelper.ViewMatrix).
+                    DynamicState* dynamicStates = stackalloc DynamicState[3] { DynamicState.Viewport, DynamicState.Scissor, DynamicState.FrontFace };
                     PipelineDynamicStateCreateInfo dynamic = new()
                     {
                         SType = StructureType.PipelineDynamicStateCreateInfo,
-                        DynamicStateCount = 2,
+                        DynamicStateCount = 3,
                         PDynamicStates = dynamicStates
                     };
 
@@ -251,9 +252,11 @@ namespace Vertex.Rendering.Vulkan
         /// <summary>
         /// Sets a viewport covering <paramref name="width"/> by <paramref name="height"/>. Flipped, for 3D and the canvas,
         /// puts clip space +Y at the top as in OpenGL; otherwise the first row of the image is clip space -Y.
+        /// With <paramref name="mirrored"/> (a view through a camera, see <see cref="MathHelper.ViewMatrix(System.Numerics.Vector3, System.Numerics.Quaternion)"/>) front faces wind clockwise; otherwise anticlockwise.
         /// </summary>
-        public static void SetViewport(VkContext context, CommandBuffer commands, int width, int height, bool flipped)
+        public static void SetViewport(VkContext context, CommandBuffer commands, int width, int height, bool flipped, bool mirrored = false)
         {
+            context.Vk.CmdSetFrontFace(commands, mirrored ? FrontFace.Clockwise : FrontFace.CounterClockwise);
             Viewport viewport = flipped
                 ? new Viewport(0, height, width, -height, 0f, 1f)
                 : new Viewport(0, 0, width, height, 0f, 1f);
@@ -306,6 +309,7 @@ namespace Vertex.Rendering.Vulkan
             };
 
             context.Vk.CmdBeginRendering(commands, &info);
+            context.Vk.CmdSetFrontFace(commands, FrontFace.CounterClockwise);
         }
     }
 }

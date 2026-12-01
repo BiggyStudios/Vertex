@@ -17,7 +17,7 @@ namespace Vertex.Tests
             _renderer = new Renderer(_backend);
             _renderer.Resize(640, 360);
             _camera = new GameObject("Camera").AddComponent<Camera>();
-            _camera.Transform.Position = new Vector3(0f, 1f, 10f);
+            _camera.Transform.Position = new Vector3(0f, 1f, -10f);
         }
 
         private void Frame()
@@ -40,9 +40,9 @@ namespace Vertex.Tests
         {
             Decal decal = AddDecal("Splat", new Vector3(1f, 0f, 0f));
             decal.Size = new Vector3(2f, 2f, 0.5f);
-            decal.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+            decal.Transform.EulerAngles = new Vector3(90f, 0f, 0f);
             decal.Color = new Color(1f, 0f, 0f, 0.5f);
-            AddDecal("Behind", new Vector3(0f, 0f, 30f));
+            AddDecal("Behind", new Vector3(0f, 0f, -30f));
             AddDecal("Off", Vector3.Zero).Enabled = false;
             AddDecal("Clear", Vector3.Zero).Color = new Color(1f, 1f, 1f, 0f);
 
@@ -53,15 +53,15 @@ namespace Vertex.Tests
             Assert.True(Vector3.Distance(-Vector3.UnitY, seen.Forward) < 1e-4f, $"It points down, was {seen.Forward}.");
 
             // The box takes its corners to the corners of -0.5 to 0.5: two wide, two deep (it's turned), half a unit high.
-            Vector3 corner = Vector3.Transform(new Vector3(2f, 0.25f, 1f), seen.WorldToBox);
+            Vector3 corner = Vector3.Transform(new Vector3(2f, 0.25f, -1f), seen.WorldToBox);
             Assert.True(Vector3.Distance(new Vector3(0.5f), Vector3.Abs(corner)) < 1e-4f, $"Was {corner}.");
-            Assert.True(seen.Radius >= new Vector3(1f, 0.25f, 1f).Length() - 1e-4f);
+            Assert.True(seen.Radius >= new Vector3(1f, 0.25f, -1f).Length() - 1e-4f);
         }
 
         [Fact]
         public void The_nearest_are_kept_then_painted_by_sorting_order_and_otherwise_as_made()
         {
-            for (int i = 0; i < Decal.MaxInView + 6; i++) AddDecal($"Far {i}", new Vector3(0f, 0f, -20f - i));
+            for (int i = 0; i < Decal.MaxInView + 6; i++) AddDecal($"Far {i}", new Vector3(0f, 0f, -(-20f - i)));
             Decal top = AddDecal("Top", Vector3.Zero, sortingOrder: 1);
             AddDecal("Under", Vector3.Zero);
 
@@ -70,7 +70,7 @@ namespace Vertex.Tests
             Assert.Equal(Decal.MaxInView, _backend.LastDecals.Count);
             Assert.Equal(top.Color, _backend.LastDecals[^1].Color);
             Assert.True(Vector3.Distance(_backend.LastDecals[^2].Centre, Vector3.Zero) < 1e-4f, "Under is near, and kept, just before Top.");
-            Assert.DoesNotContain(_backend.LastDecals, d => d.Centre.Z < -20f - (Decal.MaxInView - 3));
+            Assert.DoesNotContain(_backend.LastDecals, d => d.Centre.Z > 20f + (Decal.MaxInView - 3));
         }
 
         [Fact]
@@ -106,7 +106,7 @@ namespace Vertex.Tests
         [Fact]
         public void The_shaders_get_its_ball_colour_picture_and_layers()
         {
-            Decal decal = AddDecal("Splat", new Vector3(1f, 2f, 3f));
+            Decal decal = AddDecal("Splat", new Vector3(1f, 2f, -3f));
             decal.Color = new Color(0.5f, 1f, 1f, 2f);
             decal.Roughness = 0.2f;
             decal.Layers = LayerMask.Everything.Without(31);

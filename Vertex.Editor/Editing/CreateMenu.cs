@@ -45,7 +45,7 @@ namespace Vertex.Editor.Editing
                         new MenuItem("Decal", () => Make("Decal", gameObject =>
                         {
                             gameObject.AddComponent<Decal>();
-                            gameObject.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+                            gameObject.Transform.EulerAngles = new Vector3(90f, 0f, 0f);
                         })) { Icon = Icons.Decal }
                     ]
                 },
@@ -57,7 +57,7 @@ namespace Vertex.Editor.Editing
                         new MenuItem("Sun", () => Make("Sun", gameObject =>
                         {
                             gameObject.AddComponent<Light>();
-                            gameObject.Transform.EulerAngles = new Vector3(-50f, 30f, 0f);
+                            gameObject.Transform.EulerAngles = new Vector3(50f, -30f, 0f);
                         })) { Icon = Icons.Light },
                         new MenuItem("Point Light", () => Make("Point Light", gameObject =>
                         {
@@ -75,7 +75,7 @@ namespace Vertex.Editor.Editing
                             light.Range = 15f;
                             light.CastShadows = false;
                             gameObject.Transform.Position += new Vector3(0f, 4f, 0f);
-                            gameObject.Transform.EulerAngles = new Vector3(-70f, 0f, 0f);
+                            gameObject.Transform.EulerAngles = new Vector3(70f, 0f, 0f);
                         })) { Icon = Icons.Light },
                         MenuItem.Separator,
 

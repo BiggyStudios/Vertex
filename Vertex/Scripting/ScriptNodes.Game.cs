@@ -161,7 +161,7 @@ namespace Vertex.Scripting
 
             // ---------------------------------------------------------------- Physics and movement
 
-            Node("Physics", "Raycast", [FlowIn(), Vector("Origin"), Vector("Direction", -Vector3.UnitZ), Number("Distance", 100f),
+            Node("Physics", "Raycast", [FlowIn(), Vector("Origin"), Vector("Direction", Vector3.UnitZ), Number("Distance", 100f),
                     In("Ignore", PortType.Object, tooltip: "An object the ray passes through: this one if nothing's linked, so a player doesn't shoot themselves")],
                 [FlowOut("Hit"), FlowOut("Missed"), Out("Object", PortType.Object), Out("Point", PortType.Vector), Out("Normal", PortType.Vector), Out("Distance", PortType.Number)], run =>
                 {
@@ -204,7 +204,7 @@ namespace Vertex.Scripting
                 },
                 "How fast an object with a Rigidbody or Character Controller is moving.", "speed");
             Node("Physics", "Move Character",
-                [FlowIn(), Target, Vector("Move", tooltip: "Metres a second to walk: X sideways, Z forwards and back (negative Z is forwards)"),
+                [FlowIn(), Target, Vector("Move", tooltip: "Metres a second to walk: X sideways, Z forwards and back (positive Z is forwards)"),
                     Bool("Local", true, "Along the object's own facing (turned only about Y), rather than the world's"), Bool("Jump", false),
                     Number("Jump Speed", 5f), Number("Gravity", 20f)],
                 [FlowOut(), Out("Grounded", PortType.Boolean)], run =>

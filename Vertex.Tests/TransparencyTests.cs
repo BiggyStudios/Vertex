@@ -27,13 +27,13 @@ namespace Vertex.Tests
             var smoke = new Material(new Color(1f, 1f, 1f, 0.5f)) { Transparency = Transparency.Fade };
             var water = new Material(new Color(0.2f, 0.4f, 0.6f, 0.5f)) { Transparency = Transparency.Glass, SortingOrder = 1 };
             var stone = new Material(Color.Gray);
-            Cube("Near glass", new Vector3(0f, 0f, 2f), glass);
-            Cube("Far smoke", new Vector3(0f, 0f, -6f), smoke);
-            Cube("Water", new Vector3(0f, 0f, -10f), water);
-            Cube("Wall", new Vector3(0f, 0f, -12f), stone);
+            Cube("Near glass", new Vector3(0f, 0f, -2f), glass);
+            Cube("Far smoke", new Vector3(0f, 0f, 6f), smoke);
+            Cube("Water", new Vector3(0f, 0f, 10f), water);
+            Cube("Wall", new Vector3(0f, 0f, 12f), stone);
 
             var eye = new GameObject("Camera");
-            eye.Transform.Position = new Vector3(0f, 0f, 8f);
+            eye.Transform.Position = new Vector3(0f, 0f, -8f);
             eye.AddComponent<Camera>();
             Scene.Active.Update();
             renderer.Render(Scene.Active);
@@ -57,7 +57,7 @@ namespace Vertex.Tests
             Cube("Hologram", Vector3.Zero, additive);
             Cube("Ghost", new Vector3(2f, 0f, 0f), faded);
             var eye = new GameObject("Camera");
-            eye.Transform.Position = new Vector3(0f, 0f, 8f);
+            eye.Transform.Position = new Vector3(0f, 0f, -8f);
             eye.AddComponent<Camera>();
             Scene.Active.Update();
             renderer.Render(Scene.Active);

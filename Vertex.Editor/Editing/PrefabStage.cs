@@ -41,7 +41,7 @@ namespace Vertex.Editor.Editing
 
             // Lit like a new scene, from above and to one side.
             var sun = new GameObject("Prefab Light", _lights);
-            sun.Transform.EulerAngles = new Vector3(-50f, 35f, 0f);
+            sun.Transform.EulerAngles = new Vector3(50f, -35f, 0f);
             Scene.OutsideLights.Add(sun.AddComponent<Light>());
         }
 

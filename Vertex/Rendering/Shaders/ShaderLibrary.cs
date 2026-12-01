@@ -252,7 +252,7 @@ namespace Vertex.Rendering.Shaders
             // picture's two edges meet.
             vec3 skyPicture(vec3 direction, float level)
             {
-                float around = atan(direction.x, -direction.z) * (0.5 / PI) + 0.5 - frame.skyDetail.w;
+                float around = atan(direction.x, direction.z) * (0.5 / PI) + 0.5 - frame.skyDetail.w;
                 vec2 at = vec2(fract(around), acos(clamp(direction.y, -1.0, 1.0)) * (1.0 / PI));
                 return textureLod(skyTexture, at, level).rgb * frame.cloudColor.w;
             }
@@ -352,7 +352,7 @@ namespace Vertex.Rendering.Shaders
                         direction = position + R * min(leaving.x, min(leaving.y, leaving.z)) - centre.xyz;
                     }
 
-                    vec3 seen = textureLod(probeMaps, vec4(direction.xy, -direction.z, frame.probeMin[i].w), level).rgb;
+                    vec3 seen = textureLod(probeMaps, vec4(direction, frame.probeMin[i].w), level).rgb;
                     total += vec4(seen * abs(centre.w) * weight, weight);
                 }
 
@@ -554,13 +554,14 @@ namespace Vertex.Rendering.Shaders
             TEXTURE(1, 0) sampler2DArray fogHistory;
 
             // Smooth noise in 3D from the 2D cloud noise: layers a unit apart, each shifted by a different amount,
-            // blended between.
+            // blended between. Z is turned round here, and in the clouds and stars, so skies and fog look as they did
+            // when -Z was forward.
             float fogNoise(vec3 p)
             {
                 float layer = floor(p.y);
                 float f = p.y - layer;
                 f = f * f * (3.0 - 2.0 * f);
-                vec2 a = p.xz + vec2(37.0, 17.0) * layer;
+                vec2 a = vec2(p.x, -p.z) + vec2(37.0, 17.0) * layer;
                 return mix(textureLod(cloudNoise, a / 64.0, 0.0).r, textureLod(cloudNoise, (a + vec2(37.0, 17.0)) / 64.0, 0.0).r, f);
             }
 
@@ -585,7 +586,7 @@ namespace Vertex.Rendering.Shaders
                 if (frame.fogShape.w > 0.0)
                 {
                     vec3 q = (p - frame.fogWind.xyz) * 0.09;
-                    float n = fogNoise(q) * 0.65 + fogNoise(q * 2.7 + vec3(11.0, 5.0, 3.0)) * 0.35;
+                    float n = fogNoise(q) * 0.65 + fogNoise(q * 2.7 + vec3(11.0, 5.0, -3.0)) * 0.35;
                     patches = mix(1.0, smoothstep(0.2, 0.8, n) * 2.0, frame.fogShape.w);
                 }
 
@@ -1013,6 +1014,8 @@ namespace Vertex.Rendering.Shaders
                 vec3 dp1perp = cross(N, dp1);
                 vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
                 vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+                // A view through a camera mirrors the picture (see MathHelper.ViewMatrix), which turns T and B round.
+                if (determinant(mat3(frame.view)) < 0.0) { T = -T; B = -B; }
                 float scale = inversesqrt(max(dot(T, T), dot(B, B)));
                 if (!(scale < 1e18)) return N;
 
@@ -1532,14 +1535,14 @@ namespace Vertex.Rendering.Shaders
 
                 // Where the view meets a flat layer of cloud, drifting slowly with the wind.
                 float time = frame.cameraPosition.w;
-                vec2 p = direction.xz / (direction.y + 0.1) * 1.4 + vec2(time * 0.006, time * 0.002);
+                vec2 p = vec2(direction.x, -direction.z) / (direction.y + 0.1) * 1.4 + vec2(time * 0.006, time * 0.002);
                 float threshold = mix(0.78, 0.3, clamp(cover, 0.0, 1.0));
                 float density = smoothstep(threshold, threshold + 0.22, layered(p));
                 if (density <= 0.0) return sky;
 
                 // Thicker cloud between here and the sun: a second look, a little towards it.
                 vec3 sun = frame.sunDirection.xyz;
-                float thickness = smoothstep(threshold, threshold + 0.35, layered(p + sun.xz * 0.08));
+                float thickness = smoothstep(threshold, threshold + 0.35, layered(p + vec2(sun.x, -sun.z) * 0.08));
                 vec3 sunLight = frame.sunColor.rgb * sunTransmittance(1.0) * frame.sunDirection.w;
                 float towardsSun = pow(max(dot(direction, sun), 0.0), 6.0);
                 vec3 light = frame.skyLight.rgb * 1.3 + sunLight * (0.85 - 0.55 * thickness) + sunLight * towardsSun * (1.0 - density) * 0.8;
@@ -1554,7 +1557,7 @@ namespace Vertex.Rendering.Shaders
             vec3 stars(vec3 direction)
             {
                 if (frame.skyDetail.x <= 0.0 || direction.y <= 0.0 || int(frame.zenith.w + 0.5) != 1) return vec3(0.0);
-                vec3 p = direction * 220.0;
+                vec3 p = vec3(direction.xy, -direction.z) * 220.0;
                 vec3 cell = floor(p);
                 float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
                 if (h < 0.982) return vec3(0.0);

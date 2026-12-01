@@ -91,7 +91,7 @@ namespace Vertex.Tests
                 MeshVertex a = mesh.Vertices[mesh.Indices[t]], b = mesh.Vertices[mesh.Indices[t + 1]], c = mesh.Vertices[mesh.Indices[t + 2]];
                 if (a.Normal.Y < 0.9f) continue;
                 Vector3 pa = Vector3.Transform(a.Position, world), pb = Vector3.Transform(b.Position, world), pc = Vector3.Transform(c.Position, world);
-                Vector2 p = point, v0 = new(pb.X - pa.X, pb.Z - pa.Z), v1 = new(pc.X - pa.X, pc.Z - pa.Z), v2 = new(p.X - pa.X, p.Y - pa.Z);
+                Vector2 p = point, v0 = new(pb.X - pa.X, -pb.Z + pa.Z), v1 = new(pc.X - pa.X, -pc.Z + pa.Z), v2 = new(p.X - pa.X, p.Y + pa.Z);
                 float d = v0.X * v1.Y - v1.X * v0.Y;
                 float u = (v2.X * v1.Y - v1.X * v2.Y) / d, v = (v0.X * v2.Y - v2.X * v0.Y) / d;
                 if (u < 0f || v < 0f || u + v > 1f) continue;
@@ -178,8 +178,8 @@ namespace Vertex.Tests
             }
 
             Light far = Lamp(new Vector3(40f, 2f, 0f), LightMode.Baked, range: 3f);
-            Light mixed = Lamp(new Vector3(0f, 2f, 1f), LightMode.Mixed);
-            Light noShadows = Lamp(new Vector3(0f, 2f, -1f), LightMode.Baked);
+            Light mixed = Lamp(new Vector3(0f, 2f, -1f), LightMode.Mixed);
+            Light noShadows = Lamp(new Vector3(0f, 2f, 1f), LightMode.Baked);
             noShadows.CastShadows = false;
             Scene.Active.ApplyChanges();
 
@@ -197,7 +197,7 @@ namespace Vertex.Tests
             Light lamp = Scene.Active.Find("Lamp")!.GetComponent<Light>()!;
             Assert.Equal(0, lamp.ShadowMaskChannel);
             var camera = new GameObject("Camera");
-            camera.Transform.Position = new Vector3(0f, 3f, 8f);
+            camera.Transform.Position = new Vector3(0f, 3f, -8f);
             camera.Transform.LookAt(Vector3.Zero);
             camera.AddComponent<Camera>();
 
@@ -211,7 +211,7 @@ namespace Vertex.Tests
             Assert.Equal(0u, _backend.LastUniforms.LightShadows[0]);
 
             // Something moving near it: it gets one, of that alone, and the shaders know its channel.
-            GameObject ball = GameObject.CreateSphere(new Vector3(2f, 1f, -2f), Color.White, "Ball");
+            GameObject ball = GameObject.CreateSphere(new Vector3(2f, 1f, 2f), Color.White, "Ball");
             Scene.Active.Update();
             _renderer.Render(Scene.Active);
             Assert.Single(_backend.LastLocalShadows);
@@ -233,7 +233,7 @@ namespace Vertex.Tests
             Scene.Active.Lighting.Baking.Bounces = 0;
             GameObject floor = StaticBox("Floor", new Vector3(0f, -0.5f, 0f), new Vector3(10f, 1f, 10f));
             var sunObject = new GameObject("Sun");
-            sunObject.Transform.EulerAngles = new Vector3(-50f, 30f, 0f);
+            sunObject.Transform.EulerAngles = new Vector3(50f, -30f, 0f);
             Light sun = sunObject.AddComponent<Light>();
             sun.Mode = LightMode.Baked;
             Scene.Active.ApplyChanges();
@@ -242,7 +242,7 @@ namespace Vertex.Tests
 
             GameObject ball = GameObject.CreateSphere(new Vector3(0f, 1f, 0f), Color.White, "Ball");
             var camera = new GameObject("Camera");
-            camera.Transform.Position = new Vector3(0f, 3f, 8f);
+            camera.Transform.Position = new Vector3(0f, 3f, -8f);
             camera.Transform.LookAt(Vector3.Zero);
             camera.AddComponent<Camera>();
             Scene.Active.Update();
@@ -280,11 +280,11 @@ namespace Vertex.Tests
         [Fact]
         public void Once_baked_a_baked_lamp_costs_nothing_static_meshes_draw_with_the_lightmap_and_moving_ones_with_probes()
         {
-            Light realtime = Lamp(new Vector3(3f, 1f, 3f), LightMode.Realtime);
+            Light realtime = Lamp(new Vector3(3f, 1f, -3f), LightMode.Realtime);
             (GameObject floor, GameObject box, LightBakeResult _) = BakeRoom();
-            GameObject ball = GameObject.CreateSphere(new Vector3(2f, 1f, -2f), Color.White, "Ball");
+            GameObject ball = GameObject.CreateSphere(new Vector3(2f, 1f, 2f), Color.White, "Ball");
             var camera = new GameObject("Camera");
-            camera.Transform.Position = new Vector3(0f, 3f, 8f);
+            camera.Transform.Position = new Vector3(0f, 3f, -8f);
             camera.Transform.LookAt(Vector3.Zero);
             camera.AddComponent<Camera>();
             Scene.Active.Update();
@@ -359,24 +359,24 @@ namespace Vertex.Tests
             var facing = new List<Vector3>();
             foreach (float z in new[] { 0f, -2f })
             {
-                triangles.Add((new Vector3(-1f, -1f, z), new Vector3(1f, -1f, z), new Vector3(1f, 1f, z)));
-                triangles.Add((new Vector3(-1f, -1f, z), new Vector3(1f, 1f, z), new Vector3(-1f, 1f, z)));
-                facing.Add(Vector3.UnitZ);
-                facing.Add(Vector3.UnitZ);
+                triangles.Add((new Vector3(-1f, -1f, -z), new Vector3(1f, -1f, -z), new Vector3(1f, 1f, -z)));
+                triangles.Add((new Vector3(-1f, -1f, -z), new Vector3(1f, 1f, -z), new Vector3(-1f, 1f, -z)));
+                facing.Add(-Vector3.UnitZ);
+                facing.Add(-Vector3.UnitZ);
             }
 
             var tree = new TriangleTree(triangles, facing);
-            Assert.True(tree.Intersect(new Vector3(0.2f, 0.1f, 5f), -Vector3.UnitZ, 100f, out RayHit hit));
+            Assert.True(tree.Intersect(new Vector3(0.2f, 0.1f, -5f), Vector3.UnitZ, 100f, out RayHit hit));
             Assert.Equal(5f, hit.Distance, 3);
             Assert.False(hit.Backface);
 
-            Assert.True(tree.Intersect(new Vector3(0.2f, 0.1f, -1f), Vector3.UnitZ, 100f, out RayHit back));
+            Assert.True(tree.Intersect(new Vector3(0.2f, 0.1f, 1f), -Vector3.UnitZ, 100f, out RayHit back));
             Assert.True(back.Backface);
             Assert.Equal(1f, back.Distance, 3);
 
-            Assert.False(tree.Intersect(new Vector3(3f, 0f, 5f), -Vector3.UnitZ, 100f, out _));
-            Assert.False(tree.Occluded(new Vector3(0f, 0f, 5f), -Vector3.UnitZ, 4f));
-            Assert.True(tree.Occluded(new Vector3(0f, 0f, 5f), -Vector3.UnitZ, 6f));
+            Assert.False(tree.Intersect(new Vector3(3f, 0f, -5f), Vector3.UnitZ, 100f, out _));
+            Assert.False(tree.Occluded(new Vector3(0f, 0f, -5f), Vector3.UnitZ, 4f));
+            Assert.True(tree.Occluded(new Vector3(0f, 0f, -5f), Vector3.UnitZ, 6f));
         }
 
         [Fact]
@@ -391,12 +391,12 @@ namespace Vertex.Tests
                 grid.Light[i] = new ProbeLight(new Vector4(bright, 0f, 0f, 0f), new Vector4(bright, 0f, 0f, 0f), new Vector4(bright, 0f, 0f, 0f));
             }
 
-            Assert.True(grid.Sample(new Vector3(1f, 0.5f, 1f), out ProbeLight blended));
+            Assert.True(grid.Sample(new Vector3(1f, 0.5f, -1f), out ProbeLight blended));
             Assert.Equal(0.25f, blended.Red.X, 3);
 
             // A floor just above the bottom probes: they can't see up past it.
             foreach (int i in new[] { 0, 1, 4, 5 }) grid.Reach[i * 6 + 2] = 0.2f;
-            Assert.True(grid.Sample(new Vector3(1f, 0.5f, 1f), out ProbeLight above));
+            Assert.True(grid.Sample(new Vector3(1f, 0.5f, -1f), out ProbeLight above));
             Assert.Equal(1f, above.Red.X, 3);
         }
     }

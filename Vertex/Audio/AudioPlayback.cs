@@ -42,7 +42,7 @@ namespace Vertex.Audio
         public Vector3 Velocity { get; set; }
 
         /// <summary>Which way it faces in the world, for its cone (see <see cref="SpatialSettings.ConeAngle"/>).</summary>
-        public Vector3 Forward { get; set; } = -Vector3.UnitZ;
+        public Vector3 Forward { get; set; } = Vector3.UnitZ;
 
         /// <summary>For a sound that isn't in the world: -1 in the left ear only, 1 the right, 0 both alike. Mono sounds only.</summary>
         public float Pan { get; set; }

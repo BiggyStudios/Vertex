@@ -18,17 +18,17 @@ namespace Vertex.Rendering
         public const int Resolution = 128;
 
         /// <summary>
-        /// The way each of a picture's six faces looks, and which way is up in it, in the order cube maps keep them. The
-        /// shaders look up z turned round (see probeReflection), so each is an ordinary camera's picture.
+        /// The way each of a picture's six faces looks, and which way is up in it, in the order cube maps keep them: each is
+        /// an ordinary camera's picture (looking along +Z with +X to the right), as cube maps want.
         /// </summary>
         public static readonly (Vector3 Forward, Vector3 Up)[] Faces =
         [
             (Vector3.UnitX, Vector3.UnitY),
             (-Vector3.UnitX, Vector3.UnitY),
-            (Vector3.UnitY, Vector3.UnitZ),
-            (-Vector3.UnitY, -Vector3.UnitZ),
-            (-Vector3.UnitZ, Vector3.UnitY),
-            (Vector3.UnitZ, Vector3.UnitY)
+            (Vector3.UnitY, -Vector3.UnitZ),
+            (-Vector3.UnitY, Vector3.UnitZ),
+            (Vector3.UnitZ, Vector3.UnitY),
+            (-Vector3.UnitZ, Vector3.UnitY)
         ];
 
         private sealed class State

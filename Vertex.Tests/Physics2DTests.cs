@@ -34,15 +34,15 @@ namespace Vertex.Tests
             Rigidbody2D body = crate.AddComponent<Rigidbody2D>();
 
             // Knocked sideways, off its middle and out of the picture: only what's in the picture counts.
-            body.Velocity = new Vector3(2f, 0f, 5f);
-            body.AngularVelocity = new Vector3(4f, 4f, 1f);
+            body.Velocity = new Vector3(2f, 0f, -5f);
+            body.AngularVelocity = new Vector3(-4f, -4f, 1f);
 
             Run(240);
 
-            Assert.Equal(0f, crate.Transform.Position.Z, 0.001f);
+            Assert.Equal(0f, -crate.Transform.Position.Z, 0.001f);
             Assert.Equal(0.5f, crate.Transform.Position.Y, 0.05f);
             Vector3 forward = crate.Transform.Forward;
-            Assert.True(MathF.Abs(forward.Z + 1f) < 1e-3f, $"It tipped out of the picture: forward is {forward}.");
+            Assert.True(MathF.Abs(forward.Z - 1f) < 1e-3f, $"It tipped out of the picture: forward is {forward}.");
         }
 
         [Fact]
@@ -58,8 +58,8 @@ namespace Vertex.Tests
 
             Assert.True(ball.Transform.Position.X > 1f, "It should roll down the slope, to the right.");
             Assert.True(body.AngularVelocity2D < -0.5f, $"Rolling right, it turns clockwise: {body.AngularVelocity2D}.");
-            Assert.Equal(0f, body.AngularVelocity.X, 0.001f);
-            Assert.Equal(0f, ball.Transform.Position.Z, 0.001f);
+            Assert.Equal(0f, -body.AngularVelocity.X, 0.001f);
+            Assert.Equal(0f, -ball.Transform.Position.Z, 0.001f);
         }
 
         [Fact]
@@ -67,7 +67,7 @@ namespace Vertex.Tests
         {
             Ground2D();
             var ball = new GameObject("Ball");
-            ball.Transform.Position = new Vector3(0f, 3f, 0.3f);
+            ball.Transform.Position = new Vector3(0f, 3f, -0.3f);
             ball.AddComponent<CircleCollider2D>();
             ball.AddComponent<Rigidbody2D>();
 

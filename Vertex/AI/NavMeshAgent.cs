@@ -346,7 +346,7 @@ namespace Vertex.AI
             Vector3 facing = Flat(_velocity);
             if (facing.LengthSquared() < 0.04f) return;
 
-            float yaw = MathF.Atan2(-facing.X, -facing.Z);
+            float yaw = MathF.Atan2(facing.X, facing.Z);
             Quaternion target = Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f);
             Quaternion now = Transform.WorldRotation;
             float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(now, target)), 0f, 1f)) * 180f / MathF.PI;

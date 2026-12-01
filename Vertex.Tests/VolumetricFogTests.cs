@@ -23,7 +23,7 @@ namespace Vertex.Tests
             _renderer = new Renderer(_backend);
             _renderer.Resize(1280, 720);
 
-            // Looking along -Z from just above the ground.
+            // Looking along +Z from just above the ground.
             var camera = new GameObject("Camera");
             camera.Transform.Position = new Vector3(0f, 2f, 0f);
             _camera = camera.AddComponent<Camera>();
@@ -100,10 +100,10 @@ namespace Vertex.Tests
         [Fact]
         public void A_spot_light_shines_in_a_cone_along_its_forward_direction()
         {
-            Light spot = AddLight(LightType.Spot, new Vector3(0f, 5f, -10f));
+            Light spot = AddLight(LightType.Spot, new Vector3(0f, 5f, 10f));
             spot.SpotAngle = 60f;
             spot.SpotSoftness = 0.5f;
-            spot.Transform.EulerAngles = new Vector3(-90f, 0f, 0f);
+            spot.Transform.EulerAngles = new Vector3(90f, 0f, 0f);
 
             Render();
 
@@ -115,7 +115,7 @@ namespace Vertex.Tests
 
             // Packed for the shader: straight down the middle is full, at the edge nothing.
             Vector4 cone = _backend.LastLights.Spot[0];
-            float Cone(Vector3 towards) => Math.Clamp(Vector3.Dot(towards, new Vector3(cone.X, cone.Y, cone.Z)) + cone.W, 0f, 1f);
+            float Cone(Vector3 towards) => Math.Clamp(Vector3.Dot(towards, new Vector3(cone.X, cone.Y, -cone.Z)) + cone.W, 0f, 1f);
             Assert.Equal(1f, Cone(-Vector3.UnitY), 3);
             Assert.Equal(0f, Cone(Vector3.Normalize(new Vector3(MathF.Sin(0.6f), -MathF.Cos(0.6f), 0f))), 3);
         }
@@ -123,7 +123,7 @@ namespace Vertex.Tests
         [Fact]
         public void A_point_light_shines_every_way()
         {
-            AddLight(LightType.Point, new Vector3(0f, 2f, -10f));
+            AddLight(LightType.Point, new Vector3(0f, 2f, 10f));
 
             Render();
 
@@ -134,27 +134,27 @@ namespace Vertex.Tests
         [Fact]
         public void Lights_that_cant_reach_into_view_are_left_out()
         {
-            AddLight(LightType.Point, new Vector3(0f, 2f, -10f));
-            AddLight(LightType.Point, new Vector3(0f, 2f, 40f));
+            AddLight(LightType.Point, new Vector3(0f, 2f, 10f));
+            AddLight(LightType.Point, new Vector3(0f, 2f, -40f));
 
             // Behind the camera, but near enough to light what's in front of it.
-            AddLight(LightType.Point, new Vector3(0f, 2f, 5f), range: 12f);
+            AddLight(LightType.Point, new Vector3(0f, 2f, -5f), range: 12f);
 
             Render();
 
             Assert.Equal(2, _backend.LastPointLights.Count);
-            Assert.DoesNotContain(_backend.LastPointLights, light => light.Position.Z > 30f);
+            Assert.DoesNotContain(_backend.LastPointLights, light => light.Position.Z < -30f);
         }
 
         [Fact]
         public void With_more_lights_than_the_shaders_take_the_nearest_are_kept()
         {
-            for (int i = 0; i < ShaderLibrary.MaxPointLights + 20; i++) AddLight(LightType.Point, new Vector3(0f, 2f, -5f - i * 3f), range: 2f);
+            for (int i = 0; i < ShaderLibrary.MaxPointLights + 20; i++) AddLight(LightType.Point, new Vector3(0f, 2f, -(-5f - i * 3f)), range: 2f);
 
             Render();
 
             Assert.Equal(ShaderLibrary.MaxPointLights, _backend.LastPointLights.Count);
-            float furthest = _backend.LastPointLights.Max(light => -light.Position.Z);
+            float furthest = _backend.LastPointLights.Max(light => light.Position.Z);
             Assert.True(furthest <= 5f + (ShaderLibrary.MaxPointLights - 1) * 3f + 0.01f);
         }
 
@@ -189,7 +189,7 @@ namespace Vertex.Tests
         [Fact]
         public void How_brightly_a_light_shows_in_the_fog_goes_to_the_shaders()
         {
-            Light light = AddLight(LightType.Point, new Vector3(0f, 2f, -10f));
+            Light light = AddLight(LightType.Point, new Vector3(0f, 2f, 10f));
             light.FogStrength = 0.25f;
 
             Render();
@@ -204,7 +204,7 @@ namespace Vertex.Tests
             for (int i = 0; i < ShaderLibrary.MaxFogVolumes + 3; i++)
             {
                 var box = new GameObject("Mist");
-                box.Transform.Position = new Vector3(0f, 1f, -4f - i * 6f);
+                box.Transform.Position = new Vector3(0f, 1f, -(-4f - i * 6f));
                 box.Transform.Scale = new Vector3(4f, 2f, 4f);
                 box.AddComponent<FogVolume>().Density = 0.2f;
             }
@@ -215,7 +215,7 @@ namespace Vertex.Tests
             Assert.Equal(ShaderLibrary.MaxFogVolumes, _backend.LastUniforms.FogVolumeCount);
 
             // Each is known by where its middle is: into its box, that's the box's middle.
-            bool HasBoxAt(float z) => _backend.LastFogVolumes.Any(volume => Vector3.Transform(new Vector3(0f, 1f, z), volume.WorldToBox).Length() < 1e-3f);
+            bool HasBoxAt(float z) => _backend.LastFogVolumes.Any(volume => Vector3.Transform(new Vector3(0f, 1f, -z), volume.WorldToBox).Length() < 1e-3f);
             Assert.True(HasBoxAt(-4f));
             Assert.False(HasBoxAt(-4f - (ShaderLibrary.MaxFogVolumes + 2) * 6f));
         }
@@ -224,7 +224,7 @@ namespace Vertex.Tests
         public void Fog_volumes_are_left_out_without_volumetric_fog()
         {
             var box = new GameObject("Mist");
-            box.Transform.Position = new Vector3(0f, 1f, -6f);
+            box.Transform.Position = new Vector3(0f, 1f, 6f);
             box.AddComponent<FogVolume>();
 
             Render();
@@ -270,7 +270,7 @@ namespace Vertex.Tests
             Lighting lighting = Scene.Active.Lighting;
             lighting.VolumetricFog = true;
             lighting.VolumetricDensity = 0.07f;
-            lighting.VolumetricWind = new Vector3(1f, 0f, 2f);
+            lighting.VolumetricWind = new Vector3(1f, 0f, -2f);
             Light spot = AddLight(LightType.Spot, Vector3.Zero);
             spot.SpotAngle = 33f;
             spot.FogStrength = 2f;
@@ -284,7 +284,7 @@ namespace Vertex.Tests
 
             Assert.True(loaded.Lighting.VolumetricFog);
             Assert.Equal(0.07f, loaded.Lighting.VolumetricDensity);
-            Assert.Equal(new Vector3(1f, 0f, 2f), loaded.Lighting.VolumetricWind);
+            Assert.Equal(new Vector3(1f, 0f, -2f), loaded.Lighting.VolumetricWind);
             Light light = loaded.FindComponents<Light>().Single(l => l.Type == LightType.Spot);
             Assert.Equal(33f, light.SpotAngle);
             Assert.Equal(2f, light.FogStrength);

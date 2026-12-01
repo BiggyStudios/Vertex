@@ -662,10 +662,10 @@ namespace Vertex.Editor.Panels
             var scene = new Scene();
             var sun = new GameObject("Sun", scene);
             sun.AddComponent<Light>();
-            sun.Transform.EulerAngles = new Vector3(-50f, 35f, 0f);
+            sun.Transform.EulerAngles = new Vector3(50f, -35f, 0f);
             var camera = new GameObject("Main Camera", scene);
-            camera.Transform.Position = new Vector3(0f, 2f, 8f);
-            camera.Transform.EulerAngles = new Vector3(-10f, 0f, 0f);
+            camera.Transform.Position = new Vector3(0f, 2f, -8f);
+            camera.Transform.EulerAngles = new Vector3(10f, 0f, 0f);
             camera.AddComponent<Camera>();
             Vertex.Serialization.SceneFile.Save(scene, path, _context.AssetFolders);
             scene.Discard();

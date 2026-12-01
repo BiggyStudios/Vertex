@@ -119,15 +119,6 @@
       "y": 520
     },
     {
-      "id": 14,
-      "type": "Math/Multiply",
-      "x": 1240,
-      "y": 520,
-      "values": {
-        "B": -1
-      }
-    },
-    {
       "id": 15,
       "type": "Vectors/Make Vector",
       "x": 1460,
@@ -156,7 +147,7 @@
     },
     {
       "id": 19,
-      "type": "Math/Subtract",
+      "type": "Math/Add",
       "x": 1460,
       "y": 700
     },
@@ -234,8 +225,8 @@
       "x": 500,
       "y": 1180,
       "values": {
-        "Negative": "W",
-        "Positive": "S"
+        "Negative": "S",
+        "Positive": "W"
       }
     },
     {
@@ -335,18 +326,6 @@
       "out": "Value",
       "to": 13,
       "in": "B"
-    },
-    {
-      "from": 13,
-      "out": "Result",
-      "to": 14,
-      "in": "A"
-    },
-    {
-      "from": 14,
-      "out": "Result",
-      "to": 15,
-      "in": "Y"
     },
     {
       "from": 10,
@@ -485,6 +464,12 @@
       "out": "Value",
       "to": 34,
       "in": "Jump Speed"
+    },
+    {
+      "from": 13,
+      "out": "Result",
+      "to": 15,
+      "in": "Y"
     }
   ]
 }

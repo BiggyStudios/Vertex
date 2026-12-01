@@ -623,9 +623,9 @@ namespace Vertex.AI
                 (Vector2 nextLeft, Vector2 nextRight) = _portals[i];
 
                 // The right side narrows the funnel, unless it crosses the left: then the left's a corner.
-                if (Cross(right - apex, nextRight - apex) >= 0f)
+                if (Turn(right - apex, nextRight - apex) >= 0f)
                 {
-                    if (apex == right || Cross(left - apex, nextRight - apex) < 0f)
+                    if (apex == right || Inside(left - apex, nextRight - apex, -1f))
                     {
                         right = nextRight;
                         rightIndex = i;
@@ -642,9 +642,9 @@ namespace Vertex.AI
                     }
                 }
 
-                if (Cross(left - apex, nextLeft - apex) <= 0f)
+                if (Turn(left - apex, nextLeft - apex) <= 0f)
                 {
-                    if (apex == left || Cross(right - apex, nextLeft - apex) > 0f)
+                    if (apex == left || Inside(right - apex, nextLeft - apex, 1f))
                     {
                         left = nextLeft;
                         leftIndex = i;
@@ -662,6 +662,14 @@ namespace Vertex.AI
             }
 
             if (Vector2.DistanceSquared(_pulled[^1], end) > 1e-8f) _pulled.Add(end);
+
+            // A corner in line with those either side of it isn't one (the funnel can close at each of a row of them).
+            for (int i = 1; i < _pulled.Count - 1;)
+            {
+                Vector2 before = _pulled[i] - _pulled[i - 1], after = _pulled[i + 1] - _pulled[i];
+                if (Turn(before, after) == 0f && Vector2.Dot(before, after) > 0f) _pulled.RemoveAt(i);
+                else i++;
+            }
 
             // Each corner at the height of the ground there, on the floor nearest the way so far.
             corners.Add(begin);
@@ -708,6 +716,29 @@ namespace Vertex.AI
         }
 
         private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
+
+        /// <summary>
+        /// Which way <paramref name="b"/> turns from <paramref name="a"/>, as <see cref="Cross"/>, but 0 for points in line
+        /// to within rounding: corners of the navmesh's rectangles often are, and which way the rounding happened to go
+        /// mustn't decide where the way turns.
+        /// </summary>
+        private static float Turn(Vector2 a, Vector2 b)
+        {
+            float cross = Cross(a, b);
+            return MathF.Abs(cross) < 1e-4f * (a.Length() + b.Length()) ? 0f : cross;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="next"/> stays on its own side of the funnel's other side <paramref name="other"/> (the
+        /// side <paramref name="sign"/> says), so the funnel narrows rather than closes. In line with it, it does if it's
+        /// no further off: the funnel has closed to a line (the way turns round a corner it's lined up with), and the
+        /// nearer point is the corner to go round, not the further.
+        /// </summary>
+        private static bool Inside(Vector2 other, Vector2 next, float sign)
+        {
+            float turn = Turn(other, next) * sign;
+            return turn > 0f || turn == 0f && next.LengthSquared() <= other.LengthSquared();
+        }
 
         // ---------------------------------------------------------------- Putting it together
 

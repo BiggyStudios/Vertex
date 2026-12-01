@@ -632,7 +632,7 @@ namespace Vertex.AI
             way.Y = 0f;
             if (way.LengthSquared() < 1e-6f) return BehaviorStatus.Success;
 
-            Quaternion target = Quaternion.CreateFromYawPitchRoll(MathF.Atan2(-way.X, -way.Z), 0f, 0f);
+            Quaternion target = Quaternion.CreateFromYawPitchRoll(MathF.Atan2(way.X, way.Z), 0f, 0f);
             Quaternion now = Self.Transform.WorldRotation;
             float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(now, target)), 0f, 1f)) * 180f / MathF.PI;
             float step = MathF.Max(Number("Turn Speed"), 1f) * Time.DeltaTime;

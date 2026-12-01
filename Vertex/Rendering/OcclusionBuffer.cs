@@ -23,6 +23,9 @@ namespace Vertex.Rendering
         private int _width, _height, _tilesAcross, _tilesDown;
         private float[] _depth = [], _across = [], _eroded = [], _tiles = [];
         private Matrix4x4 _view, _projection;
+
+        // Whether the view mirrors (a camera's does: see MathHelper.ViewMatrix), which turns round which way faces wind.
+        private bool _mirrored;
         private float _near;
 
         /// <summary>Triangles drawn into it this frame.</summary>
@@ -34,6 +37,7 @@ namespace Vertex.Rendering
         /// <summary>Starts a new picture for a view.</summary>
         public void Begin(Matrix4x4 view, Matrix4x4 projection, float aspect, float near)
         {
+            _mirrored = view.GetDeterminant() < 0f;
             _width = Width;
             _height = Math.Clamp((int)MathF.Round(Width / MathF.Max(aspect, 0.1f)), 16, 512);
             _tilesAcross = (_width + _tile - 1) / _tile;
@@ -102,7 +106,8 @@ namespace Vertex.Rendering
                 Vector3 a = _inView[ia], b = _inView[ib], c = _inView[ic];
 
                 // Facing away: not drawn on the screen, so it hides nothing.
-                if (!doubleSided && Vector3.Dot(Vector3.Cross(b - a, c - a), a) >= 0f) continue;
+                float away = Vector3.Dot(Vector3.Cross(b - a, c - a), a);
+                if (!doubleSided && (_mirrored ? -away : away) >= 0f) continue;
 
                 bool aIn = -a.Z >= _near, bIn = -b.Z >= _near, cIn = -c.Z >= _near;
                 if (!aIn && !bIn && !cIn) continue;

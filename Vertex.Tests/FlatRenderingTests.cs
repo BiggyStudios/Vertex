@@ -17,7 +17,7 @@ namespace Vertex.Tests
             _renderer.Resize(1280, 720);
         }
 
-        /// <summary>A camera at <paramref name="position"/> looking along -Z, the way 2D games look at their world.</summary>
+        /// <summary>A camera at <paramref name="position"/> looking along +Z, the way 2D games look at their world.</summary>
         private static Camera Camera2D(Vector3 position, bool orthographic = true)
         {
             var gameObject = new GameObject("Camera");
@@ -49,11 +49,11 @@ namespace Vertex.Tests
         [Fact]
         public void Sprites_draw_by_sorting_order_then_furthest_first_and_ones_out_of_view_are_left_out()
         {
-            Camera2D(new Vector3(0f, 0f, 10f));
-            Sprite("Near", new Vector3(0f, 0f, 2f));
-            Sprite("Far", new Vector3(1f, 0f, -2f));
-            Sprite("On top", new Vector3(-1f, 0f, -5f), order: 1);
-            Sprite("Behind", new Vector3(2f, 0f, 5f), order: -1);
+            Camera2D(new Vector3(0f, 0f, -10f));
+            Sprite("Near", new Vector3(0f, 0f, -2f));
+            Sprite("Far", new Vector3(1f, 0f, 2f));
+            Sprite("On top", new Vector3(-1f, 0f, 5f), order: 1);
+            Sprite("Behind", new Vector3(2f, 0f, -5f), order: -1);
             Sprite("Off screen", new Vector3(500f, 0f, 0f));
 
             List<WorldQuad> quads = Draw();
@@ -64,7 +64,7 @@ namespace Vertex.Tests
         [Fact]
         public void A_sprite_is_as_big_as_its_frames_pixels_and_shows_its_frame_of_the_sheet()
         {
-            Camera2D(new Vector3(0f, 0f, 10f));
+            Camera2D(new Vector3(0f, 0f, -10f));
             var sheet = new Texture(64, 32, new byte[64 * 32 * 4]);
             SpriteRenderer sprite = Sprite("Coin", Vector3.Zero, texture: sheet);
             sprite.Columns = 4;
@@ -100,7 +100,7 @@ namespace Vertex.Tests
 
             WorldQuad quad = Assert.Single(Draw());
 
-            Vector3 normal = Vector3.Normalize(Vector3.Cross(quad.TopRight - quad.TopLeft, quad.BottomLeft - quad.TopLeft));
+            Vector3 normal = Vector3.Normalize(Vector3.Cross(quad.BottomLeft - quad.TopLeft, quad.TopRight - quad.TopLeft));
             Assert.True(MathF.Abs(Vector3.Dot(normal, Vector3.UnitX)) > 0.999f, $"It faces {normal}.");
             // Upright, as seen: its top is up.
             Assert.True(quad.TopLeft.Y > quad.BottomLeft.Y);
@@ -109,7 +109,7 @@ namespace Vertex.Tests
         [Fact]
         public void World_text_is_a_quad_per_letter_from_the_font_lined_up_on_its_object()
         {
-            Camera2D(new Vector3(0f, 0f, 10f));
+            Camera2D(new Vector3(0f, 0f, -10f));
             var gameObject = new GameObject("Sign");
             gameObject.Transform.Position = new Vector3(3f, 1f, 0f);
             WorldText text = gameObject.AddComponent<WorldText>();
@@ -142,32 +142,32 @@ namespace Vertex.Tests
         [Fact]
         public void An_orthographic_camera_sees_a_fixed_height_of_the_world_whatever_the_distance()
         {
-            Camera camera = Camera2D(new Vector3(0f, 0f, 10f));
+            Camera camera = Camera2D(new Vector3(0f, 0f, -10f));
             camera.OrthographicSize = 5f;
             var screen = new Vector2(1280f, 720f);
 
             // Five units up is the top of the screen, near or far.
             Assert.Equal(0f, camera.WorldToScreen(new Vector3(0f, 5f, 0f), screen)!.Value.Y, 0.01f);
-            Assert.Equal(0f, camera.WorldToScreen(new Vector3(0f, 5f, -50f), screen)!.Value.Y, 0.01f);
-            Assert.Null(camera.WorldToScreen(new Vector3(0f, 0f, 20f), screen));
+            Assert.Equal(0f, camera.WorldToScreen(new Vector3(0f, 5f, 50f), screen)!.Value.Y, 0.01f);
+            Assert.Null(camera.WorldToScreen(new Vector3(0f, 0f, -20f), screen));
 
             // And back: the screen's top-right corner, on the plane through the origin.
             Vector3 corner = camera.ScreenToWorld(new Vector2(1280f, 0f), screen, depth: 10f);
             Assert.Equal(5f * 1280f / 720f, corner.X, 0.01f);
             Assert.Equal(5f, corner.Y, 0.01f);
-            Assert.Equal(0f, corner.Z, 0.01f);
+            Assert.Equal(0f, -corner.Z, 0.01f);
 
             (Vector3 origin, Vector3 direction) = camera.ScreenToRay(new Vector2(640f, 360f), screen);
-            Assert.Equal(-Vector3.UnitZ, direction);
+            Assert.Equal(Vector3.UnitZ, direction);
             Assert.Equal(0f, origin.X, 0.001f);
         }
 
         [Fact]
         public void A_perspective_cameras_ray_goes_through_the_point_on_the_screen()
         {
-            Camera camera = Camera2D(new Vector3(0f, 2f, 10f), orthographic: false);
+            Camera camera = Camera2D(new Vector3(0f, 2f, -10f), orthographic: false);
             var screen = new Vector2(1280f, 720f);
-            var point = new Vector3(3f, 1f, -4f);
+            var point = new Vector3(3f, 1f, 4f);
 
             Vector2 onScreen = camera.WorldToScreen(point, screen)!.Value;
             (Vector3 origin, Vector3 direction) = camera.ScreenToRay(onScreen, screen);

@@ -62,13 +62,13 @@ namespace Vertex.Tests
             var character = new GameObject("Character");
             Animator animator = character.AddComponent<Animator>(a =>
             {
-                a.Clip = Moving("", "Position", Vector3.Zero, new Vector3(0f, 0f, -2f));
+                a.Clip = Moving("", "Position", Vector3.Zero, new Vector3(0f, 0f, 2f));
                 a.RootMotion = true;
             });
 
             Step(0f);
             // Turned by the game once it's going: the walk goes the way it faces now.
-            character.Transform.EulerAngles = new Vector3(0f, 90f, 0f);
+            character.Transform.EulerAngles = new Vector3(0f, -90f, 0f);
             Steps(25, 0.1f);
 
             // Two metres a second forward, for two and a half seconds: round the loop twice and more, and turned to face -X.
@@ -85,14 +85,14 @@ namespace Vertex.Tests
             hips.Transform.Position = new Vector3(0f, 1f, 0f);
             character.AddComponent<Animator>(a =>
             {
-                a.Clip = Moving("Hips", "Position", new Vector3(0f, 1f, 0f), new Vector3(0f, 1.2f, -2f));
+                a.Clip = Moving("Hips", "Position", new Vector3(0f, 1f, 0f), new Vector3(0f, 1.2f, 2f));
                 a.RootMotion = true;
             });
 
             Step(0f);
             Steps(5, 0.1f);
 
-            Near(new Vector3(0f, 0f, -1f), character.Transform.Position);
+            Near(new Vector3(0f, 0f, 1f), character.Transform.Position);
             Near(new Vector3(0f, 1.1f, 0f), hips.Transform.Position);
         }
 
@@ -170,9 +170,9 @@ namespace Vertex.Tests
         {
             (Transform shoulder, Transform elbow, Transform hand) = Arm();
             var target = new GameObject("Target");
-            target.Transform.Position = new Vector3(1.2f, 0.4f, 0.3f);
+            target.Transform.Position = new Vector3(1.2f, 0.4f, -0.3f);
             var pole = new GameObject("Pole");
-            pole.Transform.Position = new Vector3(0.5f, 0f, 3f);
+            pole.Transform.Position = new Vector3(0.5f, 0f, -3f);
             hand.GameObject.AddComponent<TwoBoneIK>(ik =>
             {
                 ik.Target = target.Transform;
@@ -185,7 +185,7 @@ namespace Vertex.Tests
             Near(target.Transform.Position, hand.WorldPosition);
             Assert.Equal(1f, Vector3.Distance(shoulder.WorldPosition, elbow.WorldPosition), 3);
             Assert.Equal(1f, Vector3.Distance(elbow.WorldPosition, hand.WorldPosition), 3);
-            Assert.True(elbow.WorldPosition.Z > 0.3f, $"The elbow should point towards the pole, at {elbow.WorldPosition}");
+            Assert.True(elbow.WorldPosition.Z < -0.3f, $"The elbow should point towards the pole, at {elbow.WorldPosition}");
 
             // Out of reach, it reaches straight towards it.
             target.Transform.Position = new Vector3(0f, 5f, 0f);
@@ -229,7 +229,7 @@ namespace Vertex.Tests
             neck.Transform.Position = new Vector3(0f, 1.5f, 0f);
             head.Transform.Position = new Vector3(0f, 0.2f, 0f);
             var target = new GameObject("Target");
-            target.Transform.Position = new Vector3(-3f, 1.7f, -3f);
+            target.Transform.Position = new Vector3(-3f, 1.7f, 3f);
             LookAtIK look = head.AddComponent<LookAtIK>(ik =>
             {
                 ik.Target = target.Transform;
@@ -240,15 +240,15 @@ namespace Vertex.Tests
             Step();
 
             Vector3 facing = head.Transform.Forward;
-            Near(Vector3.Normalize(new Vector3(-1f, 0f, -1f)), facing, 0.01f);
+            Near(Vector3.Normalize(new Vector3(-1f, 0f, 1f)), facing, 0.01f);
             // Shared: the neck turned some of the way.
-            Assert.InRange(neck.Transform.EulerAngles.Y, 10f, 35f);
+            Assert.InRange(-neck.Transform.EulerAngles.Y, 10f, 35f);
 
             look.MaxAngle = 30f;
             neck.Transform.Rotation = Quaternion.Identity;
             head.Transform.Rotation = Quaternion.Identity;
             Step();
-            float angle = MathF.Acos(Vector3.Dot(head.Transform.Forward, -Vector3.UnitZ)) * 180f / MathF.PI;
+            float angle = MathF.Acos(Vector3.Dot(head.Transform.Forward, Vector3.UnitZ)) * 180f / MathF.PI;
             Assert.Equal(30f, angle, 1f);
         }
 
@@ -260,7 +260,7 @@ namespace Vertex.Tests
             step.AddComponent<BoxCollider>().Size = new Vector3(2f, 0.3f, 2f);
 
             var character = new GameObject("Character");
-            character.Transform.Position = new Vector3(0f, 0f, 3f);
+            character.Transform.Position = new Vector3(0f, 0f, -3f);
             character.AddComponent<Animator>();
             var hip = new GameObject("Hip");
             var knee = new GameObject("Knee");
@@ -268,9 +268,9 @@ namespace Vertex.Tests
             hip.Transform.Parent = character.Transform;
             knee.Transform.Parent = hip.Transform;
             foot.Transform.Parent = knee.Transform;
-            hip.Transform.Position = new Vector3(0f, 1f, -2.9f);
-            knee.Transform.Position = new Vector3(0f, -0.45f, -0.05f);
-            foot.Transform.Position = new Vector3(0f, -0.45f, 0.05f);
+            hip.Transform.Position = new Vector3(0f, 1f, 2.9f);
+            knee.Transform.Position = new Vector3(0f, -0.45f, 0.05f);
+            foot.Transform.Position = new Vector3(0f, -0.45f, -0.05f);
             TwoBoneIK ik = foot.AddComponent<TwoBoneIK>(i =>
             {
                 i.Ground = true;

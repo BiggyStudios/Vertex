@@ -69,7 +69,7 @@ namespace NeonCity.Builder
             lighting.VolumetricHeight = 16f;
             lighting.VolumetricFalloff = 0.03f;
             lighting.VolumetricNoise = 0.55f;
-            lighting.VolumetricWind = new Vector3(0.5f, 0.05f, -0.3f);
+            lighting.VolumetricWind = new Vector3(0.5f, 0.05f, 0.3f);
             lighting.VolumetricForwardScattering = 0.55f;
             lighting.VolumetricAmbient = 0.5f;
             lighting.VolumetricDistance = 100f;
@@ -117,7 +117,7 @@ namespace NeonCity.Builder
             var wall = new GameObject("Invisible Wall");
             wall.Transform.Position = (min + max) * 0.5f;
             wall.Transform.Parent = parent;
-            wall.AddComponent<BoxCollider>().Size = max - min;
+            wall.AddComponent<BoxCollider>().Size = Vector3.Abs(max - min);
         }
 
         private static Light PointLight(string name, Vector3 at, Color color, float intensity, float range, Transform parent, float fog = 1f)
@@ -155,12 +155,8 @@ namespace NeonCity.Builder
             });
         }
 
-        /// <summary>The turn that points an object's forward (-Z) along <paramref name="forward"/>.</summary>
-        private static Quaternion Facing(Vector3 forward)
-        {
-            Vector3 up = MathF.Abs(Vector3.Normalize(forward).Y) > 0.99f ? Vector3.UnitZ : Vector3.UnitY;
-            return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(Matrix4x4.CreateWorld(Vector3.Zero, Vector3.Normalize(forward), up)));
-        }
+        /// <summary>The turn that points an object's forward (+Z) along <paramref name="forward"/>.</summary>
+        private static Quaternion Facing(Vector3 forward) => MathHelper.LookRotation(forward, Vector3.UnitY);
 
         /// <summary>Words on a wall, readable from in front of it, which is the way <paramref name="facing"/> points.</summary>
         private static WorldText Text(string text, Vector3 at, Vector3 facing, float size, Color color, Transform parent)
@@ -226,7 +222,7 @@ namespace NeonCity.Builder
         {
             right = Vector3.Normalize(right);
             up = Vector3.Normalize(up);
-            Vector3 normal = Vector3.Cross(right, up);
+            Vector3 normal = Vector3.Cross(up, right);
             tube = MathF.Max(tube, 0.03f);
             float pad = MathF.Min(height, width) * 0.25f + 0.12f;
             float depth = 0.14f;

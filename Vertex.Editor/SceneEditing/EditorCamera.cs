@@ -78,7 +78,7 @@ namespace Vertex.Editor.SceneEditing
         public static Vector3 Direction(float yaw, float pitch)
         {
             float y = yaw * MathF.PI / 180f, p = pitch * MathF.PI / 180f;
-            return new Vector3(-MathF.Sin(y) * MathF.Cos(p), MathF.Sin(p), -MathF.Cos(y) * MathF.Cos(p));
+            return new Vector3(-MathF.Sin(y) * MathF.Cos(p), MathF.Sin(p), MathF.Cos(y) * MathF.Cos(p));
         }
 
         private static Vector3 PositionOf(in View view) => view.Pivot - Direction(view.Yaw, view.Pitch) * view.Distance;
@@ -161,8 +161,8 @@ namespace Vertex.Editor.SceneEditing
 
             float metresPerUnit = 2f * _current.Distance * MathF.Tan(Camera.FieldOfView * MathF.PI / 360f) / viewHeight;
             Vector3 forward = Direction(_target.Yaw, _target.Pitch);
-            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-            Vector3 up = Vector3.Cross(right, forward);
+            Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, forward));
+            Vector3 up = Vector3.Cross(forward, right);
             Vector3 move = (-right * drag.X + up * drag.Y) * metresPerUnit;
             _target.Pivot += move;
 
@@ -204,8 +204,8 @@ namespace Vertex.Editor.SceneEditing
             _lookEnded = false;
 
             Vector3 forward = Direction(_target.Yaw, _target.Pitch);
-            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-            Vector3 world = right * direction.X + Vector3.UnitY * direction.Y - forward * direction.Z;
+            Vector3 right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, forward));
+            Vector3 world = right * direction.X + Vector3.UnitY * direction.Y + forward * direction.Z;
             if (world.LengthSquared() > 1f) world = Vector3.Normalize(world);
 
             Vector3 wanted = world * FlySpeed * (fast ? 3f : 1f);
@@ -230,7 +230,7 @@ namespace Vertex.Editor.SceneEditing
             Release();
             direction = Vector3.Normalize(direction);
             float pitch = MathF.Asin(Math.Clamp(direction.Y, -1f, 1f)) * 180f / MathF.PI;
-            float yaw = MathF.Abs(direction.Y) > 0.999f ? _target.Yaw : MathF.Atan2(-direction.X, -direction.Z) * 180f / MathF.PI;
+            float yaw = MathF.Abs(direction.Y) > 0.999f ? _target.Yaw : MathF.Atan2(-direction.X, direction.Z) * 180f / MathF.PI;
 
             // The short way round.
             while (yaw - _target.Yaw > 180f) yaw -= 360f;
@@ -303,7 +303,8 @@ namespace Vertex.Editor.SceneEditing
 
         private void Apply()
         {
-            Camera.Transform.Rotation = Quaternion.CreateFromYawPitchRoll(_current.Yaw * MathF.PI / 180f, _current.Pitch * MathF.PI / 180f, 0f);
+            // The view's yaw turns left and its pitch looks up: the other way from turns about Y and X, with +Z forward.
+            Camera.Transform.Rotation = Quaternion.CreateFromYawPitchRoll(-_current.Yaw * MathF.PI / 180f, -_current.Pitch * MathF.PI / 180f, 0f);
 
             if (Is2D)
             {

@@ -170,7 +170,7 @@ namespace Vertex.Rendering
     /// </summary>
     public readonly record struct PointLightData(Vector3 Position, Color Color, float Range)
     {
-        public Vector3 Direction { get; init; } = -Vector3.UnitZ;
+        public Vector3 Direction { get; init; } = Vector3.UnitZ;
         public float SpotOuter { get; init; } = -2f;
         public float SpotInner { get; init; } = -1f;
 

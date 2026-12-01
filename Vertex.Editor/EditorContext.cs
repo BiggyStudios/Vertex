@@ -441,10 +441,10 @@ namespace Vertex.Editor
             ReplaceScene();
             var sun = new GameObject("Sun", Scene);
             sun.AddComponent<Light>();
-            sun.Transform.EulerAngles = new Vector3(-50f, 35f, 0f);
+            sun.Transform.EulerAngles = new Vector3(50f, -35f, 0f);
             var camera = new GameObject("Main Camera", Scene);
-            camera.Transform.Position = new Vector3(0f, 2f, 8f);
-            camera.Transform.EulerAngles = new Vector3(-10f, 0f, 0f);
+            camera.Transform.Position = new Vector3(0f, 2f, -8f);
+            camera.Transform.EulerAngles = new Vector3(10f, 0f, 0f);
             camera.AddComponent<Camera>();
             Scene.ApplyChanges();
 

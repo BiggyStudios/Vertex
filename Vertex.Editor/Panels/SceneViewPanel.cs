@@ -781,7 +781,7 @@ namespace Vertex.Editor.Panels
                     var direction = new Vector3(
                         (Held(Key.D) ? 1f : 0f) - (Held(Key.A) ? 1f : 0f),
                         (Held(Key.E) ? 1f : 0f) - (Held(Key.Q) ? 1f : 0f),
-                        (Held(Key.S) ? 1f : 0f) - (Held(Key.W) ? 1f : 0f));
+                        (Held(Key.W) ? 1f : 0f) - (Held(Key.S) ? 1f : 0f));
                     Camera.Fly(direction, Ui.DeltaTime, Held(Key.ShiftLeft) || Held(Key.ShiftRight));
 
                     if (InputSystem.ScrollDelta != 0f)
