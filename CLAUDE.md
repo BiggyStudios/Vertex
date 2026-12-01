@@ -16,6 +16,11 @@ A C# game engine (.NET 10) with its own visual editor, plus a sample game (a sho
 | `AnarchyTest/` | The user's horror game (BiggyStudios/AnarchyTest, branch `main`): **another separate repo** cloned inside and ignored. Its scenes are edited in the editor (the first, `Ward.scene`, came from a one-off builder outside the repo). The story is in its local, git-excluded `STORY.md` only, and the in-game documents in its git-excluded `AnarchyTest/Assets/Text/` (a missing one reads as corrupted): never commit them or put plot details in its README, comments or commit messages. |
 | `Deadnight/` | The user's game: **another separate private repo** (branch `main`) cloned inside and ignored. Everything about it is in its own `CLAUDE.md` (local, git-ignored): read that when working there. |
 
+## Roadmap
+
+`ROADMAP.md` lists what's planned, towards roughly Unity's features, in stages. Tick an item there (`- [x]`) in the same
+commit that finishes it, and add newly agreed work to it.
+
 ## Commands
 
 ```sh
