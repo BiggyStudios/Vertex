@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Vertex.exe, at the top of the Windows download: it starts the editor, whose files are in the Data folder beside it,
+    so the download's folder has one program to open instead of hundreds of files. Tools/Release/Build.ps1 publishes it
+    as a single file.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Vertex</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>..\..\..\Vertex.Editor\Icon\Vertex.ico</ApplicationIcon>
+    <!-- One small file, using the .NET the editor needs anyway. Set here: turning self-contained off on dotnet publish's
+         command line still packs .NET into a single file, 73 MB of it. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+</Project>

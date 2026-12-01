@@ -61,11 +61,11 @@ jobs:
               exit 1
           }
 
-      # The engine's package is the same everywhere: it's kept from the Windows build only.
-      - name: One engine package
+      # The samples and the engine's package are the same everywhere: they're kept from the Windows build only.
+      - name: One samples download and engine package
         if: matrix.runtime != 'win-x64'
         shell: pwsh
-        run: Remove-Item dist/*.nupkg
+        run: Remove-Item dist/*.nupkg, dist/Vertex-Samples-*.zip
 
       - name: Keep it with the run
         uses: actions/upload-artifact@v4
@@ -123,15 +123,15 @@ jobs:
             $notes += ""
           }
           $notes += @(
-            "Download the one for your system, unpack it, and run the editor in its ``Editor`` folder:"
+            "Download the editor for your system, unpack it, and open it:"
             ""
-            "- **Windows:** Vertex-$version-win-x64.zip, then ``Editor\Vertex.Editor.exe``."
-            "- **Linux:** Vertex-$version-linux-x64.tar.gz, then ``./Editor/Vertex.Editor``."
-            "- **macOS (Apple silicon):** Vertex-$version-osx-arm64.tar.gz. Once, in a terminal in the unpacked folder: ``xattr -dr com.apple.quarantine .``, then ``./Editor/Vertex.Editor``."
+            "- **Windows:** Vertex-$version-win-x64.zip, then ``Vertex.exe``."
+            "- **Linux:** Vertex-$version-linux-x64.tar.gz, then ``./Vertex`` in a terminal."
+            "- **macOS (Apple silicon):** Vertex-$version-osx-arm64.tar.gz. Once, in a terminal in the unpacked folder: ``xattr -dr com.apple.quarantine Vertex.app``, then open ``Vertex.app``."
             ""
             "Each needs a graphics card with Vulkan 1.3 (a Mac renders through MoltenVK, which comes with it) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The README inside says what's where, and the [documentation](https://biggystudios.github.io/Vertex/) has tutorials."
             ""
-            "**Vertex.Engine.$version.nupkg** is the engine on its own, for games written in code."
+            "**Vertex-Samples-$version.zip** has the samples (the tutorials' finished games and a city to walk round) and a blank game written in code, for every system. **Vertex.Engine.$version.nupkg** is the engine's package on its own, for games written in code (the samples have it too)."
             ""
             "## What's changed"
             ""

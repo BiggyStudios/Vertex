@@ -87,5 +87,13 @@ namespace Vertex.Editor.Tests
                 try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
+
+        [Fact]
+        public void Without_dotnet_on_the_path_games_are_built_with_the_dotnet_the_editor_runs_on()
+        {
+            // A Mac app opened from the Finder gets a short PATH, without .NET's folder.
+            string dotnet = GameCode.FindDotnet(path: "");
+            Assert.True(Path.IsPathRooted(dotnet) && File.Exists(dotnet), $"Found \"{dotnet}\"");
+        }
     }
 }

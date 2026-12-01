@@ -9,10 +9,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Vertex's icon: on the program in Explorer and the taskbar. The release's Vertex.exe and Vertex.app use it too. -->
+    <ApplicationIcon>Icon\Vertex.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Vertex.Editor.Tests" />
+    <!-- The window's icon (Windows and Linux). -->
+    <EmbeddedResource Include="Icon\Vertex.png" LogicalName="Vertex.Editor.Icon.png" />
   </ItemGroup>
 
   <ItemGroup>

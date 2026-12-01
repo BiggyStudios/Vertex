@@ -240,8 +240,35 @@ namespace Vertex.Editor.Editing
             return new GameCode(projectFile, Path.GetDirectoryName(assemblyPath)!, assembly, context);
         }
 
+        /// <summary>
+        /// The .NET command, for building games. Usually it's on the PATH. A Mac app opened from the Finder doesn't get the
+        /// PATH a terminal has, though, so then it's the one in the .NET the editor itself runs on.
+        /// </summary>
+        internal static string Dotnet => _dotnet ??= FindDotnet(Environment.GetEnvironmentVariable("PATH"));
+
+        private static string? _dotnet;
+
+        internal static string FindDotnet(string? path)
+        {
+            string name = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
+            foreach (string folder in (path ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (File.Exists(Path.Combine(folder.Trim('"'), name))) return "dotnet";
+            }
+
+            // The runtime is in <.NET>/shared/Microsoft.NETCore.App/<version>/, three folders below the command.
+            string runtime = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
+            string? root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(runtime))));
+            if (root != null && File.Exists(Path.Combine(root, name))) return Path.Combine(root, name);
+
+            string? fromEnvironment = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+            if (fromEnvironment != null && File.Exists(Path.Combine(fromEnvironment, name))) return Path.Combine(fromEnvironment, name);
+            return "dotnet";
+        }
+
         internal static (int ExitCode, string Output) Run(string file, string arguments, string? workingDirectory = null)
         {
+            if (file == "dotnet") file = Dotnet;
             var start = new ProcessStartInfo(file, arguments)
             {
                 RedirectStandardOutput = true,

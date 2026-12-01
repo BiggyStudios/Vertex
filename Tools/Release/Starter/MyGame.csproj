@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The engine, from the download's Engine folder (see the nuget.config beside the download's README). -->
+    <!-- The engine, from the samples download's Packages folder (see the nuget.config beside its README). -->
     <PackageReference Include="Vertex.Engine" Version="$(VertexVersion)" />
   </ItemGroup>
 

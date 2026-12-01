@@ -1104,6 +1104,7 @@ body[data-showing="cs"] [data-track="vs"], body[data-showing="vs"] [data-track="
 @keyframes bob { 50% { transform: translateY(3px); } }
 @keyframes drop { 45% { transform: translateY(26px); opacity: 0; } 46% { transform: translateY(-26px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .latest-links { display: flex; gap: 18px; flex-wrap: wrap; margin: 16px 0 18px; font-size: 14px; }
+.samples-download { margin: 16px 0 8px; }
 .needs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
 .needs span { font-size: 12.5px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text-dim); }
 

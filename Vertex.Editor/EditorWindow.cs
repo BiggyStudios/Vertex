@@ -83,6 +83,7 @@ namespace Vertex.Editor
         {
             _renderer.Initialise(_window);
             AllowResizing();
+            SetIcon();
             if (OperatingSystem.IsWindows() && _window.Native?.Win32 is { } win32) WindowsFrame.Install(win32.Hwnd);
             _ = new SilkInput(_window);
             Sound.Initialise();
@@ -223,6 +224,23 @@ namespace Vertex.Editor
             }
 
             _window.Position = _moveFromWindow + (cursor - _moveFromCursor);
+        }
+
+        /// <summary>Gives the window Vertex's icon. macOS shows the app's own instead, and windows there can't have one.</summary>
+        private void SetIcon()
+        {
+            if (OperatingSystem.IsMacOS()) return;
+            try
+            {
+                using Stream stream = typeof(EditorWindow).Assembly.GetManifestResourceStream("Vertex.Editor.Icon.png")!;
+                StbImageSharp.ImageResult image = StbImageSharp.ImageResult.FromStream(stream, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
+                var icon = new Silk.NET.Core.RawImage(image.Width, image.Height, image.Data);
+                _window.SetWindowIcon(ref icon);
+            }
+            catch (Exception exception)
+            {
+                Log.Warning($"Couldn't set the window's icon: {exception.Message}");
+            }
         }
 
         private void Maximize()

@@ -11,7 +11,7 @@
 <main class="content">
     <span class="eyebrow">Download</span>
     <h1>Get Vertex</h1>
-    <p class="lead">The editor, the engine and the samples, in one download for Windows, Linux or macOS. Unpack it and go.</p>
+    <p class="lead">The Vertex editor for Windows, Linux or macOS. Unpack it and open it. The samples are a separate download, if you want them.</p>
 
     <div class="download-hero">
         <div class="latest reveal" id="latest">
@@ -20,24 +20,28 @@
     </div>
 
     <div class="note warn" id="pre-alpha"><p><strong>Vertex is in pre-alpha.</strong> It's for trying out and experimenting: expect bugs, missing features, and changes that break projects from one version to the next. It isn't recommended for production games yet.</p></div>
-    <div class="note" id="mac-note" hidden><p>macOS won't open programs from the internet that aren't signed with an Apple developer account. Once, before the first run, open a terminal in the unpacked folder and run <code>xattr -dr com.apple.quarantine .</code> (the dot too). The download is for Macs with Apple silicon; on an Intel Mac, <a href="#build-from-source">build from source</a>.</p></div>
+    <div class="note" id="mac-note" hidden><p>macOS won't open programs from the internet that aren't signed with an Apple developer account. Once, before the first run, open a terminal in the unpacked folder and run <code>xattr -dr com.apple.quarantine .</code> (the dot too). <span id="mac-open">Then open <code>Vertex.app</code>.</span> The download is for Macs with Apple silicon; on an Intel Mac, <a href="#build-from-source">build from source</a>.</p></div>
     <div class="note" id="linux-note" hidden><p>Run the editor from a terminal. It needs your distribution's Vulkan drivers (Mesa, or your GPU maker's).</p></div>
 
     <h2>Get going</h2>
     <div class="cards get-going">
         <div class="card reveal" id="step-sdk"><div class="card-icon">1</div><h3>Install .NET 10</h3><p>Get the <a href="https://dotnet.microsoft.com/download/dotnet/10.0">.NET 10 SDK</a>. The editor runs on it, and builds C# scripts and games written in code with it.</p></div>
         <div class="card reveal" data-delay="80"><div class="card-icon">2</div><h3 id="unpack">Unzip</h3><p>Unpack the download anywhere: your documents, a games folder. Nothing is installed.</p></div>
-        <div class="card reveal" data-delay="160"><div class="card-icon">3</div><h3>Open the editor</h3><p>Run <code id="run-editor">Editor\Vertex.Editor.exe</code>. Then <strong>File › Open Project</strong>, pick <code id="open-duel">Samples\Duel\Duel.vertexproject</code>, and press Play.</p></div>
+        <div class="card reveal" data-delay="160"><div class="card-icon">3</div><h3>Open the editor</h3><p>Open <code id="run-editor">Vertex.exe</code>. It starts on a small scene to try things on. For a whole game, get the <a href="#samples">samples</a>, then <strong>File › Open Project</strong>, pick <code id="open-duel">Samples\Duel\Duel.vertexproject</code>, and press Play.</p></div>
     </div>
     <p><a href="getting-started.html">Getting started</a> takes it from there: flying round the editor, the samples, and making your own project.</p>
 
+    <h2 id="samples">Samples</h2>
+    <p>The finished games from the tutorials and a city to walk round, ready to open in the editor, plus a blank game written in code to start from. One download for every system. Unpack it anywhere, then open a sample with <strong>File › Open Project</strong>: <code>Samples/Duel/Duel.vertexproject</code>, or <code>Samples/NeonCity/NeonCity.vertexproject</code>.</p>
+    <div class="samples-download" id="samples-download"></div>
+
     <h2 id="games-made-in-code">The engine's package</h2>
-    <p>For games written in code, the engine comes as a NuGet package, in the download's <code>Engine</code> folder. Projects inside the download's folder find it by themselves (that's what its <code>nuget.config</code> is for), so the quickest start is to copy <code>Starter</code> and run it:</p>
+    <p>For games written in code, the engine comes as a NuGet package. The samples download has it, in its <code>Packages</code> folder, and the projects in that folder find it by themselves (that's what its <code>nuget.config</code> is for), so the quickest start is to copy <code>Starter</code> and run it:</p>
     <pre class="sh">cd Starter
 dotnet run</pre>
-    <p>For a project anywhere else, tell .NET where the package is once, then add it as you would any other:</p>
-    <pre class="sh" id="package-commands">dotnet nuget add source "C:\Games\Vertex-0.1.0\Engine" --name Vertex
-dotnet add package Vertex.Engine --version 0.1.0</pre>
+    <p>For a project anywhere else, tell .NET where the package is once (the samples' <code>Packages</code> folder, or a folder you put the <span id="package-link">package on its own</span> in), then add it as you would any other:</p>
+    <pre class="sh" id="package-commands">dotnet nuget add source "C:\Games\Vertex-Samples-0.3.0\Packages" --name Vertex
+dotnet add package Vertex.Engine --version 0.3.0</pre>
     <p>Use the path you unpacked to. The <a href="tutorial-code-only.html">Coin Grab tutorial</a> makes a whole game this way.</p>
 
     <h2>Every release</h2>
@@ -50,7 +54,7 @@ dotnet add package Vertex.Engine --version 0.1.0</pre>
 cd Vertex
 dotnet build Vertex.slnx
 dotnet run --project Vertex.Editor</pre>
-    <p>The repository has the same <code>Samples</code> folder, so everything in the docs works the same from source. Games made in code refer to the engine's project instead of its package: <code>&lt;ProjectReference Include="..\Vertex\Vertex\Vertex.csproj" /&gt;</code>.</p>
+    <p>The repository has the same <code>Samples</code> folder as the samples download, so everything in the docs works the same from source. Games made in code refer to the engine's project instead of its package: <code>&lt;ProjectReference Include="..\Vertex\Vertex\Vertex.csproj" /&gt;</code>.</p>
     <div class="note"><p>Making a release (for the engine's maintainers): push a version's tag, <code>git tag v0.2.0</code> then <code>git push origin v0.2.0</code>. GitHub tests it, builds the downloads, and publishes them here. See <code>.github/workflows/release.yml</code>. Then update <code>docs/data/release.js</code>, the copy this page shows when GitHub doesn't answer.</p></div>
 </main>
 </div>
@@ -64,12 +68,17 @@ dotnet run --project Vertex.Editor</pre>
         // ------------------------------------------------------------ This visitor's system
 
         const systems = {
+            // run/packages: from 0.3, when the samples (with the engine's package) became a download of their own;
+            // oldRun/oldPackages: before, when they came inside the editor's download.
             windows: { name: "Windows", icon: '<svg viewBox="0 0 16 16"><path fill="currentColor" d="M0 2.3 6.6 1.4v6.1H0zM7.4 1.3 16 0v7.5H7.4zM0 8.3h6.6v6.2L0 13.6zM7.4 8.3H16V16l-8.6-1.2z"/></svg>', file: /win-x64\.zip$/i, needs: "Windows 10 or 11, 64-bit", graphics: "Vulkan 1.3",
-                       run: "Editor\\Vertex.Editor.exe", duel: "Samples\\Duel\\Duel.vertexproject", engine: v => `C:\\Games\\Vertex-${v}\\Engine` },
+                       run: "Vertex.exe", oldRun: "Editor\\Vertex.Editor.exe", duel: "Samples\\Duel\\Duel.vertexproject",
+                       packages: v => `C:\\Games\\Vertex-Samples-${v}\\Packages`, oldPackages: v => `C:\\Games\\Vertex-${v}\\Engine` },
             linux:   { name: "Linux", icon: '<svg viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 4l4 4-4 4M8 12.5h6"/></svg>', file: /linux-x64\.tar\.gz$/i, needs: "Linux, 64-bit", graphics: "Vulkan 1.3",
-                       run: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject", engine: v => `~/Games/Vertex-${v}/Engine` },
+                       run: "./Vertex", oldRun: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject",
+                       packages: v => `~/Games/Vertex-Samples-${v}/Packages`, oldPackages: v => `~/Games/Vertex-${v}/Engine` },
             mac:     { name: "macOS", icon: "⌘", file: /osx-arm64\.tar\.gz$/i, needs: "A Mac with Apple silicon", graphics: "Vulkan (MoltenVK, built in)",
-                       run: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject", engine: v => `~/Games/Vertex-${v}/Engine` }
+                       run: "Vertex.app", oldRun: "./Editor/Vertex.Editor", duel: "Samples/Duel/Duel.vertexproject",
+                       packages: v => `~/Games/Vertex-Samples-${v}/Packages`, oldPackages: v => `~/Games/Vertex-${v}/Engine` }
         };
         const agent = navigator.userAgent;
         const here = /Macintosh|Mac OS X/.test(agent) && !/iPhone|iPad/.test(agent) ? systems.mac
@@ -144,6 +153,7 @@ dotnet run --project Vertex.Editor</pre>
         function showLatest(r) {
             const download = system => r.assets.find(a => system.file.test(a.name));
             const pkg = r.assets.find(a => /\.nupkg$/i.test(a.name));
+            const samples = r.assets.find(a => /^Vertex-Samples-.*\.zip$/i.test(a.name));
             const downloads = r.assets.reduce((sum, a) => sum + a.downloads, 0);
 
             // A button for each system, this visitor's first and highlighted.
@@ -170,10 +180,20 @@ dotnet run --project Vertex.Editor</pre>
                 setTimeout(() => { step.classList.remove("flash"); void step.offsetWidth; step.classList.add("flash"); }, 700);
             }));
 
-            document.getElementById("package-commands").innerHTML = Site.escape(`dotnet nuget add source "${here.engine(version(r))}" --name Vertex\ndotnet add package Vertex.Engine --version ${version(r)}`);
+            // Before 0.3 the samples and the engine's package came inside the editor's download, which was laid out
+            // differently: what to open, and where the package is, follow the release shown.
+            document.getElementById("run-editor").textContent = samples ? here.run : here.oldRun;
+            document.getElementById("mac-open").hidden = !samples;
+            const packages = samples ? here.packages(version(r)) : here.oldPackages(version(r));
+            document.getElementById("package-commands").innerHTML = Site.escape(`dotnet nuget add source "${packages}" --name Vertex\ndotnet add package Vertex.Engine --version ${version(r)}`);
+            if (pkg) document.getElementById("package-link").innerHTML = `<a href="${pkg.url}">package on its own</a> (${size(pkg.size)})`;
+            document.getElementById("samples-download").innerHTML = samples
+                ? `<a class="button download-button" href="${samples.url}" title="${Site.escape(samples.name)}"><span class="dl-arrow">↓</span><span><b>Samples</b><small>Vertex ${Site.escape(version(r))} · zip · ${size(samples.size)} · every system</small></span></a>`
+                : `<p class="note">In Vertex ${Site.escape(version(r))}, the samples come inside the editor's download, in its <code>Samples</code> folder.</p>`;
         }
 
         function showNone(message, error) {
+            document.getElementById("samples-download").innerHTML = `<p><a href="${releasesPage}">The releases on GitHub ↗</a> have the samples too.</p>`;
             latest.innerHTML = `
                 <div class="latest-top">${error ? "Couldn't load the releases" : "No release yet"}</div>
                 <div class="latest-version small">${error ? "GitHub didn't answer" : "Coming soon"}</div>
