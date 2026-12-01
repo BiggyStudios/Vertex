@@ -25,6 +25,8 @@ namespace Vertex.Physics
         internal Vector3 PendingForce;
         internal Vector3 PendingImpulse;
         internal Vector3 PendingTorque;
+        internal Vector3 PendingVelocityChange;
+        internal Vector3 PendingAngularVelocityChange;
 
         /// <summary>In kilograms. Heavier objects push lighter ones around.</summary>
         public float Mass
@@ -147,10 +149,66 @@ namespace Vertex.Physics
         /// <summary>A twisting force in newton-metres over the next physics step.</summary>
         public void AddTorque(Vector3 torque) => PendingTorque += torque;
 
+        /// <summary>
+        /// Pushes it in world space, <paramref name="mode"/> saying how <paramref name="force"/> is meant (see
+        /// <see cref="ForceMode"/>): <c>body.AddForce(Vector3.Up * 5f, ForceMode.VelocityChange)</c> for a jump that's the
+        /// same whatever it weighs.
+        /// </summary>
+        public void AddForce(Vector3 force, ForceMode mode)
+        {
+            switch (mode)
+            {
+                case ForceMode.Force: PendingForce += force; break;
+                case ForceMode.Impulse: PendingImpulse += force; break;
+                case ForceMode.Acceleration: PendingVelocityChange += force * Time.FixedDeltaTime; break;
+                case ForceMode.VelocityChange: PendingVelocityChange += force; break;
+            }
+        }
+
+        /// <summary>Pushes it along its own axes, <paramref name="mode"/> saying how.</summary>
+        public void AddRelativeForce(Vector3 force, ForceMode mode = ForceMode.Force) =>
+            AddForce(Vector3.Transform(force, Transform.WorldRotation), mode);
+
+        /// <summary>
+        /// Twists it about world axes, <paramref name="mode"/> saying how <paramref name="torque"/> is meant: newton-metres
+        /// (Force), newton-metre-seconds (Impulse), or, whatever it weighs, radians per second each second (Acceleration)
+        /// or radians per second at once (VelocityChange).
+        /// </summary>
+        public void AddTorque(Vector3 torque, ForceMode mode)
+        {
+            switch (mode)
+            {
+                case ForceMode.Force: PendingTorque += torque; break;
+                case ForceMode.Impulse: PendingTorque += torque / Time.FixedDeltaTime; break;
+                case ForceMode.Acceleration: PendingAngularVelocityChange += torque * Time.FixedDeltaTime; break;
+                case ForceMode.VelocityChange: PendingAngularVelocityChange += torque; break;
+            }
+        }
+
+        /// <summary>Twists it about its own axes, <paramref name="mode"/> saying how.</summary>
+        public void AddRelativeTorque(Vector3 torque, ForceMode mode = ForceMode.Force) =>
+            AddTorque(Vector3.Transform(torque, Transform.WorldRotation), mode);
+
         /// <summary>Bumped whenever a setting changes, so the physics world knows to rebuild the body.</summary>
         internal int Version { get; private set; }
 
         private protected void Changed() => Version++;
+    }
+
+    /// <summary>How a force given to <see cref="Rigidbody.AddForce(Vector3, ForceMode)"/> is meant.</summary>
+    public enum ForceMode
+    {
+        /// <summary>A steady push in newtons, over the next physics step: call it every FixedUpdate for thrust or wind. Heavier things speed up less.</summary>
+        Force,
+
+        /// <summary>A steady change of speed in metres per second each second, over the next step, whatever it weighs.</summary>
+        Acceleration,
+
+        /// <summary>An instant kick (mass × change in speed): a hit, an explosion. Heavier things speed up less.</summary>
+        Impulse,
+
+        /// <summary>An instant change of speed in metres per second, whatever it weighs: a jump, a dash.</summary>
+        VelocityChange
     }
 
     /// <summary>Some of the X, Y and Z axes: which ones a <see cref="Rigidbody"/> is locked along, say.</summary>

@@ -34,6 +34,9 @@ namespace Vertex.Physics
 
         /// <summary>An instant kick across the picture (mass × change in velocity): a jump, a knockback.</summary>
         public void AddImpulse(Vector2 impulse) => AddImpulse(new Vector3(impulse, 0f));
+
+        /// <summary>Pushes it across the picture, <paramref name="mode"/> saying how <paramref name="force"/> is meant (see <see cref="ForceMode"/>).</summary>
+        public void AddForce(Vector2 force, ForceMode mode) => AddForce(new Vector3(force, 0f), mode);
     }
 
     /// <summary>

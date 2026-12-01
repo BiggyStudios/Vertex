@@ -6,6 +6,39 @@ namespace Vertex.Tests
 {
     public class PhysicsTests : EngineTest
     {
+        [Fact]
+        public void Force_modes_change_speed_by_weight_or_not()
+        {
+            Rigidbody Body(float x)
+            {
+                var gameObject = new GameObject();
+                gameObject.Transform.Position = new Vector3(x, 0f, 0f);
+                gameObject.AddComponent<SphereCollider>();
+                Rigidbody body = gameObject.AddComponent<Rigidbody>();
+                body.Mass = 4f;
+                body.UseGravity = false;
+                return body;
+            }
+
+            Rigidbody impulse = Body(0f), velocity = Body(10f), acceleration = Body(20f), relative = Body(30f);
+            relative.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f);
+            var loop = new GameLoop(new EmptyGame());
+            loop.Load();
+            RunFrames(loop, 2);
+
+            impulse.AddForce(new Vector3(8f, 0f, 0f), ForceMode.Impulse);
+            velocity.AddForce(new Vector3(3f, 0f, 0f), ForceMode.VelocityChange);
+            acceleration.AddForce(new Vector3(60f, 0f, 0f), ForceMode.Acceleration);
+            relative.AddRelativeForce(new Vector3(1f, 0f, 0f), ForceMode.VelocityChange);
+            RunFrames(loop, 2);
+
+            Assert.Equal(2f, impulse.Velocity.X, 0.05f);
+            Assert.Equal(3f, velocity.Velocity.X, 0.05f);
+            Assert.Equal(60f * Time.FixedDeltaTime, acceleration.Velocity.X, 0.05f);
+            // A quarter turn about Y takes its own X to the world's -Z.
+            Assert.Equal(-1f, relative.Velocity.Z, 0.05f);
+        }
+
         private static GameObject Ground()
         {
             // A box whose top is at y = 0.

@@ -446,6 +446,8 @@ namespace Vertex.Physics
                 if (rigidbody.PendingForce != Vector3.Zero) bodies.AddForce(body.Id, rigidbody.PendingForce);
                 if (rigidbody.PendingImpulse != Vector3.Zero) bodies.AddImpulse(body.Id, rigidbody.PendingImpulse);
                 if (rigidbody.PendingTorque != Vector3.Zero) bodies.AddTorque(body.Id, rigidbody.PendingTorque);
+                if (rigidbody.PendingVelocityChange != Vector3.Zero) bodies.SetLinearVelocity(body.Id, bodies.GetLinearVelocity(body.Id) + rigidbody.PendingVelocityChange);
+                if (rigidbody.PendingAngularVelocityChange != Vector3.Zero) bodies.SetAngularVelocity(body.Id, bodies.GetAngularVelocity(body.Id) + rigidbody.PendingAngularVelocityChange);
             }
 
             // Kinematic bodies ignore forces, so these are dropped rather than saved up.
@@ -454,6 +456,8 @@ namespace Vertex.Physics
             rigidbody.PendingForce = Vector3.Zero;
             rigidbody.PendingImpulse = Vector3.Zero;
             rigidbody.PendingTorque = Vector3.Zero;
+            rigidbody.PendingVelocityChange = Vector3.Zero;
+            rigidbody.PendingAngularVelocityChange = Vector3.Zero;
         }
 
         /// <summary>Copies the simulated positions and velocities back to the Transforms and Rigidbodies.</summary>
