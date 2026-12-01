@@ -23,6 +23,11 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Every package Vertex is built with is in ThirdParty/NuGet, so it builds without internet. Restored from there
+      # alone, into a folder of its own: this fails if one's missing (ThirdParty/Update.ps1 adds it).
+      - name: Packages all in ThirdParty
+        run: dotnet restore Vertex.slnx --source ThirdParty/NuGet --packages ${{ runner.temp }}/offline-packages
+
       - name: Engine
         run: dotnet test Vertex.Tests -c Release --logger trx --results-directory TestResults
 

@@ -54,6 +54,7 @@ dotnet add package Vertex.Engine --version 0.3.0</pre>
 cd Vertex
 dotnet build Vertex.slnx
 dotnet run --project Vertex.Editor</pre>
+    <p>Every package it's built with is in the repository too (<code>ThirdParty/NuGet</code>), so once you have the source, it builds without internet. You still need the .NET 10 SDK installed.</p>
     <p>The repository has the same <code>Samples</code> folder as the samples download, so everything in the docs works the same from source. Games made in code refer to the engine's project instead of its package: <code>&lt;ProjectReference Include="..\Vertex\Vertex\Vertex.csproj" /&gt;</code>.</p>
     <div class="note"><p>Making a release (for the engine's maintainers): push a version's tag, <code>git tag v0.2.0</code> then <code>git push origin v0.2.0</code>. GitHub tests it, builds the downloads, and publishes them here. See <code>.github/workflows/release.yml</code>. Then update <code>docs/data/release.js</code>, the copy this page shows when GitHub doesn't answer.</p></div>
 </main>

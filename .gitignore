@@ -151,6 +151,8 @@ PublishScripts/
 
 # NuGet Packages
 *.nupkg
+# ...except the ones Vertex is built with, kept so it builds without internet (ThirdParty/README.md)
+!ThirdParty/NuGet/*.nupkg
 # The packages folder can be ignored because of Package Restore
 **/packages/*
 # except build/, which is used as an MSBuild target.
