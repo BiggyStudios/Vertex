@@ -4,6 +4,38 @@ namespace Vertex.Tests
 {
     public class CoroutineTests : EngineTest
     {
+        private sealed class Timer : Component
+        {
+            public int Rang;
+            public int Ticks;
+            private void Ring() => Rang++;
+            public void Tick() => Ticks++;
+        }
+
+        [Fact]
+        public void Invoke_calls_a_method_by_name_after_its_delay_and_can_be_cancelled()
+        {
+            GameLoop loop = Loop();
+            Timer timer = new GameObject().AddComponent<Timer>();
+
+            timer.Invoke("Ring", 0.5f);
+            timer.InvokeRepeating(nameof(Timer.Tick), 0.2f, 0.2f);
+            timer.StopAllCoroutines();
+            Assert.True(timer.IsInvoking("Ring"));
+
+            RunFrames(loop, 24, 0.02);
+            Assert.Equal(0, timer.Rang);
+            RunFrames(loop, 2, 0.02);
+            Assert.Equal(1, timer.Rang);
+            Assert.False(timer.IsInvoking("Ring"));
+            Assert.Equal(2, timer.Ticks);
+
+            timer.CancelInvoke(nameof(Timer.Tick));
+            RunFrames(loop, 30, 0.02);
+            Assert.Equal(2, timer.Ticks);
+            Assert.False(timer.IsInvoking());
+        }
+
         private sealed class Script : Component
         {
             public readonly List<string> Said = new();

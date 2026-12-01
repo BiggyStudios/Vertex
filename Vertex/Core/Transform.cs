@@ -136,6 +136,7 @@ namespace Vertex
                 _parent = value;
                 _parent?._children.Add(this);
                 GameObject.HierarchyVersion++;
+                GameObject.Scene?.ActivityChanged(GameObject);
 
                 // Under something else now: wherever it is in the world has to be worked out again.
                 _worldDirty = false;

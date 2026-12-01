@@ -390,9 +390,29 @@ namespace Vertex
         /// <summary>The scene's coroutines (see <see cref="Component.StartCoroutine"/>).</summary>
         internal CoroutineRunner Coroutines { get; } = new();
 
+        /// <summary>
+        /// Whether the scene has been updated, so its objects' code runs (Awake, OnEnable, Start...). An editor's scene
+        /// that isn't playing never is.
+        /// </summary>
+        internal bool Running { get; private set; }
+
+        // Objects that came into the scene while it ran, to wake (Awake, OnEnable) before the next Starts.
+        private readonly List<GameObject> _toWake = new();
+
         internal void Update()
         {
             JoinNew();
+            if (!Running)
+            {
+                // Its first update: everything already in it wakes before anything starts.
+                Running = true;
+                _toWake.Clear();
+                foreach (GameObject gameObject in _objects.ToArray()) WakeOne(gameObject);
+            }
+
+            // Index loop: an Awake may make more objects, which are woken as they're made or next frame.
+            for (int i = 0; i < _toWake.Count; i++) WakeOne(_toWake[i]);
+            _toWake.Clear();
             Coroutines.BeginFrame();
 
             // Objects created during this loop are picked up next frame.
@@ -447,6 +467,53 @@ namespace Vertex
 
             Coroutines.Run(CoroutinePhase.EndOfFrame);
             DestroyPending();
+        }
+
+        /// <summary>
+        /// Calls Awake and OnEnable on the components of <paramref name="root"/> and everything under it that are active
+        /// and haven't had them, if the scene is running: for a prefab's copy, right as it's made.
+        /// </summary>
+        internal void Wake(GameObject root)
+        {
+            if (!Running) return;
+            foreach (GameObject member in Subtree(root).ToArray()) WakeOne(member);
+        }
+
+        /// <summary>Wakes a component added while the game runs, as it's added.</summary>
+        internal void WakeAdded(Component component)
+        {
+            if (Running && component.GameObject is { IsDestroyed: false, ActiveInHierarchy: true }) component.Wake();
+        }
+
+        /// <summary>
+        /// An object was switched on or off, or moved under another: its components and those under it wake, or get
+        /// OnEnable or OnDisable, as whether they run has changed.
+        /// </summary>
+        internal void ActivityChanged(GameObject root)
+        {
+            if (!Running) return;
+            foreach (GameObject member in Subtree(root).ToArray())
+            {
+                if (member.IsDestroyed) continue;
+                bool active = member.ActiveInHierarchy;
+                List<Component> components = member.ComponentList;
+                for (int c = 0; c < components.Count; c++)
+                {
+                    if (active) components[c].Wake();
+                    else components[c].Refresh();
+                }
+            }
+        }
+
+        private static void WakeOne(GameObject gameObject)
+        {
+            if (gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) return;
+            List<Component> components = gameObject.ComponentList;
+            for (int c = 0; c < components.Count; c++)
+            {
+                Component component = components[c];
+                if (!component.Awoken || component.EnableSent != component.Enabled) component.Wake();
+            }
         }
 
         /// <summary>Brings the objects made since the last update into the scene.</summary>
@@ -513,6 +580,7 @@ namespace Vertex
             gameObject.Joined = true;
             _liveChanged = true;
             AddTagged(gameObject);
+            if (Running) _toWake.Add(gameObject);
 
             // A plain object with nothing to start has, in effect, started.
             if (gameObject.GetType() == typeof(GameObject)) gameObject.Started = true;

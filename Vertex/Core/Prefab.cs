@@ -39,10 +39,14 @@ namespace Vertex
         /// <summary>A copy in the active scene at <paramref name="position"/>, turned by <paramref name="rotation"/>, under <paramref name="parent"/> if given.</summary>
         public GameObject Instantiate(Vector3 position, Quaternion? rotation = null, Transform? parent = null)
         {
-            GameObject copy = Instantiate(Scene.Active);
+            Scene scene = Scene.Active;
+            GameObject copy = Copy(scene, []);
             copy.Transform.Parent = parent;
             copy.Transform.Position = position;
             if (rotation is Quaternion turned) copy.Transform.Rotation = turned;
+
+            // Awake sees it where it was put.
+            scene.Wake(copy);
             return copy;
         }
 
@@ -51,6 +55,13 @@ namespace Vertex
         /// default <see cref="Application.AssetFolders"/>). Returns the copy's top object; the rest are under it.
         /// </summary>
         public GameObject Instantiate(Scene scene, params string[] assetFolders)
+        {
+            GameObject copy = Copy(scene, assetFolders);
+            scene.Wake(copy);
+            return copy;
+        }
+
+        private GameObject Copy(Scene scene, string[] assetFolders)
         {
             List<GameObject> made = SceneFile.LoadJson(Json, scene, assetFolders);
             if (made.Count == 0) throw new InvalidDataException($"{Name}.prefab has nothing in it.");

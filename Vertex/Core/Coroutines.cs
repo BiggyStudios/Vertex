@@ -264,8 +264,29 @@ namespace Vertex
         {
             foreach (Coroutine coroutine in _coroutines)
             {
-                if (coroutine.Owner == owner) coroutine.Stop();
+                // Invokes are stopped with CancelInvoke, as in Unity.
+                if (coroutine.Owner == owner && coroutine.Routine is not InvokeRoutine) coroutine.Stop();
             }
+        }
+
+        /// <summary>Stops <paramref name="owner"/>'s invokes, those of the method called <paramref name="name"/> only if given.</summary>
+        public void CancelInvokes(Component owner, string? name)
+        {
+            foreach (Coroutine coroutine in _coroutines)
+            {
+                if (coroutine.Owner == owner && coroutine.Routine is InvokeRoutine invoke && (name == null || invoke.Name == name)) coroutine.Stop();
+            }
+        }
+
+        /// <summary>Whether <paramref name="owner"/> has invokes waiting, of the method called <paramref name="name"/> only if given.</summary>
+        public bool HasInvokes(Component owner, string? name)
+        {
+            foreach (Coroutine coroutine in _coroutines)
+            {
+                if (coroutine.IsRunning && coroutine.Owner == owner && coroutine.Routine is InvokeRoutine invoke && (name == null || invoke.Name == name)) return true;
+            }
+
+            return false;
         }
 
         public void Clear()

@@ -24,6 +24,7 @@ namespace Vertex
                 if (_active == value) return;
                 _active = value;
                 HierarchyVersion++;
+                Scene?.ActivityChanged(this);
             }
         }
 
@@ -167,6 +168,7 @@ namespace Vertex
             T component = new T { GameObject = this };
             _components.Add(component);
             Scene.ComponentAdded(component);
+            Scene.WakeAdded(component);
             return component;
         }
 
@@ -263,6 +265,7 @@ namespace Vertex
         {
             if (!_components.Remove(component)) return;
             Scene.ComponentRemoved(component);
+            component.Disable();
             component.OnDestroy();
         }
 
@@ -361,6 +364,7 @@ namespace Vertex
             // One that throws mustn't stop the rest from cleaning up.
             foreach (Component component in _components)
             {
+                component.Disable();
                 try
                 {
                     component.OnDestroy();
