@@ -75,7 +75,7 @@ namespace Vertex.Tests
             InputSystem.ReleaseAll();
             RunFrames(loop, 2);
             float walkedTo = player.Transform.Position.Z;
-            Assert.True(walkedTo < 14f, $"The player didn't walk: at {walkedTo}");
+            Assert.True(walkedTo > -14f, $"The player didn't walk forwards: at {walkedTo}");
 
             // Someone to shoot, standing in front. Playing alone it would count as this machine's too, so it's made like
             // another machine's player: its camera off, and nothing moving or shooting it here.
@@ -106,6 +106,18 @@ namespace Vertex.Tests
             // The one who lost came back, full, at a spawn point.
             Assert.True(MathF.Abs(other.Transform.Position.Z) > 14f, $"Not respawned: at {other.Transform.Position}");
             Assert.Equal(100f, HealthOf(other), 0.01f);
+
+            // With the mouse taken, moving it right turns the player right.
+            Vector3 right = player.Transform.Right;
+            InputSystem.MoveMouse(new Vector2(600f, 360f));
+            RunFrames(loop, 1);
+            InputSystem.MoveMouse(new Vector2(800f, 360f));
+            RunFrames(loop, 1);
+            Assert.True(Vector3.Dot(player.Transform.Forward, right) > 0.2f, $"Moving the mouse right should turn right: facing {player.Transform.Forward}");
+            Transform head = player.Transform.Children.First(c => c.GameObject.Name == "Head");
+            InputSystem.MoveMouse(new Vector2(800f, 560f));
+            RunFrames(loop, 1);
+            Assert.True(head.Forward.Y < -0.2f, $"Moving the mouse down should look down: facing {head.Forward}");
             Assert.Empty(_logged.Where(e => e.Level >= LogLevel.Warning).Select(e => e.Message));
         }
 
@@ -187,6 +199,19 @@ namespace Vertex.Tests
             RunFrames(loop, 1);
             InputSystem.ReleaseAll();
             Assert.False(Scene.Active.Lighting.VolumetricFog);
+
+            // A click takes the mouse: moving it right turns right, down looks down.
+            InputSystem.PressButton(MouseButton.Left);
+            RunFrames(loop, 1);
+            InputSystem.ReleaseAll();
+            Vector3 right = player.Transform.Right;
+            InputSystem.MoveMouse(new Vector2(600f, 360f));
+            RunFrames(loop, 1);
+            InputSystem.MoveMouse(new Vector2(800f, 560f));
+            RunFrames(loop, 1);
+            Assert.True(Vector3.Dot(player.Transform.Forward, right) > 0.2f, $"Moving the mouse right should turn right: facing {player.Transform.Forward}");
+            Transform head = player.Transform.Children.First(c => c.GameObject.Name == "Head");
+            Assert.True(head.Forward.Y < -0.2f, $"Moving the mouse down should look down: facing {head.Forward}");
         }
 
         private static float HealthOf(GameObject player)
