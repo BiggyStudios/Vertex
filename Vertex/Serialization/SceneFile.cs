@@ -18,9 +18,10 @@ namespace Vertex.Serialization
     /// <item>meshes and textures: built-in shapes by name, ones loaded from files by their path, and ones made in code
     /// whole, inside the file;</item>
     /// <item>other objects and components in what's being saved, which come back joined up the same way;</item>
-    /// <item>settings objects of their own (a material), saved inside.</item>
+    /// <item>settings objects of their own (a material), saved inside;</item>
+    /// <item>lists and arrays of any of those.</item>
     /// </list>
-    /// Anything else (lists, delegates, references to things outside what's saved) is left out. Values that are only for
+    /// Anything else (delegates, lists of lists, references to things outside what's saved) is left out. Values that are only for
     /// code can be kept out with <see cref="NonSerializedAttribute"/> on a field or <see cref="DontSaveAttribute"/>.
     /// <para>
     /// Files under one of the asset folders given are saved by their path inside it, so the scene still finds them when

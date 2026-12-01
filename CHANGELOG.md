@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Lists in the inspector:** a component's lists and arrays (of numbers, vectors, objects, prefabs, settings of its own...) show as lists: type how many there are, add one with + (a copy of the last), take one away with its ×, and change each in place, each change one undo.
 - **Input axes:** `InputSystem.GetAxis("Horizontal")` eases from -1 to 1 as the keys are held, `GetAxisRaw` jumps, `GetAxis("Mouse X")` is how far the mouse moved, and `GetButton`, `GetButtonDown` and `GetButtonUp("Jump")` read buttons by name. Horizontal, Vertical, Mouse X, Mouse Y, Mouse ScrollWheel, Fire1 to 3, Jump, Submit and Cancel are there to start with, as in Unity; `InputAxes.Define` adds more and their keys can be changed. Visual scripts have a Named Axis node.
 - **Force modes:** `Rigidbody.AddForce` and `AddTorque` take a `ForceMode`: Force, Acceleration (the same whatever it weighs), Impulse or VelocityChange (a jump or dash that's the same whatever it weighs). `AddRelativeForce` and `AddRelativeTorque` push along the body's own axes.
 - **Awake, OnEnable and OnDisable.** A component gets Awake once as it comes into a running game (before any Start, even if it's disabled; a prefab's copy wakes as it's made, where it was put), OnEnable whenever it starts running and OnDisable whenever it stops (disabled, its object switched off, or destroyed, before OnDestroy). `Invoke(nameof(Explode), 2f)` calls a method after a delay and `InvokeRepeating` calls it again and again, with `CancelInvoke` and `IsInvoking`.

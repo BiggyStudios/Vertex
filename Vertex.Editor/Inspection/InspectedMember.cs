@@ -35,7 +35,10 @@ namespace Vertex.Editor.Inspection
         Reference,
 
         /// <summary>A set of layers (<see cref="Vertex.LayerMask"/>): a dropdown of the named layers, each switched on or off.</summary>
-        LayerMask
+        LayerMask,
+
+        /// <summary>A list or array of things the inspector can edit: how many, then a row for each.</summary>
+        List
     }
 
     /// <summary>
@@ -197,6 +200,9 @@ namespace Vertex.Editor.Inspection
                 type == typeof(Vertex.Animation.AnimationClip)) return MemberKind.Asset;
             if (typeof(DataAsset).IsAssignableFrom(type) || type == typeof(Rendering.TerrainData)) return MemberKind.Asset;
             if (typeof(GameObject).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type)) return MemberKind.Reference;
+
+            // A list or array of what can be edited (not of lists: those aren't saved).
+            if (Serialization.SceneFile.ItemType(type) is { } item && KindOf(item) is { } itemKind && itemKind != MemberKind.List) return MemberKind.List;
 
             // A settings object: a class of the engine's or the game's with values of its own to show.
             if (type.IsClass && !type.IsAbstract && type != typeof(object) && !typeof(Delegate).IsAssignableFrom(type) &&

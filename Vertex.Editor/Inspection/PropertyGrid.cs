@@ -13,7 +13,7 @@ namespace Vertex.Editor.Inspection
     /// number boxes, sliders for <see cref="RangeAttribute"/> values, tick boxes, colour swatches, dropdowns for enums.
     /// Every change goes through the <see cref="UndoHistory"/>.
     /// </summary>
-    public sealed class PropertyGrid
+    public sealed partial class PropertyGrid
     {
         // Asked for each time: the editor's changes go to the scene's history, or the open prefab's.
         private readonly Func<UndoHistory> _historyNow;
@@ -236,6 +236,7 @@ namespace Vertex.Editor.Inspection
             }
 
             if (member.Kind == MemberKind.Nested) return Nested(id, target, member, value, x, y, width, depth, others);
+            if (member.Kind == MemberKind.List) return ListMember(id, target, member, value, x, y, width, depth);
 
             int mixed = others == null ? 0 : Mixed(target, member, value, others);
             Row(id, x, y, width, member.Name, mixed != 0 ? $"{member.Tooltip}{(member.Tooltip != null ? "\n\n" : "")}Not the same on all the selected objects" : member.Tooltip,
