@@ -138,6 +138,50 @@ namespace Vertex.Input
         public static bool GetMouseButtonDown(MouseButton button) => !Muted && _buttonsPressed.Contains(button);
         public static bool GetMouseButtonUp(MouseButton button) => !Muted && _buttonsReleased.Contains(button);
 
+        /// <summary>
+        /// The value of the input axis called <paramref name="name"/> (see <see cref="InputAxes"/>): from -1 to 1 for
+        /// keys, eased so it ramps up and back down (<c>GetAxis("Horizontal")</c> to steer), or how far the mouse moved
+        /// this frame (<c>GetAxis("Mouse X")</c>).
+        /// </summary>
+        /// <exception cref="ArgumentException">There's no axis of that name.</exception>
+        public static float GetAxis(string name) => InputAxes.Value(InputAxes.Find(name));
+
+        /// <summary>The axis's value without easing: -1, 0 or 1 for keys.</summary>
+        /// <exception cref="ArgumentException">There's no axis of that name.</exception>
+        public static float GetAxisRaw(string name) => InputAxes.Find(name).Raw();
+
+        /// <summary>Whether one of the input axis's keys is held: <c>GetButton("Fire1")</c>.</summary>
+        /// <exception cref="ArgumentException">There's no axis of that name.</exception>
+        public static bool GetButton(string name)
+        {
+            InputAxis axis = InputAxes.Find(name);
+            return axis.Held(axis.Positive);
+        }
+
+        /// <summary>Whether one of the input axis's keys was pressed this frame: <c>GetButtonDown("Jump")</c>.</summary>
+        /// <exception cref="ArgumentException">There's no axis of that name.</exception>
+        public static bool GetButtonDown(string name)
+        {
+            foreach (Key key in InputAxes.Find(name).Positive)
+            {
+                if (GetKeyDown(key)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether one of the input axis's keys was let go this frame.</summary>
+        /// <exception cref="ArgumentException">There's no axis of that name.</exception>
+        public static bool GetButtonUp(string name)
+        {
+            foreach (Key key in InputAxes.Find(name).Positive)
+            {
+                if (GetKeyUp(key)) return true;
+            }
+
+            return false;
+        }
+
         /// <summary>Connects the clipboard and cursor locking to whatever hosts the game. Null disconnects them.</summary>
         internal static void SetPlatform(IInputHost? platform)
         {
@@ -202,6 +246,7 @@ namespace Vertex.Input
 
         internal static void EndFrame()
         {
+            InputAxes.EndFrame();
             _keysPressed.Clear();
             _keysReleased.Clear();
             _buttonsPressed.Clear();
@@ -225,6 +270,7 @@ namespace Vertex.Input
         {
             _deferredPresses.Clear();
             EndFrame();
+            InputAxes.Restore();
             _keysHeld.Clear();
             _buttonsHeld.Clear();
             _hasMousePosition = false;

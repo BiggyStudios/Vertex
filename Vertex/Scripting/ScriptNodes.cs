@@ -232,6 +232,15 @@ namespace Vertex.Scripting
             Node("Input", "Axis", [Setting("Negative", PortType.Enum<Key>(), Key.A), Setting("Positive", PortType.Enum<Key>(), Key.D)], [Out("Value", PortType.Number)],
                 run => run.Out("Value", (InputSystem.GetKey(run.In<Key>("Positive")) ? 1f : 0f) - (InputSystem.GetKey(run.In<Key>("Negative")) ? 1f : 0f)),
                 "1 while the positive key's held, -1 while the negative one is, 0 for neither (or both).", "keyboard horizontal vertical wasd");
+            Node("Input", "Named Axis", [Setting("Name", PortType.Text, "Horizontal")], [Out("Value", PortType.Number), Out("Held", PortType.Boolean)],
+                run =>
+                {
+                    InputAxis? axis = InputAxes.Get(run.In<string>("Name"));
+                    run.Out("Value", axis != null ? InputAxes.Value(axis) : 0f);
+                    run.Out("Held", axis != null && axis.Held(axis.Positive));
+                },
+                "An input axis by name (Horizontal, Vertical, Mouse X, Jump, Fire1...): its value, eased from -1 to 1, and whether one of its buttons is held.",
+                "getaxis button horizontal vertical mouse jump fire");
             Node("Input", "Time", [], [Out("Time", PortType.Number), Out("Delta Time", PortType.Number)], run =>
                 {
                     run.Out("Time", Time.TotalTime);

@@ -177,6 +177,8 @@ namespace Vertex.Editor.Editing
             Vertex.Audio.Sound.StopAll();
             InputSystem.CursorLocked = false;
             InputSystem.Muted = false;
+            // Axes the game defined or changed are the defaults again.
+            InputAxes.Restore();
             GameFocused = false;
             Paused = false;
             Fullscreen = false;

@@ -5,6 +5,49 @@ namespace Vertex.Tests
     public class InputTests : EngineTest
     {
         [Fact]
+        public void Axes_ease_towards_their_keys_and_buttons_read_by_name()
+        {
+            var loop = new GameLoop(new EmptyGame());
+            loop.Load();
+            RunFrames(loop, 1, 0.1);
+
+            InputSystem.PressKey(Key.D);
+            Assert.Equal(1f, InputSystem.GetAxisRaw("Horizontal"));
+            Assert.Equal(0.3f, InputSystem.GetAxis("Horizontal"), 0.001f);
+            Assert.Equal(0.3f, InputSystem.GetAxis("horizontal"), 0.001f);
+
+            RunFrames(loop, 5, 0.1);
+            Assert.Equal(1f, InputSystem.GetAxis("Horizontal"), 0.001f);
+
+            // The other way snaps through 0.
+            InputSystem.ReleaseKey(Key.D);
+            InputSystem.PressKey(Key.Left);
+            RunFrames(loop, 1, 0.1);
+            Assert.Equal(-0.3f, InputSystem.GetAxis("Horizontal"), 0.001f);
+
+            InputSystem.PressKey(Key.Space);
+            Assert.True(InputSystem.GetButtonDown("Jump"));
+            Assert.True(InputSystem.GetButton("Jump"));
+            Assert.False(InputSystem.GetButton("Fire1"));
+
+            InputAxes.Define("Lean", [Key.E], [Key.Q]);
+            InputSystem.PressKey(Key.Q);
+            Assert.Equal(-1f, InputSystem.GetAxisRaw("Lean"));
+            Assert.Throws<ArgumentException>(() => InputSystem.GetAxis("Nothing"));
+        }
+
+        [Fact]
+        public void Mouse_axes_are_how_far_it_moved_this_frame_with_up_positive()
+        {
+            InputSystem.MoveMouse(new System.Numerics.Vector2(100, 100));
+            InputSystem.EndFrame();
+            InputSystem.MoveMouse(new System.Numerics.Vector2(120, 90));
+
+            Assert.Equal(2f, InputSystem.GetAxis("Mouse X"), 0.001f);
+            Assert.Equal(1f, InputSystem.GetAxis("Mouse Y"), 0.001f);
+        }
+
+        [Fact]
         public void A_press_is_down_for_one_frame_and_held_until_released()
         {
             InputSystem.PressKey(Key.W);
