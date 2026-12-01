@@ -8,6 +8,10 @@ changed for whoever makes games with Vertex).
 
 Not released yet.
 
+### Added
+
+- **Terrains.** Create › 3D Object › Terrain makes ground to sculpt and paint in the scene view, with a .terrain file of its own. Select it and pick a tool on its card: Raise or Lower (Shift lowers), Flatten (Shift-click takes the height under the mouse), Smooth, Paint (up to 8 layers, each a picture repeated across the ground with its own normal map, tint, roughness and metalness) and Holes (for caves and tunnels). The brush has a size (`[` and `]`), strength and softness, and each stroke is one undo. It's drawn in pieces with less detail further away, casts and takes shadows, gets decals, and a Terrain Collider makes it solid; navmeshes are built over it. Game code can ask its height and slope (`Terrain.HeightAt`, `NormalAt`, `Raycast`) and reshape it as it runs with `TerrainBrush` (craters, worn paths).
+
 ## Pre-alpha 0.2
 
 Released 2026-12-01.

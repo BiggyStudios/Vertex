@@ -387,6 +387,13 @@ namespace Vertex.Rendering
             if (Compression != TextureCompression.None) TextureCompressor.Request(this);
         }
 
+        /// <summary>Says <see cref="Pixels"/> were changed in place (a terrain's paint), so it's uploaded again before it's next drawn.</summary>
+        internal void PixelsChanged()
+        {
+            Version++;
+            if (Compression != TextureCompression.None) TextureCompressor.Request(this);
+        }
+
         /// <summary>Frees the GPU copy. The texture is uploaded again if it is used afterwards.</summary>
         public void Dispose()
         {

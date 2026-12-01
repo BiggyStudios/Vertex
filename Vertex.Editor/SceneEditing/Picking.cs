@@ -29,6 +29,14 @@ namespace Vertex.Editor.SceneEditing
                 }
             }
 
+            // Terrains, by their ground (not through holes).
+            foreach (Terrain terrain in scene.FindComponents<Terrain>())
+            {
+                if (terrain.Raycast(origin, direction, best) is not { } hit || hit.Distance >= best) continue;
+                best = hit.Distance;
+                nearest = (terrain.GameObject, hit.Distance);
+            }
+
             // Sprites and world text, by the pictures they draw. Where several are as near (in 2D, they're all in one plane),
             // the one drawn on top: the highest sorting order.
             Vector3 right = Vector3.Cross(direction, Vector3.UnitY);

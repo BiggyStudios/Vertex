@@ -23,6 +23,7 @@ namespace Vertex
         private static readonly Dictionary<string, BakedLighting?> _bakedLighting = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, AI.NavMesh?> _navMeshes = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, DataAsset> _data = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, TerrainData> _terrains = new(StringComparer.OrdinalIgnoreCase);
 
         // Held while the lists of loaded files are looked at or changed: a scene loading in the background loads its files
         // on another thread. Not while a file is read, so the game isn't held up by one.
@@ -30,6 +31,9 @@ namespace Vertex
 
         /// <summary>The texture in <paramref name="path"/>, loaded the first time it's asked for.</summary>
         public static Texture LoadTexture(string path) => Load(_textures, path, Texture.Load);
+
+        /// <summary>The terrain in a .terrain file (see <see cref="TerrainData"/>), loaded the first time it's asked for: every terrain using it shares it.</summary>
+        public static TerrainData LoadTerrain(string path) => Load(_terrains, path, TerrainData.Load);
 
         /// <summary>A scene's baked navmesh (see <see cref="AI.NavigationSettings.NavMeshFile"/>), or null, said once, if it can't be read.</summary>
         public static AI.NavMesh? LoadNavMesh(string path) => Load(_navMeshes, path, full =>
@@ -321,6 +325,10 @@ namespace Vertex
                     // Half-written, perhaps: kept as it was.
                 }
             }
+            else if (Has(_terrains, full, out _) && File.Exists(full))
+            {
+                // Kept as it is: an editor saves it as it's sculpted and painted, so the one loaded is newest.
+            }
             else if (Has(_data, full, out DataAsset data) && File.Exists(full))
             {
                 try
@@ -377,6 +385,7 @@ namespace Vertex
             MoveIn(_shaders, Remap, (shader, path) => shader.Source = path);
             MoveIn(_animations, Remap, (clip, path) => clip.Source = path);
             MoveIn(_data, Remap, (data, path) => data.Source = path);
+            MoveIn(_terrains, Remap, (terrain, path) => terrain.Source = path);
             Model.Moved(Remap);
             _found.Clear();
         }
@@ -413,6 +422,7 @@ namespace Vertex
             _bakedLighting.Remove(full);
             _navMeshes.Remove(full);
             _data.Remove(full);
+            _terrains.Remove(full);
             Model.Forget(full);
 
             // A model's own animations go with it.

@@ -41,6 +41,9 @@ namespace Vertex.Editor.Editing
 
         /// <summary>A .asset file: a data asset (see <see cref="Vertex.DataAsset"/>), values of a type written in the game's code.</summary>
         Data,
+
+        /// <summary>A .terrain file: a terrain's heights, paint and holes (see <see cref="Vertex.Rendering.TerrainData"/>).</summary>
+        Terrain,
         Other
     }
 
@@ -260,6 +263,7 @@ namespace Vertex.Editor.Editing
             ".animgraph" => AssetKind.AnimationGraph,
             ".btree" => AssetKind.BehaviorTree,
             ".asset" => AssetKind.Data,
+            ".terrain" => AssetKind.Terrain,
             _ => AssetKind.Other
         };
 

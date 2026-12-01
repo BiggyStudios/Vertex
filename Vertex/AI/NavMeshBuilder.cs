@@ -87,6 +87,14 @@ namespace Vertex.AI
                 taken.Add(collider.GameObject);
             }
 
+            // Terrains are ground: always walked on, as they're shaped (not where holes are cut).
+            foreach (Terrain terrain in scene.FindComponents<Terrain>())
+            {
+                if (!Takes(terrain)) continue;
+                builder.AddTerrain(terrain.Data!, terrain.Transform.WorldMatrix);
+                taken.Add(terrain.GameObject);
+            }
+
             builder.Objects = taken.Count;
             return builder;
         }
@@ -105,10 +113,17 @@ namespace Vertex.AI
                 if (Takes(collider)) taken.Add(collider.GameObject);
             }
 
+            foreach (Terrain terrain in scene.FindComponents<Terrain>())
+            {
+                if (Takes(terrain)) taken.Add(terrain.GameObject);
+            }
+
             return taken.Count;
         }
 
         private static bool Takes(MeshRenderer renderer) => renderer.Static && renderer is not SkinnedMeshRenderer && renderer.Mesh != null && !Moves(renderer.GameObject);
+
+        private static bool Takes(Terrain terrain) => terrain.Data != null && !Moves(terrain.GameObject);
 
         private static bool Takes(Collider collider) => !collider.IsTrigger && !Moves(collider.GameObject) &&
             collider is BoxCollider or SphereCollider or CapsuleCollider or MeshCollider { Mesh: not null } or ConvexCollider { Mesh: not null };
@@ -156,6 +171,25 @@ namespace Vertex.AI
                 if (facing.LengthSquared() < 1e-12f) facing = Vector3.Cross(Vector3.Transform(b.Position, world) - Vector3.Transform(a.Position, world),
                     Vector3.Transform(c.Position, world) - Vector3.Transform(a.Position, world));
                 AddTriangle(Vector3.Transform(a.Position, world), Vector3.Transform(b.Position, world), Vector3.Transform(c.Position, world), facing);
+            }
+        }
+
+        /// <summary>A terrain's ground: two triangles a square, as it's drawn, leaving out the holes.</summary>
+        private void AddTerrain(TerrainData data, Matrix4x4 world)
+        {
+            int resolution = data.Resolution;
+            Vector2 spacing = data.Spacing;
+            Vector3 up = Vector3.TransformNormal(Vector3.UnitY, world);
+            Vector3 Point(int x, int z) => Vector3.Transform(new Vector3(x * spacing.X, data.GetHeight(x, z), z * spacing.Y), world);
+            for (int z = 0; z < resolution - 1; z++)
+            {
+                for (int x = 0; x < resolution - 1; x++)
+                {
+                    if (data.IsHole(x, z)) continue;
+                    Vector3 a = Point(x, z), b = Point(x + 1, z), c = Point(x, z + 1), d = Point(x + 1, z + 1);
+                    AddTriangle(a, c, b, up);
+                    AddTriangle(b, c, d, up);
+                }
             }
         }
 

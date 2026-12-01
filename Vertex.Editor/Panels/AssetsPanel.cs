@@ -371,6 +371,7 @@ namespace Vertex.Editor.Panels
                 case AssetKind.AnimationGraph: Icons.Graph(centre, size, Theme.Hex(0x5CD6A8)); break;
                 case AssetKind.BehaviorTree: Icons.BehaviorTree(centre, size, Theme.Hex(0xF2B45A)); break;
                 case AssetKind.Data: Icons.Sliders(centre, size, Theme.Hex(0x7FB2E5)); break;
+                case AssetKind.Terrain: Icons.Terrain(centre, size, Theme.Hex(0x8BC46A)); break;
                 default: Icons.File(centre, size, Theme.TextFaint); break;
             }
         }

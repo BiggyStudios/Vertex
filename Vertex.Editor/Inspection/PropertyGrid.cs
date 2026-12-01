@@ -524,6 +524,7 @@ namespace Vertex.Editor.Inspection
             if (type == typeof(Shader)) return (AssetKind.Shader, Assets.LoadShader);
             if (type == typeof(Vertex.Animation.AnimationClip)) return (AssetKind.Animation, Assets.LoadAnimation);
             if (typeof(DataAsset).IsAssignableFrom(type)) return (AssetKind.Data, Assets.LoadData);
+            if (type == typeof(TerrainData)) return (AssetKind.Terrain, Assets.LoadTerrain);
             return null;
         }
 
@@ -539,6 +540,7 @@ namespace Vertex.Editor.Inspection
             Shader shader => shader.Source,
             Vertex.Animation.AnimationClip clip => clip.Source,
             DataAsset data => data.Source,
+            TerrainData terrain => terrain.Source,
             // A file's path: it's where it is.
             string path => path,
             _ => null
@@ -807,6 +809,7 @@ namespace Vertex.Editor.Inspection
                 AssetKind.BehaviorTree => "behaviour trees",
                 AssetKind.Shader => "shaders",
                 AssetKind.Data => "data assets",
+                AssetKind.Terrain => "terrains",
                 _ => "files"
             };
             TextInput.Draw(Ui.Id(id, "search"), rect.TakeTop(28f), ref _pickerSearch, "Search " + what, live: true, icon: Icons.Search);

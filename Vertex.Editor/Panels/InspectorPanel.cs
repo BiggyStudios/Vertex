@@ -16,7 +16,7 @@ namespace Vertex.Editor.Panels
     /// The panel on the right: what the selected object is made of. Its name, then its transform, then each of its
     /// components as a card that folds open and shut, then Add Component. With the scene selected, its lighting and sky.
     /// </summary>
-    public sealed class InspectorPanel : IDockPanel
+    public sealed partial class InspectorPanel : IDockPanel
     {
         private readonly EditorContext _context;
         private readonly PropertyGrid _grid;
@@ -899,6 +899,7 @@ namespace Vertex.Editor.Panels
                     x, GraphButtons(component, source.AudioGraph, nameof(Vertex.Audio.AudioSource.AudioGraph), "Edit Audio Graph", "New Audio Graph", "Audio",
                         (folder, name) => _context.CreateAudioGraph(folder, name), "audio graphs", x, y, width), width),
                 Vertex.Animation.Animator animator => AnimatorBody(animator, x, y, width),
+                Terrain terrain => TerrainBody(terrain, x, y, width),
                 Vertex.AI.BehaviorTree tree => GraphValues(tree, tree.Tree, nameof(Vertex.AI.BehaviorTree.Variables), tree.Variables, "Variables", "tree",
                     x, GraphButtons(component, tree.Tree, nameof(Vertex.AI.BehaviorTree.Tree), "Edit Behavior Tree", "New Behavior Tree", "AI",
                         (folder, name) => _context.CreateBehaviorTree(folder, name), "behaviour trees", x, y, width), width),

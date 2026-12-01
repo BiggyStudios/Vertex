@@ -693,6 +693,12 @@ namespace Vertex.Rendering
                 _drawnMeshes.Add(mesh);
             }
 
+            // Terrains, a piece at a time, each piece in as much detail as its distance asks.
+            foreach (Terrain terrain in scene.FindComponents<Terrain>())
+            {
+                if (layers.Contains(terrain.GameObject.Layer)) terrain.Collect(_frame.CameraPosition, _renderers, _drawnMeshes);
+            }
+
             var frustum = new Frustum(_frame.ViewMatrix * _frame.ProjectionMatrix);
 
             _baked = scene.Lighting.Baked;

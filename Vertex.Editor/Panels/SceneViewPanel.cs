@@ -531,10 +531,24 @@ namespace Vertex.Editor.Panels
             GameObject? clickedIcon = DrawObjectIcons(view, hovered && !_looking);
 
             bool mouseFree = hovered && !_looking && !_panning && !_orbiting && !Alt && !DragDrop.Dragging;
-            bool handleTookPress = selected != null && _handles.Draw(selected.Transform, _context.Tool, view, _context.History, _context.Snap, mouseFree, others);
+
+            // With a terrain tool chosen and a terrain selected, the mouse sculpts and paints it instead of picking and moving things.
+            TerrainTools terrainTools = _context.TerrainTools;
+            bool sculpting = terrainTools.ActiveOn(selected);
+            if (sculpting)
+            {
+                terrainTools.Draw(selected!.GetComponent<Terrain>()!, view, _context.History, mouseFree, Ui.DeltaTime);
+                if (terrainTools.Stroking) Ui.ActiveId = id;
+            }
+            else if (terrainTools.Stroking)
+            {
+                terrainTools.Finish(_context.History);
+            }
+
+            bool handleTookPress = !sculpting && selected != null && _handles.Draw(selected.Transform, _context.Tool, view, _context.History, _context.Snap, mouseFree, others);
 
             // A click (pressed and let go without dragging) selects what's under it.
-            if (mouseFree && Ui.MousePressed() && !handleTookPress)
+            if (mouseFree && Ui.MousePressed() && !handleTookPress && !sculpting)
             {
                 _pickPending = true;
                 _pressedAt = Ui.Mouse;
@@ -857,6 +871,10 @@ namespace Vertex.Editor.Panels
             {
                 Culling.WorldBounds(mesh, gameObject.Transform.WorldMatrix, out Vector3 centre, out Vector3 extents);
                 bounds = (centre - extents, centre + extents);
+            }
+            else if (gameObject.GetComponent<Terrain>() is { Data: not null } terrain)
+            {
+                bounds = terrain.Bounds;
             }
 
             foreach (Transform child in gameObject.Transform.Children)
@@ -1227,7 +1245,11 @@ namespace Vertex.Editor.Panels
             {
                 var button = new Rect(bar.X + 4f + i * 30f, bar.Y + 4f, 28f, 28f);
                 bool on = i == selectedIndex;
-                if (Widgets.IconButton(Ui.Id("sceneView.tool" + i), button, tools[i].Icon, tools[i].Tip, color: on ? Color.White : null)) _context.Tool = tools[i].Tool;
+                if (Widgets.IconButton(Ui.Id("sceneView.tool" + i), button, tools[i].Icon, tools[i].Tip, color: on ? Color.White : null))
+                {
+                    _context.Tool = tools[i].Tool;
+                    _context.TerrainTools.Tool = TerrainTool.None;
+                }
             }
 
             Ui.Rect(new Rect(bar.X + 4f + 3f * 30f + 3f, bar.Y + 9f, 1f, 18f), Theme.Border);

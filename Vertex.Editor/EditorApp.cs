@@ -1072,9 +1072,10 @@ namespace Vertex.Editor
                 return;
             }
 
-            if (InputSystem.GetKeyDown(Key.W)) Context.Tool = TransformTool.Move;
-            if (InputSystem.GetKeyDown(Key.E)) Context.Tool = TransformTool.Rotate;
-            if (InputSystem.GetKeyDown(Key.R)) Context.Tool = TransformTool.Scale;
+            // Picking a handle puts down a terrain tool, so the handles show again.
+            if (InputSystem.GetKeyDown(Key.W)) (Context.Tool, Context.TerrainTools.Tool) = (TransformTool.Move, SceneEditing.TerrainTool.None);
+            if (InputSystem.GetKeyDown(Key.E)) (Context.Tool, Context.TerrainTools.Tool) = (TransformTool.Rotate, SceneEditing.TerrainTool.None);
+            if (InputSystem.GetKeyDown(Key.R)) (Context.Tool, Context.TerrainTools.Tool) = (TransformTool.Scale, SceneEditing.TerrainTool.None);
             if (InputSystem.GetKeyDown(Key.F)) _sceneView.FrameSelection();
             if (InputSystem.GetKeyDown(Key.F2) && selected != null) Context.Rename(selected);
             if ((InputSystem.GetKeyDown(Key.Delete) || InputSystem.GetKeyDown(Key.Backspace)) && selected != null) Context.DeleteSelected();

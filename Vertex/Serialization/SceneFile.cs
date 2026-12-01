@@ -377,6 +377,10 @@ namespace Vertex.Serialization
                         WriteReference(json, "shader", shaderFile);
                         return true;
 
+                    case TerrainData { Source: { } terrainFile }:
+                        WriteReference(json, "terrain", terrainFile);
+                        return true;
+
                     case Audio.AudioClip clip:
                         if (clip.Source == null) return false;
                         WriteReference(json, "sound", clip.Source);
@@ -629,6 +633,7 @@ namespace Vertex.Serialization
                     case "sound": jobs.Add((path, () => Assets.LoadSound(path))); break;
                     case "graph": jobs.Add((path, () => Assets.LoadGraph(path))); break;
                     case "shader": jobs.Add((path, () => Assets.LoadShader(path))); break;
+                    case "terrain": jobs.Add((path, () => Assets.LoadTerrain(path))); break;
                     case "data": jobs.Add((path, () => Assets.LoadData(path))); break;
                     case "animation": jobs.Add((path, () => Assets.LoadAnimation(hash > 0 ? path + file[hash..] : path))); break;
                     case "mesh" when hash > 0 && int.TryParse(file[(hash + 1)..], out int index):
@@ -855,6 +860,7 @@ namespace Vertex.Serialization
                 else if (element.TryGetProperty("sound", out JsonElement sound)) value = LoadFile(sound.GetString()!, "Sound", Assets.LoadSound);
                 else if (element.TryGetProperty("graph", out JsonElement graph)) value = LoadFile(graph.GetString()!, "Graph", Assets.LoadGraph);
                 else if (element.TryGetProperty("shader", out JsonElement shader)) value = LoadFile(shader.GetString()!, "Shader", Assets.LoadShader);
+                else if (element.TryGetProperty("terrain", out JsonElement terrain)) value = LoadFile(terrain.GetString()!, "Terrain", Assets.LoadTerrain);
                 else if (element.TryGetProperty("animation", out JsonElement animation)) value = LoadAnimation(animation.GetString()!);
                 else if (element.TryGetProperty("component", out JsonElement index))
                 {
@@ -1060,7 +1066,7 @@ namespace Vertex.Serialization
             type == typeof(bool) || type == typeof(int) || type == typeof(float) || type == typeof(double) || type.IsEnum || type == typeof(string) || type == typeof(Vector2) || type == typeof(Vector3) ||
             type == typeof(Vector4) || type == typeof(Quaternion) || type == typeof(Color) || type == typeof(FloatRange) || type == typeof(LayerMask) ||
             typeof(Mesh).IsAssignableFrom(type) || typeof(Texture).IsAssignableFrom(type) || type == typeof(Material) || type == typeof(Prefab) ||
-            type == typeof(Font) || type == typeof(Graphs.Graph) || type == typeof(Audio.AudioClip) || type == typeof(Shader) || type == typeof(Animation.AnimationClip) ||
+            type == typeof(Font) || type == typeof(Graphs.Graph) || type == typeof(Audio.AudioClip) || type == typeof(Shader) || type == typeof(Animation.AnimationClip) || type == typeof(TerrainData) ||
             typeof(DataAsset).IsAssignableFrom(type) || typeof(GameObject).IsAssignableFrom(type) || typeof(Component).IsAssignableFrom(type) || IsSettingsObject(type);
 
         /// <summary>A class of its own whose values can be saved inside whatever has it (a material).</summary>

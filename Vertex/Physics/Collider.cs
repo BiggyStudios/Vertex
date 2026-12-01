@@ -46,8 +46,10 @@ namespace Vertex.Physics
         }
 
         /// <summary>Bumped whenever a setting changes, so the physics world knows to rebuild the body.</summary>
-        internal int Version { get; private set; }
+        internal virtual int Version => _version;
 
-        private protected void Changed() => Version++;
+        private int _version;
+
+        private protected void Changed() => _version++;
     }
 }

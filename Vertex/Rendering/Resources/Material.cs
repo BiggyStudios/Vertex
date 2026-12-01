@@ -142,6 +142,11 @@ namespace Vertex.Rendering
         [HideInInspector]
         public List<ShaderValue> Values { get; set; } = new();
 
+        /// <summary>A terrain's layers' pictures and bumps, for its shader (see <see cref="TerrainShader"/>); null for other materials.</summary>
+        internal TextureArray? LayerColors { get; set; }
+
+        internal TextureArray? LayerNormals { get; set; }
+
         /// <summary>Sets one of the shader's settings (a float, an int or a bool given as 0 or 1).</summary>
         public void Set(string name, float value) => Set(name, new Vector4(value, 0f, 0f, 0f));
 

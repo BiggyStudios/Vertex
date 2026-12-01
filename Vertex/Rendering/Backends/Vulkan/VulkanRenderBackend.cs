@@ -211,6 +211,8 @@ namespace Vertex.Rendering.Vulkan
 
         // Decals' pictures (see VkDecalAtlas), a stand-in array until the first, and the view's list of decals (see WriteDecals).
         private VkDecalAtlas _decalAtlas = null!;
+        // Terrains' layers' pictures (see VkTextureArrays).
+        private VkTextureArrays _textureArrays = null!;
         private VkImageResource _noDecals = null!;
         private Sampler _decalSampler;
         private (VkBuffer Buffer, ulong Offset, ulong Size) _decals;
@@ -316,6 +318,7 @@ namespace Vertex.Rendering.Vulkan
             _screenViews = new VkViewTargets(_context);
             _probeViews = new VkViewTargets(_context);
             _decalAtlas = new VkDecalAtlas(_context);
+            _textureArrays = new VkTextureArrays(_context);
 
             // White, already premultiplied, for untextured canvas shapes and images a pass doesn't use; and the shadow
             // maps start fully lit, so they're ready to be read before anything's drawn into them.
@@ -394,6 +397,9 @@ namespace Vertex.Rendering.Vulkan
                 // A surface shader's textures.
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.CombinedImageSampler, fragment),
+                // A terrain's layers' pictures and bumps (see TerrainShader).
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment));
             _textureSetLayout = VkDescriptors.CreateLayout(_context, (DescriptorType.CombinedImageSampler, fragment));
@@ -1155,6 +1161,7 @@ namespace Vertex.Rendering.Vulkan
             if (frame.ShadowMask != null) GetTexture(commands, frame.ShadowMask);
             if (frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture) GetSky(commands, skyPicture);
             if (frame.Decals.Count > 0) _decalAtlas.Prepare(commands, frame.Decals, _frameNumber, _frame.DeleteLater);
+            _textureArrays.Sweep(_frameNumber, _frame.DeleteLater);
 
             IReadOnlyList<DrawCall> draws = frame.DrawCalls;
             Material? previous = null;
@@ -1166,6 +1173,8 @@ namespace Vertex.Rendering.Vulkan
                 previous = material;
                 if (material.Texture is { } texture) GetTexture(commands, texture);
                 if (material.NormalMap is { } normalMap) GetTexture(commands, normalMap);
+                if (material.LayerColors is { } layerColors) _textureArrays.Prepare(commands, layerColors, _frameNumber, _frame.DeleteLater);
+                if (material.LayerNormals is { } layerNormals) _textureArrays.Prepare(commands, layerNormals, _frameNumber, _frame.DeleteLater);
                 if (Renderer.SurfaceShader(material) is { } surface)
                 {
                     foreach (Texture shaderTexture in surface.PackTextures(material.Values)) GetTexture(commands, shaderTexture);
@@ -1681,6 +1690,10 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 2, TextureImage(material.NormalMap).View, SamplerFor(material.NormalMap));
             Texture[]? textures = surface?.PackTextures(material.Values);
             for (int i = 0; i < Rendering.Shader.MaxTextures; i++) VkDescriptors.WriteImage(_context, set, (uint)(3 + i), TextureImage(textures?[i]).View, SamplerFor(textures?[i]));
+            VkImageResource layerColors = (material.LayerColors != null ? _textureArrays.ImageOf(material.LayerColors) : null) ?? _noDecals;
+            VkImageResource layerNormals = (material.LayerNormals != null ? _textureArrays.ImageOf(material.LayerNormals) : null) ?? _noDecals;
+            VkDescriptors.WriteImage(_context, set, 7, layerColors.View, _repeatSampler);
+            VkDescriptors.WriteImage(_context, set, 8, layerNormals.View, _repeatSampler);
             _materialSets.Add(material, set);
             return set;
         }
@@ -2347,6 +2360,7 @@ namespace Vertex.Rendering.Vulkan
             _noProbes.Destroy(_context);
             _noDecals.Destroy(_context);
             _decalAtlas.Destroy();
+            _textureArrays.Destroy();
             _probeMaps?.Destroy(_context);
             _probeViews.Release(delete => delete());
             _gpuParticlePool.Dispose();

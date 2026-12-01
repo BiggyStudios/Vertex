@@ -345,10 +345,11 @@ namespace Vertex.Physics
             {
                 if (FirstEnabledCollider(collider.GameObject) != collider) continue;
                 if (collider is ConvexCollider { Mesh: null } or MeshCollider { Mesh: null }) continue;
+                if (collider is TerrainCollider terrainCollider && terrainCollider.Terrain?.Data == null) continue;
 
                 Rigidbody? rigidbody = collider.GetComponent<Rigidbody>();
-                // Jolt can only collide a mesh's triangles with things that move, so it never moves itself.
-                if (rigidbody is { Enabled: false } || collider is MeshCollider) rigidbody = null;
+                // Jolt can only collide a mesh's (or terrain's) triangles with things that move, so it never moves itself.
+                if (rigidbody is { Enabled: false } || collider is MeshCollider or TerrainCollider) rigidbody = null;
 
                 Vector3 scale = collider.Transform.WorldScale;
 
@@ -626,6 +627,9 @@ namespace Vertex.Physics
                 case MeshCollider { Mesh: { } mesh }:
                     return CreateMeshShape(mesh, size);
 
+                case TerrainCollider { Terrain.Data: { } terrain }:
+                    return CreateHeightField(terrain, size);
+
                 default:
                     throw new NotSupportedException($"{collider.GetType().Name} is not supported by the physics world.");
             }
@@ -672,6 +676,32 @@ namespace Vertex.Physics
             using var settings = new MeshShapeSettings(CollectionsMarshal.AsSpan(points), CollectionsMarshal.AsSpan(triangles));
             return settings.Create();
         }
+
+        /// <summary>
+        /// A terrain's heights as Jolt's height field: a grid of samples from the body's position, with no collision
+        /// where holes are cut. Jolt makes a square from each sample to the next ones along, so a hole's square is the
+        /// sample at its near corner.
+        /// </summary>
+        private static Shape CreateHeightField(Rendering.TerrainData terrain, Vector3 scale)
+        {
+            int resolution = terrain.Resolution;
+            float[] samples = terrain.Heights.ToArray();
+            for (int z = 0; z < resolution - 1; z++)
+            {
+                for (int x = 0; x < resolution - 1; x++)
+                {
+                    if (terrain.IsHole(x, z)) samples[z * resolution + x] = HeightFieldNoCollision;
+                }
+            }
+
+            Vector3 offset = Vector3.Zero;
+            Vector3 spacing = new Vector3(terrain.Spacing.X, 1f, terrain.Spacing.Y) * scale;
+            using var settings = new HeightFieldShapeSettings(samples.AsSpan(), ref offset, ref spacing, (uint)resolution);
+            return settings.Create();
+        }
+
+        /// <summary>The height Jolt takes as "no ground here" (its cNoCollisionValue).</summary>
+        private const float HeightFieldNoCollision = float.MaxValue;
 
         private void RemoveBody(Body body)
         {

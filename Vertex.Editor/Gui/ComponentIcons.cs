@@ -36,6 +36,7 @@ namespace Vertex.Editor.Gui
             [typeof(FogVolume)] = Icons.Fog,
             [typeof(ReflectionProbe)] = Icons.ReflectionProbe,
             [typeof(Decal)] = Icons.Decal,
+            [typeof(Terrain)] = Icons.Terrain,
             [typeof(PostEffect)] = Icons.ScreenEffect,
 
             [typeof(Rigidbody)] = Icons.Rigidbody,
@@ -44,6 +45,7 @@ namespace Vertex.Editor.Gui
             [typeof(CapsuleCollider)] = Icons.CapsuleCollider,
             [typeof(ConvexCollider)] = Icons.ConvexCollider,
             [typeof(MeshCollider)] = Icons.MeshCollider,
+            [typeof(TerrainCollider)] = Icons.TerrainCollider,
             [typeof(CharacterController)] = Icons.Character,
             [typeof(Rigidbody2D)] = Icons.Rigidbody2D,
             [typeof(BoxCollider2D)] = Icons.BoxCollider2D,
