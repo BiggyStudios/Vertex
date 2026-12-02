@@ -211,14 +211,59 @@ namespace Vertex.Networking
 
         /// <summary>
         /// Opens Steam's overlay on the list of friends to invite into the lobby we're in. Returns false, opening nothing,
-        /// when we aren't in one.
+        /// when we aren't in one or the overlay isn't working in this game (see <see cref="PrepareOverlay"/>).
         /// </summary>
         public bool ShowInviteDialog()
         {
-            if (!InSession) return false;
+            if (!InSession || !OverlayWorks) return false;
             SteamFriends.ActivateGameOverlayInviteDialog(_lobby);
             return true;
         }
+
+        /// <summary>Whether Steam's overlay is drawn in this game, so <see cref="ShowInviteDialog"/> shows something.</summary>
+        public bool OverlayWorks => SteamUtils.IsOverlayEnabled();
+
+        /// <summary>
+        /// The player's Steam friends: those in this game first, then those online, then the rest, each by name. With
+        /// these a game can show its own list to invite from (<see cref="InviteFriend"/>), which needs no overlay.
+        /// </summary>
+        public IReadOnlyList<SteamFriend> Friends()
+        {
+            var friends = new List<SteamFriend>();
+            uint app = SteamUtils.GetAppID().m_AppId;
+            int count = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+            for (int i = 0; i < count; i++)
+            {
+                CSteamID id = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+                EPersonaState state = SteamFriends.GetFriendPersonaState(id);
+                bool playing = SteamFriends.GetFriendGamePlayed(id, out FriendGameInfo_t game) && (uint)(game.m_gameID.m_GameID & 0xFFFFFF) == app;
+                friends.Add(new SteamFriend(id.m_SteamID, SteamFriends.GetFriendPersonaName(id), state != EPersonaState.k_EPersonaStateOffline, playing));
+            }
+
+            return friends.OrderByDescending(f => f.InThisGame).ThenByDescending(f => f.Online).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>
+        /// Invites one friend into the lobby we're in: Steam sends it to them as a chat message with a button to join. It
+        /// needs no overlay on either side. Returns false when we aren't in a lobby or Steam refuses.
+        /// </summary>
+        public bool InviteFriend(ulong friend) => InSession && SteamMatchmaking.InviteUserToLobby(_lobby, new CSteamID(friend));
+
+        /// <summary>
+        /// Lets Steam's overlay draw in a game that Steam didn't start (run from a terminal, an IDE or its own folder),
+        /// as <paramref name="appId"/>. Steam only switches its Vulkan overlay layer on for games it starts itself, and the
+        /// layer is picked up as the window's Vulkan instance is made, so call this before the first window opens. It
+        /// changes nothing for a game Steam started.
+        /// </summary>
+        public static void PrepareOverlay(uint appId)
+        {
+            if (Environment.GetEnvironmentVariable("SteamAppId") is not { Length: > 0 }) Environment.SetEnvironmentVariable("SteamAppId", appId.ToString());
+            if (Environment.GetEnvironmentVariable("SteamGameId") is not { Length: > 0 }) Environment.SetEnvironmentVariable("SteamGameId", appId.ToString());
+            Environment.SetEnvironmentVariable(OverlayLayerSwitch, "1");
+        }
+
+        /// <summary>The variable that switches on Steam's Vulkan overlay layer (VK_LAYER_VALVE_steam_overlay).</summary>
+        public const string OverlayLayerSwitch = "ENABLE_VK_LAYER_VALVE_steam_overlay_1";
 
         /// <summary>Lists this game's rooms from anywhere in the world, full ones included: see <see cref="RoomsFound"/>.</summary>
         public void FindRooms()

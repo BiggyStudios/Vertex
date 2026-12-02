@@ -241,9 +241,32 @@ namespace Vertex.Networking
 
         /// <summary>
         /// Opens Steam's overlay on the list of friends to invite into the room. Returns false, opening nothing, when not
-        /// in a room on Steam.
+        /// in a room on Steam, or when Steam's overlay isn't working in this game (<see cref="SteamOverlayWorks"/>): then
+        /// show <see cref="Friends"/> and invite with <see cref="InviteFriend"/> instead.
         /// </summary>
         public bool InviteFriends() => CanInvite && _steam!.ShowInviteDialog();
+
+        /// <summary>Whether Steam's overlay is drawn in this game (see <see cref="PrepareSteamOverlay"/>).</summary>
+        public bool SteamOverlayWorks => _steam?.OverlayWorks == true;
+
+        /// <summary>
+        /// The player's Steam friends, those playing this game first, then those online: for a game's own list to invite
+        /// from. Empty without Steam.
+        /// </summary>
+        public IReadOnlyList<SteamFriend> Friends => _steam?.Friends() ?? [];
+
+        /// <summary>
+        /// Invites one Steam friend into the room: Steam sends them a chat message with a button to join, so it works
+        /// without the overlay. Returns false when not in a room on Steam.
+        /// </summary>
+        public bool InviteFriend(ulong friend) => CanInvite && _steam!.InviteFriend(friend);
+
+        /// <summary>
+        /// Lets Steam's overlay (its invite list, chat, Shift+Tab) draw in a game run without Steam starting it: from a
+        /// terminal, an IDE, or its own folder. Call it first thing, before the window opens, with the same app ID as
+        /// <see cref="SteamAppId"/>.
+        /// </summary>
+        public static void PrepareSteamOverlay(int appId = 480) => SteamTransport.PrepareOverlay((uint)Math.Max(appId, 0));
 
         /// <summary>Joins a game that has room, or hosts one if there isn't one.</summary>
         public void QuickMatch()

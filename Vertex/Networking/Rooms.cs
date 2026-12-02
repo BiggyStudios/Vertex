@@ -21,6 +21,12 @@ namespace Vertex.Networking
         public bool HasPassword => Password.Length > 0;
     }
 
+    /// <summary>
+    /// One of the player's Steam friends (<see cref="NetworkManager.Friends"/>): whether they're online, and whether they're
+    /// playing this game (as Steam sees it: the same app ID).
+    /// </summary>
+    public readonly record struct SteamFriend(ulong Id, string Name, bool Online, bool InThisGame);
+
     /// <summary>A room someone is hosting, as a room search found it. Join it with the transport it came from.</summary>
     public sealed record RoomInfo(string Name, int Players, int MaxPlayers, bool HasPassword)
     {

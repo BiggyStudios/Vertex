@@ -67,7 +67,32 @@ namespace Vertex.Tests
             manager.Host();
             Assert.IsType<UdpTransport>(Network.Transport);
             Assert.False(manager.InviteFriends());
+            Assert.False(manager.InviteFriend(76561197960287930));
+            Assert.Empty(manager.Friends);
+            Assert.False(manager.SteamOverlayWorks);
             Assert.False(new RoomSettings("Island").FriendsOnly);
+        }
+
+        [Fact]
+        public void Preparing_Steams_overlay_switches_its_Vulkan_layer_on_and_keeps_an_app_ID_Steam_gave()
+        {
+            string? layer = Environment.GetEnvironmentVariable(SteamTransport.OverlayLayerSwitch);
+            string? app = Environment.GetEnvironmentVariable("SteamAppId"), game = Environment.GetEnvironmentVariable("SteamGameId");
+            try
+            {
+                Environment.SetEnvironmentVariable("SteamAppId", null);
+                Environment.SetEnvironmentVariable("SteamGameId", "1234");
+                NetworkManager.PrepareSteamOverlay(480);
+                Assert.Equal("1", Environment.GetEnvironmentVariable(SteamTransport.OverlayLayerSwitch));
+                Assert.Equal("480", Environment.GetEnvironmentVariable("SteamAppId"));
+                Assert.Equal("1234", Environment.GetEnvironmentVariable("SteamGameId"));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(SteamTransport.OverlayLayerSwitch, layer);
+                Environment.SetEnvironmentVariable("SteamAppId", app);
+                Environment.SetEnvironmentVariable("SteamGameId", game);
+            }
         }
     }
 }
