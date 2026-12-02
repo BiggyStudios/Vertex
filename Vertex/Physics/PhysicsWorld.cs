@@ -700,7 +700,7 @@ namespace Vertex.Physics
 
             Vector3 offset = Vector3.Zero;
             Vector3 spacing = new Vector3(terrain.Spacing.X, 1f, terrain.Spacing.Y) * scale;
-            using var settings = new HeightFieldShapeSettings(samples.AsSpan(), ref offset, ref spacing, (uint)resolution);
+            using var settings = new HeightFieldShapeSettings(samples.AsSpan(), in offset, in spacing, (uint)resolution);
             return settings.Create();
         }
 

@@ -107,7 +107,7 @@ namespace Vertex.Input
     /// <item>buttons: Fire1 (left mouse button, left Ctrl), Fire2 (right mouse button, left Alt), Fire3 (middle mouse
     /// button, left Shift), Jump (Space), Submit (Enter) and Cancel (Escape).</item>
     /// </list>
-    /// Change one by getting it (<see cref="Get"/>) and changing its keys, or add your own with <see cref="Define"/>.
+    /// Change one by getting it (<see cref="Get"/>) and changing its keys, or add your own with <see cref="Define(string, Key[], Key[])"/>.
     /// </summary>
     public static class InputAxes
     {

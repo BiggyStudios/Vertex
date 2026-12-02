@@ -272,7 +272,7 @@ namespace Vertex.Networking
         /// Connects to Steam before the window opens, as <paramref name="appId"/>, with its overlay let in
         /// (<see cref="PrepareSteamOverlay"/>): Steam's overlay only draws in a game that connected before making its
         /// graphics. A game's window does this itself when its start scene has a network manager on Steam
-        /// (<see cref="SteamAppIn"/>), so only a game that connects some other way needs to call it.
+        /// (<see cref="SteamAppIn(string)"/>), so only a game that connects some other way needs to call it.
         /// </summary>
         public static void StartSteamEarly(int appId = 480) => SteamTransport.StartEarly((uint)Math.Max(appId, 0));
 
