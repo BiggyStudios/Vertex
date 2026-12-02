@@ -10,7 +10,7 @@ Not released yet.
 
 ### Added
 
-- **Steam invites without the overlay, and the overlay in games Steam didn't start:** `NetworkManager.Friends` lists the player's Steam friends (those playing first) and `InviteFriend(id)` invites one, sent as a Steam chat message with a button to join, so a game can show its own invite list. `NetworkManager.PrepareSteamOverlay(appId)`, called before the window opens, lets Steam's overlay draw in a game run from a terminal, an IDE or its own folder: Steam only switches its Vulkan overlay on for games it starts. `InviteFriends()` now returns false when the overlay isn't working (`SteamOverlayWorks`), instead of opening nothing.
+- **Steam invites without the overlay, and the overlay in games Steam didn't start:** `NetworkManager.Friends` lists the player's Steam friends (those playing first) and `InviteFriend(id)` invites one, sent as a Steam chat message with a button to join, so a game can show its own invite list. A game's window connects to Steam before it opens when its start scene's network manager uses Steam, and lets Steam's overlay in, so the overlay draws in built games and in games run from a terminal or an IDE: Steam only switches its Vulkan overlay on for games it starts, and only draws in games that connected before making their graphics (`NetworkManager.StartSteamEarly(appId)` does the same for a game that connects some other way). Steam stays connected until the game closes, or the editor stops playing. `InviteFriends()` now returns false when the overlay isn't working (`SteamOverlayWorks`), instead of opening nothing.
 - **Rooms for friends, and Steam invites:** `NetworkManager.FriendsOnly` hosts a Steam room only the host's friends can join (from the friends list or an invite), and `InviteFriends()` opens Steam's invite overlay. Accepting an invite while the game runs raises `NetworkManager.JoinRequested`, so a game can get ready (open a scene, say) before joining; with nothing listening it joins straight away, as before.
 - **Building from source works offline:** every NuGet package Vertex is built with is in the repository (`ThirdParty/NuGet`), so a clone or a downloaded zip of the source builds and runs its tests without internet, given the .NET 10 SDK.
 - **A tidier download.** The editor's download has just the editor at the top: open `Vertex.exe` on Windows, `Vertex.app` on a Mac (a proper app now, opened from the Finder) or `./Vertex` on Linux, with the editor's own files kept in `Data`. The samples are a download of their own on the Download page, for every system, with the blank game written in code and the engine's package (in `Packages`) beside them. The editor has Vertex's icon.
@@ -24,6 +24,7 @@ Not released yet.
 
 ### Fixed
 
+- Accepting a Steam invite while the game was running crashed it: the game left its room for the friend's from inside Steam's own callback, which shut Steam down under it. The invite is now passed on (`NetworkManager.JoinRequested`) once Steam's callbacks are done.
 - The way a navigation agent takes round a corner is pulled tight whichever side the corner is on (before, a corner lined up with the next stretch could send it the long way round).
 
 ## Pre-alpha 0.2

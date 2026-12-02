@@ -42,6 +42,9 @@ namespace Vertex
         public VertexWindow(Game game, PlayerSettings settings, IRenderBackend? backend = null)
         {
             Terminal.Attach();
+
+            // Before the graphics are made, or Steam's overlay can't draw in the game.
+            Networking.NetworkManager.StartSteamForScene(game.StartScene);
             _loop = new GameLoop(game);
             Renderer = new Renderer(backend ?? RenderBackends.CreateDefault());
             _icon = settings.Icon;

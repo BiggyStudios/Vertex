@@ -187,6 +187,18 @@ namespace Vertex.Editor.Editing
             Time.Scale = 1f;
             // The game may have changed which layers collide, or added tags: the project's again.
             if (_context.Project is { } played) Layers.Use(played.Settings.TagsAndLayers);
+            // And its network game (its network manager stops it as the scene goes; this is for one started without), and
+            // Steam with it, so Steam stops showing the game as running.
+            try
+            {
+                Vertex.Networking.Network.Stop();
+            }
+            catch (Exception)
+            {
+                // The game's own handlers for the game ending, on a scene already gone.
+            }
+
+            Vertex.Networking.SteamTransport.StopApi();
             // Nor a scene it asked for, as it stopped, open afterwards.
             Scene.Pending = null;
             SceneLoad.CancelAll();

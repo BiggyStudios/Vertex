@@ -268,6 +268,79 @@ namespace Vertex.Networking
         /// </summary>
         public static void PrepareSteamOverlay(int appId = 480) => SteamTransport.PrepareOverlay((uint)Math.Max(appId, 0));
 
+        /// <summary>
+        /// Connects to Steam before the window opens, as <paramref name="appId"/>, with its overlay let in
+        /// (<see cref="PrepareSteamOverlay"/>): Steam's overlay only draws in a game that connected before making its
+        /// graphics. A game's window does this itself when its start scene has a network manager on Steam
+        /// (<see cref="SteamAppIn"/>), so only a game that connects some other way needs to call it.
+        /// </summary>
+        public static void StartSteamEarly(int appId = 480) => SteamTransport.StartEarly((uint)Math.Max(appId, 0));
+
+        /// <summary>
+        /// The Steam app ID of the network manager in a saved scene (its file's text), if it has one on Steam; else 0. So
+        /// Steam can be connected before the game's window opens.
+        /// </summary>
+        public static int SteamAppIn(string sceneJson)
+        {
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(sceneJson);
+                return SteamAppIn(document.RootElement);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return 0;
+            }
+        }
+
+        private static int SteamAppIn(System.Text.Json.JsonElement element)
+        {
+            if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (System.Text.Json.JsonElement item in element.EnumerateArray())
+                {
+                    if (SteamAppIn(item) is var found and > 0) return found;
+                }
+
+                return 0;
+            }
+
+            if (element.ValueKind != System.Text.Json.JsonValueKind.Object) return 0;
+            if (element.TryGetProperty("type", out var type) && type.ValueKind == System.Text.Json.JsonValueKind.String
+                && type.GetString()!.StartsWith(typeof(NetworkManager).FullName + ",", StringComparison.Ordinal))
+            {
+                if (!element.TryGetProperty("values", out var values) || values.ValueKind != System.Text.Json.JsonValueKind.Object) return 480;
+                if (values.TryGetProperty(nameof(Service), out var service) && (service.ValueKind == System.Text.Json.JsonValueKind.String ? service.GetString() != nameof(NetworkService.Steam) : service.TryGetInt32(out int kind) && kind != (int)NetworkService.Steam)) return 0;
+                return values.TryGetProperty(nameof(SteamAppId), out var app) && app.TryGetInt32(out int id) ? Math.Max(id, 0) : 480;
+            }
+
+            foreach (System.Text.Json.JsonProperty property in element.EnumerateObject())
+            {
+                if (SteamAppIn(property.Value) is var found and > 0) return found;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Before a game's window opens: connects to Steam if <paramref name="startScene"/> has a network manager on it (see
+        /// <see cref="StartSteamEarly"/>). Not with -lan, which plays on the local network instead.
+        /// </summary>
+        internal static void StartSteamForScene(string? startScene)
+        {
+            if (string.IsNullOrEmpty(startScene) || Environment.GetCommandLineArgs().Any(a => a.Equals("-lan", StringComparison.OrdinalIgnoreCase))) return;
+            try
+            {
+                if (Assets.FindFile(startScene) is not { } file) return;
+                string text = AssetFiles.ReadAllText(file);
+                if (text.Contains(typeof(NetworkManager).FullName!, StringComparison.Ordinal) && SteamAppIn(text) is var app and > 0) StartSteamEarly(app);
+            }
+            catch (Exception exception)
+            {
+                Log.Warning($"Couldn't get Steam ready before the window opened: {exception.Message}");
+            }
+        }
+
         /// <summary>Joins a game that has room, or hosts one if there isn't one.</summary>
         public void QuickMatch()
         {

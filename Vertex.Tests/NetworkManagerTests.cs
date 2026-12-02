@@ -74,6 +74,20 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_start_scene_with_a_network_manager_on_Steam_gives_its_app_ID_so_Steam_starts_before_the_window()
+        {
+            static string Scene(string values) =>
+                """{"objects": [{"name": "World", "components": [], "children": [{"name": "Network", "components": [{"type": "Vertex.Transform, Vertex", "values": {}}, {"type": "Vertex.Networking.NetworkManager, Vertex", "values": {"""
+                + values + "}}]}]}]}";
+
+            Assert.Equal(1234, NetworkManager.SteamAppIn(Scene("\"Service\": \"Steam\", \"SteamAppId\": 1234")));
+            Assert.Equal(480, NetworkManager.SteamAppIn(Scene("\"MaxPlayers\": 4")));
+            Assert.Equal(0, NetworkManager.SteamAppIn(Scene("\"Service\": \"LocalNetwork\", \"SteamAppId\": 1234")));
+            Assert.Equal(0, NetworkManager.SteamAppIn("""{"objects": [{"name": "Lonely", "components": [{"type": "Vertex.Light, Vertex", "values": {}}]}]}"""));
+            Assert.Equal(0, NetworkManager.SteamAppIn("{ not a scene"));
+        }
+
+        [Fact]
         public void Preparing_Steams_overlay_switches_its_Vulkan_layer_on_and_keeps_an_app_ID_Steam_gave()
         {
             string? layer = Environment.GetEnvironmentVariable(SteamTransport.OverlayLayerSwitch);

@@ -77,6 +77,15 @@ namespace Vertex.Networking
         private ulong _joinableLobby;
         private int _joinableCount;
 
+        // A friend's lobby the player asked to join, from inside Steam's callbacks: passed on once they've finished (see Update).
+        private ulong _askedToJoin;
+        private bool _disposed;
+
+        // Steam's API is started once and kept till the program ends: shutting it down when a session ends (and starting it
+        // again for the next) took the overlay with it, and doing it from a callback crashed the game.
+        private static bool _apiStarted;
+        private static uint _apiAppId;
+
         // Steam calls these back from SteamAPI.RunCallbacks, during Update. They must be kept alive.
         private readonly Callback<LobbyEnter_t> _lobbyEntered;
         private readonly Callback<LobbyChatUpdate_t> _lobbyMembersChanged;
@@ -149,6 +158,23 @@ namespace Vertex.Networking
         /// </summary>
         public static SteamTransport? TryStart(uint appId, string gameTag, out string error)
         {
+            if (!StartApi(appId, out error)) return null;
+            return new SteamTransport(gameTag);
+        }
+
+        /// <summary>
+        /// Connects to the running Steam client as <paramref name="appId"/>, once for the whole program: later calls just say
+        /// whether it's connected. It stays connected until the program ends.
+        /// </summary>
+        public static bool StartApi(uint appId, out string error)
+        {
+            error = "";
+            if (_apiStarted)
+            {
+                if (appId != _apiAppId) Log.Warning($"Steam is already running this game as app {_apiAppId}, not {appId}.");
+                return true;
+            }
+
             // Steam looks for the app ID in steam_appid.txt next to the exe, or in this variable.
             Environment.SetEnvironmentVariable("SteamAppId", appId.ToString());
 
@@ -157,17 +183,50 @@ namespace Vertex.Networking
                 if (SteamAPI.InitEx(out string message) != ESteamAPIInitResult.k_ESteamAPIInitResult_OK)
                 {
                     error = message;
-                    return null;
+                    return false;
                 }
             }
             catch (DllNotFoundException exception)
             {
                 error = $"The Steam API library is missing: {exception.Message}";
-                return null;
+                return false;
             }
 
-            error = "";
-            return new SteamTransport(gameTag);
+            _apiStarted = true;
+            _apiAppId = appId;
+            if (!_stopsOnExit)
+            {
+                _stopsOnExit = true;
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => StopApi();
+            }
+
+            return true;
+        }
+
+        private static bool _stopsOnExit;
+
+        /// <summary>
+        /// Disconnects from Steam, if <see cref="StartApi"/> connected: when the program ends, or the editor stops playing (so
+        /// Steam doesn't go on showing the game as running). Never from inside a transport's Update.
+        /// </summary>
+        public static void StopApi()
+        {
+            if (!_apiStarted) return;
+            _apiStarted = false;
+            SteamAPI.Shutdown();
+        }
+
+        /// <summary>
+        /// Gets Steam ready before the game's window opens, as <paramref name="appId"/>: switches on its overlay's Vulkan
+        /// layer (see <see cref="PrepareOverlay"/>) and connects to Steam now, since the overlay only draws in a game that
+        /// connected before making its graphics. Does nothing more if Steam isn't running; connecting later still works,
+        /// without the overlay.
+        /// </summary>
+        public static void StartEarly(uint appId)
+        {
+            PrepareOverlay(appId);
+            if (StartApi(appId, out string error)) Log.Info($"Connected to Steam as app {appId}.");
+            else Log.Info($"Steam isn't connected yet: {error}");
         }
 
         /// <summary>The Steam name of <see cref="LocalPeer"/> or anyone else.</summary>
@@ -203,11 +262,10 @@ namespace Vertex.Networking
             Log.Info("Joining a Steam lobby...");
         }
 
-        private void AskedToJoin(ulong lobby)
-        {
-            if (JoinRequested != null) JoinRequested(lobby);
-            else JoinLobby(lobby);
-        }
+        // Steam says this from inside SteamAPI.RunCallbacks. A game usually leaves its session and opens another scene for
+        // it, which closes this transport: done there, that pulled Steam's callbacks out from under it and crashed. So it's
+        // kept for the end of Update.
+        private void AskedToJoin(ulong lobby) => _askedToJoin = lobby;
 
         /// <summary>
         /// Opens Steam's overlay on the list of friends to invite into the lobby we're in. Returns false, opening nothing,
@@ -370,7 +428,9 @@ namespace Vertex.Networking
 
         public unsafe void Update()
         {
+            if (_disposed) return;
             SteamAPI.RunCallbacks();
+            if (_disposed) return;
 
             int count;
             do
@@ -384,7 +444,7 @@ namespace Vertex.Networking
                         SteamNetworkingMessage_t message = SteamNetworkingMessage_t.FromIntPtr(_messages[i]);
                         var from = new PeerId(message.m_identityPeer.GetSteamID64());
                         var packet = new ReadOnlySpan<byte>((void*)message.m_pData, message.m_cbSize);
-                        if (packet.Length > 0) Handle(from, (Packet)packet[0], packet[1..]);
+                        if (packet.Length > 0 && !_disposed) Handle(from, (Packet)packet[0], packet[1..]);
                     }
                     finally
                     {
@@ -392,7 +452,9 @@ namespace Vertex.Networking
                     }
                 }
             }
-            while (count == _messages.Length);
+            while (count == _messages.Length && !_disposed);
+
+            if (_disposed) return;
 
             if (InSession && !_pingListed && Owner == LocalPeer) ListPingLocation();
             ShowJoinable();
@@ -410,6 +472,15 @@ namespace Vertex.Networking
                 {
                     SendJoin();
                 }
+            }
+
+            // Last, as whoever's listening may close this transport to go and join.
+            if (_askedToJoin != 0 && !_disposed)
+            {
+                ulong lobby = _askedToJoin;
+                _askedToJoin = 0;
+                if (JoinRequested != null) JoinRequested(lobby);
+                else JoinLobby(lobby);
             }
         }
 
@@ -773,8 +844,11 @@ namespace Vertex.Networking
             return identity;
         }
 
+        /// <summary>Leaves the lobby and stops listening to Steam. Steam itself stays connected (see <see cref="StartApi"/>).</summary>
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             LeaveLobby();
 
             _lobbyEntered.Dispose();
@@ -784,8 +858,6 @@ namespace Vertex.Networking
             _sessionRequested.Dispose();
             _lobbyCreated.Dispose();
             _lobbyListReceived.Dispose();
-
-            SteamAPI.Shutdown();
         }
     }
 }
