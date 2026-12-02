@@ -46,6 +46,11 @@ namespace Vertex.Networking
 
         private readonly string _gameTag;
         private readonly HashSet<PeerId> _peers = new();
+
+        // What came from someone in the lobby before they were known to be in, and who asked to talk before Steam listed
+        // them in the lobby here (see EarlyMessages).
+        private readonly EarlyMessages _early = new();
+        private readonly HashSet<PeerId> _sessionsAsked = new();
         private readonly IntPtr[] _messages = new IntPtr[_maxMessagesPerUpdate];
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private CSteamID _lobby = CSteamID.Nil;
@@ -92,6 +97,7 @@ namespace Vertex.Networking
         private readonly Callback<GameLobbyJoinRequested_t> _joinRequested;
         private readonly Callback<GameRichPresenceJoinRequested_t> _presenceJoinRequested;
         private readonly Callback<SteamNetworkingMessagesSessionRequest_t> _sessionRequested;
+        private readonly Callback<GameOverlayActivated_t> _overlayActivated;
         private readonly CallResult<LobbyCreated_t> _lobbyCreated;
         private readonly CallResult<LobbyMatchList_t> _lobbyListReceived;
 
@@ -144,6 +150,7 @@ namespace Vertex.Networking
                 if (LobbyIn(request.m_rgchConnect) is ulong lobby and not 0) AskedToJoin(lobby);
             });
             _sessionRequested = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequested);
+            _overlayActivated = Callback<GameOverlayActivated_t>.Create(OnOverlayActivated);
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
             _lobbyListReceived = CallResult<LobbyMatchList_t>.Create(OnLobbyListReceived);
 
@@ -274,8 +281,20 @@ namespace Vertex.Networking
         public bool ShowInviteDialog()
         {
             if (!InSession || !OverlayWorks) return false;
+            Log.Info("Opening Steam's invite list, as the game asked.");
             SteamFriends.ActivateGameOverlayInviteDialog(_lobby);
             return true;
+        }
+
+        /// <summary>Whether Steam's overlay is over the game now.</summary>
+        public bool OverlayOpen { get; private set; }
+
+        // Said in the log, so an overlay that seems to open by itself can be told apart: Shift+Tab (Steam's own key for it,
+        // which a game using Shift and Tab can hit by chance), or the game asking.
+        private void OnOverlayActivated(GameOverlayActivated_t activated)
+        {
+            OverlayOpen = activated.m_bActive != 0;
+            if (OverlayOpen) Log.Info(activated.m_bUserInitiated ? "Steam's overlay opened: the player pressed its key (Shift+Tab unless changed in Steam)." : "Steam's overlay opened for the game.");
         }
 
         /// <summary>Whether Steam's overlay is drawn in this game, so <see cref="ShowInviteDialog"/> shows something.</summary>
@@ -380,6 +399,7 @@ namespace Vertex.Networking
         {
             int kicks = (_bans.TryGetValue(peer, out var before) ? before.Kicks : 0) + 1;
             _bans[peer] = (kicks, seconds == ushort.MaxValue ? double.PositiveInfinity : Now + seconds);
+            _early.Forget(peer);
             if (!_peers.Remove(peer)) return;
 
             if (closeSession)
@@ -410,6 +430,8 @@ namespace Vertex.Networking
             _admitted = false;
             _pingListed = false;
             _bans.Clear();
+            _early.Clear();
+            _sessionsAsked.Clear();
             ShowJoinable();
 
             foreach (PeerId peer in _peers.ToArray())
@@ -489,8 +511,10 @@ namespace Vertex.Networking
             switch (type)
             {
                 case Packet.Data:
-                    // Ignore anyone who isn't in the room.
+                    // Ignore anyone who isn't in the room. Someone in the lobby who isn't known to be in yet may just
+                    // have beaten the owner's word that they are (or our own welcome): kept till then.
                     if (_admitted && _peers.Contains(from)) MessageReceived?.Invoke(from, body);
+                    else if (_lobby != CSteamID.Nil && BanOn(from) == null && IsMember(from)) _early.Hold(from, body);
                     break;
 
                 case Packet.Join:
@@ -713,8 +737,14 @@ namespace Vertex.Networking
             // Someone entering waits to be let in (see LetIn); this only notices them going.
             var peer = new PeerId(update.m_ulSteamIDUserChanged);
             var change = (EChatMemberStateChange)update.m_rgfChatMemberStateChange;
-            if (change.HasFlag(EChatMemberStateChange.k_EChatMemberStateChangeEntered)) return;
+            if (change.HasFlag(EChatMemberStateChange.k_EChatMemberStateChangeEntered))
+            {
+                AcceptAsked(peer);
+                return;
+            }
 
+            _early.Forget(peer);
+            _sessionsAsked.Remove(peer);
             if (_peers.Remove(peer))
             {
                 // Left, disconnected, kicked or banned.
@@ -730,6 +760,9 @@ namespace Vertex.Networking
             SteamNetworkingIdentity identity = request.m_identityRemote;
             var peer = new PeerId(identity.GetSteamID64());
             if (_peers.Contains(peer) || IsMember(peer)) SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
+
+            // Steam may not have told us yet that they've come into the lobby: answered when it does.
+            else if (_lobby != CSteamID.Nil && _sessionsAsked.Count < EarlyMessages.MostSenders) _sessionsAsked.Add(peer);
         }
 
         /// <summary>The ban keeping <paramref name="peer"/> out right now, if there is one.</summary>
@@ -772,7 +805,24 @@ namespace Vertex.Networking
 
         private void AddPeer(PeerId peer)
         {
-            if (peer != LocalPeer && _peers.Add(peer)) PeerJoined?.Invoke(peer);
+            if (peer == LocalPeer || !_peers.Add(peer)) return;
+            AcceptAsked(peer);
+            PeerJoined?.Invoke(peer);
+
+            // What they sent before we knew they were in, in the order they sent it.
+            foreach (byte[] early in _early.Release(peer))
+            {
+                if (_disposed || !_admitted || !_peers.Contains(peer)) break;
+                MessageReceived?.Invoke(peer, early);
+            }
+        }
+
+        /// <summary>Lets <paramref name="peer"/> talk to us if they asked before Steam listed them in the lobby here.</summary>
+        private void AcceptAsked(PeerId peer)
+        {
+            if (!_sessionsAsked.Remove(peer)) return;
+            SteamNetworkingIdentity identity = Identity(peer);
+            SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
         }
 
         /// <summary>Sends a packet: its type, then the body.</summary>
@@ -856,6 +906,7 @@ namespace Vertex.Networking
             _joinRequested.Dispose();
             _presenceJoinRequested.Dispose();
             _sessionRequested.Dispose();
+            _overlayActivated.Dispose();
             _lobbyCreated.Dispose();
             _lobbyListReceived.Dispose();
         }
