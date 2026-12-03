@@ -22,12 +22,30 @@ namespace Vertex
         public string Name => Path.GetFileNameWithoutExtension(Source);
 
         /// <summary>What's in the file, read once: copies are made from this.</summary>
-        internal string Json { get; set; }
+        internal string Json
+        {
+            get => _json;
+            set
+            {
+                _json = value;
+                _document = null;
+                _found.Clear();
+            }
+        }
+
+        private string _json;
+
+        // Kept between copies, so a game making many (enemies, pickups, bullets) doesn't take the text apart and look for
+        // each file it uses on the disk again every time: that was most of what a copy cost.
+        private System.Text.Json.JsonDocument? _document;
+        private readonly Dictionary<string, string> _found = new();
+        private int _filesVersion;
+        private string[] _foundIn = [];
 
         internal Prefab(string source, string json)
         {
             Source = source;
-            Json = json;
+            _json = json;
         }
 
         /// <summary>Loads a .prefab file, or gives the one already loaded from there. The same as <see cref="Assets.LoadPrefab"/>.</summary>
@@ -63,7 +81,27 @@ namespace Vertex
 
         private GameObject Copy(Scene scene, string[] assetFolders)
         {
-            List<GameObject> made = SceneFile.LoadJson(Json, scene, assetFolders);
+            List<GameObject> made;
+            if (assetFolders.Length == 0)
+            {
+                // Where its files are is remembered only for the game's own asset folders, and looked for again once
+                // any file's said to have changed.
+                string[] folders = Application.AssetFolders;
+                if (_filesVersion != Assets.FilesVersion || !folders.AsSpan().SequenceEqual(_foundIn))
+                {
+                    _filesVersion = Assets.FilesVersion;
+                    _foundIn = folders;
+                    _found.Clear();
+                }
+
+                _document ??= System.Text.Json.JsonDocument.Parse(_json);
+                made = SceneFile.LoadPrefab(_document, scene, _found);
+            }
+            else
+            {
+                made = SceneFile.LoadJson(Json, scene, assetFolders);
+            }
+
             if (made.Count == 0) throw new InvalidDataException($"{Name}.prefab has nothing in it.");
 
             GameObject root = made.FirstOrDefault(o => o.Transform.Parent == null) ?? made[0];

@@ -46,6 +46,35 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_prefabs_copies_find_its_files_once_and_look_again_once_one_is_said_to_have_gone()
+        {
+            string path = Path.Combine(_folder, "Brick.material");
+            File.WriteAllText(path, SceneFile.SaveMaterial(new Material { Roughness = 0.9f }, _folder));
+            Material brick = Assets.LoadMaterial(path);
+            var crate = new GameObject("Crate");
+            crate.AddComponent<MeshRenderer>().Material = brick;
+            Scene.Active.ApplyChanges();
+            Prefab prefab = Prefab.Save(crate, Path.Combine(_folder, "Crate.prefab"), _folder);
+            Application.AssetFolders = [_folder];
+            try
+            {
+                Assert.Same(brick, prefab.Instantiate(Vector3.Zero).GetComponent<MeshRenderer>()!.Material);
+
+                // Where it is was found once: copies don't look on the disk again while nothing says a file has changed.
+                File.Delete(path);
+                Assert.Same(brick, prefab.Instantiate(Vector3.Zero).GetComponent<MeshRenderer>()!.Material);
+
+                // Said to be gone, as the editor says when a file's deleted: looked for again, and not there.
+                Assets.Forget(path);
+                Assert.NotSame(brick, prefab.Instantiate(Vector3.Zero).GetComponent<MeshRenderer>()!.Material);
+            }
+            finally
+            {
+                Application.AssetFolders = [];
+            }
+        }
+
+        [Fact]
         public void A_prefab_makes_linked_copies_that_are_saved_as_copies()
         {
             var crate = new GameObject("Crate");

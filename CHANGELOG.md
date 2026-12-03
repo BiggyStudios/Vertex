@@ -8,6 +8,10 @@ changed for whoever makes games with Vertex).
 
 Not released yet.
 
+### Added
+
+- **Faster in busy games.** A prefab's copies no longer take its file apart and look on the disk for every file it uses each time one's made, so a crowd made at once costs a tenth of what it did (35 enemies: 44 ms down to 4); particles are put in order for drawing in half the time; and an event sent about no object in particular only goes to the components that listen for events, not every component in the scene.
+
 ## Pre-alpha 0.3
 
 Released 2026-12-03.

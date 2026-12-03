@@ -204,6 +204,26 @@ namespace Vertex
 
         public T? FindComponent<T>() where T : Component => FindComponents<T>().FirstOrDefault();
 
+        /// <summary>
+        /// The components whose type has its own <see cref="Component.OnNetworkEvent"/>, in the order
+        /// <see cref="FindComponents{T}"/> gives them: what an event about no object in particular goes to. Only their
+        /// types' lists are walked, not every component in the scene, as a game may send such events many times a second.
+        /// </summary>
+        internal IEnumerable<Component> NetworkListeners()
+        {
+            _listenerLists ??= _byType.Where(pair => Hooks.Listens(pair.Key)).Select(pair => pair.Value).ToArray();
+            List<Component>[] lists = _listenerLists;
+            for (int l = 0; l < lists.Length; l++)
+            {
+                List<Component> list = lists[l];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    Component component = list[i];
+                    if (component.Tracked && component.Enabled && component.GameObject.ActiveInHierarchy) yield return component;
+                }
+            }
+        }
+
         /// <summary>Runs FixedUpdate on every started object, then steps the physics simulation.</summary>
         internal void FixedUpdate(float deltaTime)
         {
@@ -556,6 +576,9 @@ namespace Vertex
         // collider lists). Worked out again when a type the scene hasn't had before turns up.
         private readonly Dictionary<Type, List<Component>[]> _listsFor = new();
 
+        // The lists of the types that listen for network events (see NetworkListeners), made when first asked for.
+        private List<Component>[]? _listenerLists;
+
         // How many components have been taken off since the lists were last tidied.
         private int _untracked;
 
@@ -629,6 +652,7 @@ namespace Vertex
                 list = new List<Component>();
                 _byType[type] = list;
                 _listsFor.Clear();
+                _listenerLists = null;
             }
 
             list.Add(component);
@@ -673,6 +697,7 @@ namespace Vertex
 
             _byType.Clear();
             _listsFor.Clear();
+            _listenerLists = null;
             _byTag.Clear();
             _untracked = 0;
             foreach (GameObject gameObject in _objects) gameObject.Joined = false;
@@ -726,6 +751,15 @@ namespace Vertex
                 }
 
                 return false;
+            });
+
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> _listens = new();
+
+            /// <summary>Whether <paramref name="type"/> has its own <see cref="Component.OnNetworkEvent"/>.</summary>
+            public static bool Listens(Type type) => _listens.GetOrAdd(type, static type =>
+            {
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                return type.GetMethod(nameof(Component.OnNetworkEvent), flags, [typeof(Networking.NetworkEvent)])?.DeclaringType != typeof(Component);
             });
         }
     }

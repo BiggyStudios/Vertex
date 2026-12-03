@@ -235,7 +235,9 @@ namespace Vertex.Networking
             foreach (VisualScript script in scripts) script.Fire("Network Event", outputs);
 
             // Then the C# side: each component's OnNetworkEvent, on the object or, for an event about none, everywhere.
-            List<Component> components = received.Target != null ? received.Target.Components.ToList() : Scene.Active.FindComponents<Component>().ToList();
+            // For an event about no object, only the components that listen: every component in a big scene was too many to
+            // go through each time, and a game can send such events many times a second.
+            List<Component> components = received.Target != null ? received.Target.Components.ToList() : Scene.Active.NetworkListeners().ToList();
             foreach (Component component in components)
             {
                 if (component is VisualScript) continue;

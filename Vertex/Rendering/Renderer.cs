@@ -802,10 +802,40 @@ namespace Vertex.Rendering
             _frame.CullingMask = layers;
 
             // Furthest first, so nearer dust and smoke covers what's behind it. Additive ones don't mind the order.
+            // Each one's depth is worked out once, their places in the list are sorted by it, and then each particle is moved
+            // once: a comparison working both depths out each time, moving the big particles about as it went, was most of
+            // the renderer's work in a big fight full of blood and sparks.
             Vector3 eye = _frame.CameraPosition;
             Vector3 forward = _frame.CameraForward;
-            _frame.ParticleList.Sort((a, b) => Vector3.Dot(b.Position - eye, forward).CompareTo(Vector3.Dot(a.Position - eye, forward)));
+            Span<ParticleData> collected = CollectionsMarshal.AsSpan(_frame.ParticleList);
+            int many = collected.Length;
+            if (_particleDepths.Length < many)
+            {
+                int size = Math.Max(many, _particleDepths.Length * 2);
+                _particleDepths = new float[size];
+                _particleOrder = new int[size];
+                _particlesSorted = new ParticleData[size];
+            }
+
+            Span<float> depths = _particleDepths.AsSpan(0, many);
+            Span<int> order = _particleOrder.AsSpan(0, many);
+            for (int i = 0; i < many; i++)
+            {
+                depths[i] = -Vector3.Dot(collected[i].Position - eye, forward);
+                order[i] = i;
+            }
+
+            depths.Sort(order);
+            Span<ParticleData> sorted = _particlesSorted.AsSpan(0, many);
+            for (int i = 0; i < many; i++) sorted[i] = collected[order[i]];
+            sorted.CopyTo(collected);
         }
+
+        // For sorting particles, kept between frames: each one's depth (negated, so the furthest sort first), their places
+        // in that order, and the particles put in it.
+        private float[] _particleDepths = [];
+        private int[] _particleOrder = [];
+        private ParticleData[] _particlesSorted = [];
 
         /// <summary>
         /// Draws the nearest, biggest static meshes in view into the occlusion picture (see <see cref="OcclusionBuffer"/>),

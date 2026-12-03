@@ -235,5 +235,20 @@ namespace Vertex.Tests
             Assert.InRange(sum / 10000f, 0.48f, 0.52f);
             Assert.NotEqual(ParticleRandom.Start(1u, 0u), ParticleRandom.Start(1u, 1u));
         }
+
+        [Fact]
+        public void Particles_are_drawn_furthest_first_so_nearer_ones_cover_those_behind()
+        {
+            GpuParticleSystem system = AddSystem("Dust", max: 1000, lifetime: 5f);
+            Frame();
+            var random = new Random(3);
+            for (int i = 0; i < 300; i++) system.Emit(1, new Vector3((float)random.NextDouble() * 4f - 2f, 0f, 11f + (float)random.NextDouble() * 40f), Vector3.UnitY);
+            Frame();
+
+            // The camera's at z 10 looking along +Z.
+            List<float> away = _backend.LastParticles.Select(p => p.Position.Z - 10f).ToList();
+            Assert.Equal(300, away.Count);
+            for (int i = 1; i < away.Count; i++) Assert.True(away[i - 1] >= away[i], $"Particle {i} is {away[i]} away, after one {away[i - 1]} away");
+        }
     }
 }

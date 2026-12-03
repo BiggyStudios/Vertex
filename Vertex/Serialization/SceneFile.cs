@@ -573,6 +573,17 @@ namespace Vertex.Serialization
         }
 
         /// <summary>
+        /// A prefab's copy in <paramref name="scene"/>, from its text taken apart once (<paramref name="document"/>), with
+        /// its files looked for in <see cref="Application.AssetFolders"/>: where each was found is kept in
+        /// <paramref name="found"/> (by the path saved), so the next copy needn't look on the disk again.
+        /// </summary>
+        internal static List<GameObject> LoadPrefab(JsonDocument document, Scene scene, Dictionary<string, string> found)
+        {
+            var reader = new Reader(document.RootElement, scene, Application.AssetFolders) { Found = found };
+            return reader.Read();
+        }
+
+        /// <summary>
         /// Adds the objects saved in <paramref name="document"/> to <paramref name="scene"/>, and returns them. With
         /// <paramref name="settings"/> its lighting and navigation become the scene's; without, the scene keeps its own,
         /// and the objects' light baked with their file isn't used (it was baked for another scene).
@@ -699,6 +710,9 @@ namespace Vertex.Serialization
 
             /// <summary>Whether the file's lighting and navigation settings become the scene's.</summary>
             public bool TakeSettings { get; init; } = true;
+
+            /// <summary>Where files were found before (by the path saved), kept by a prefab between its copies; null to always look.</summary>
+            public Dictionary<string, string>? Found { get; init; }
 
             public List<GameObject> Read()
             {
@@ -969,6 +983,15 @@ namespace Vertex.Serialization
             }
 
             private string? FindAsset(string path)
+            {
+                if (Found != null && Found.TryGetValue(path, out string? known)) return known;
+                string? found = LookFor(path);
+                // Only what's there is kept: a missing file is looked for again next time, in case it's been added.
+                if (found != null && Found != null) Found[path] = found;
+                return found;
+            }
+
+            private string? LookFor(string path)
             {
                 if (Path.IsPathRooted(path)) return AssetFiles.Exists(path) ? path : null;
                 foreach (string folder in assetFolders)

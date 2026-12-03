@@ -248,6 +248,12 @@ namespace Vertex
         /// <summary>The materials loaded from files so far: for an editor, which saves them when they're changed.</summary>
         internal static IEnumerable<Material> LoadedMaterials => Snapshot(_materials);
 
+        /// <summary>
+        /// Goes up each time a file is said to have changed, moved or gone (<see cref="Reload"/>, <see cref="Moved"/>,
+        /// <see cref="Forget"/>), so what remembers where files were (a prefab's copies) looks again.
+        /// </summary>
+        internal static int FilesVersion { get; private set; }
+
         /// <summary>The prefabs loaded so far.</summary>
         internal static IEnumerable<Prefab> LoadedPrefabs => Snapshot(_prefabs);
 
@@ -257,6 +263,7 @@ namespace Vertex
         /// </summary>
         public static void Reload(string path)
         {
+            FilesVersion++;
             string full = Path.GetFullPath(path);
             if (Has(_materials, full, out Material? material) && File.Exists(full))
             {
@@ -363,6 +370,7 @@ namespace Vertex
         /// </summary>
         public static void Moved(string from, string to)
         {
+            FilesVersion++;
             string before = Path.GetFullPath(from), after = Path.GetFullPath(to);
             lock (_lock) MoveAll(before, after);
         }
@@ -405,6 +413,7 @@ namespace Vertex
         /// <summary>Forgets a loaded file, so it's read again next time: after it's been changed on disk, moved or deleted.</summary>
         public static void Forget(string path)
         {
+            FilesVersion++;
             string full = Path.GetFullPath(path);
             lock (_lock) ForgetAll(full);
         }
