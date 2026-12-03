@@ -172,6 +172,34 @@ namespace Vertex.Tests
             Assert.Equal(2, renderer.Material.Texture!.Width);
         }
 
+        [Fact]
+        public void Many_models_load_at_once_on_many_threads_from_the_disk_and_from_a_pack()
+        {
+            // Each a triangle from height i to i + 1, so a mix-up between them shows.
+            string Triangle(int i) => $"v 0 {i} 0\nv 1 {i} 0\nv 0 {i + 1} 0\nvn 0 0 1\nf 1//1 2//1 3//1\n";
+            string[] loose = Enumerable.Range(0, 24).Select(i => Put($"Models/Loose{i}.obj", Triangle(i))).ToArray();
+            string[] packed = Enumerable.Range(0, 24).Select(i => Put($"Models/Packed{i}.obj", Triangle(i))).ToArray();
+
+            void LoadAllAtOnce(string[] models)
+            {
+                // Each file asked for many times over, from many threads at once.
+                var got = new System.Collections.Concurrent.ConcurrentBag<(int Model, Mesh? Mesh)>();
+                Parallel.For(0, 400, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount, 4) }, n => got.Add((n % models.Length, Model.LoadMesh(models[n % models.Length], 0))));
+
+                foreach (IGrouping<int, (int Model, Mesh? Mesh)> model in got.GroupBy(g => g.Model))
+                {
+                    Mesh first = Assert.IsType<Mesh>(model.First().Mesh);
+                    Assert.All(model, g => Assert.Same(first, g.Mesh));
+                    Assert.Equal(model.Key, first.Vertices.Min(v => v.Position.Y), 3);
+                    Assert.Equal(model.Key + 1, first.Vertices.Max(v => v.Position.Y), 3);
+                }
+            }
+
+            LoadAllAtOnce(loose);
+            PackAndTakeAwayTheFolder();
+            LoadAllAtOnce(packed);
+        }
+
         /// <summary>A 2 × 2 red picture, as a 24-bit .bmp.</summary>
         private static byte[] Bitmap()
         {
