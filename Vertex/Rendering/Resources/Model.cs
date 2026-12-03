@@ -40,7 +40,8 @@ namespace Vertex.Rendering
         private static readonly Dictionary<string, Mesh?[]> _loadedMeshes = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, List<AnimationClip>> _loadedAnimations = new(StringComparer.OrdinalIgnoreCase);
 
-        // Models can be read on a background thread (a scene loading there), one at a time.
+        // Models can be read on other threads (a scene loading in the background, Prefab.LoadFiles): this keeps the lists,
+        // and different files' meshes are read at the same time (see LoadMesh).
         private static readonly object _lock = new();
 
         /// <summary>
@@ -50,21 +51,44 @@ namespace Vertex.Rendering
         public static unsafe Mesh? LoadMesh(string path, int index)
         {
             path = Path.GetFullPath(path);
+            Mesh?[]? meshes;
+            object reading;
             lock (_lock)
             {
-                if (!_loadedMeshes.TryGetValue(path, out Mesh?[]? meshes))
+                if (_loadedMeshes.TryGetValue(path, out meshes)) return Pick(meshes, index);
+                if (!_reading.TryGetValue(path, out reading!)) _reading[path] = reading = new object();
+            }
+
+            // Each file is read by one thread (any other wanting it waits for that), but different files can be read at
+            // once (see Prefab.LoadFiles): one lock round every read made a game's hundreds of models load one by one.
+            lock (reading)
+            {
+                lock (_lock)
                 {
-                    Read(path, (scene, importer) =>
-                    {
-                        meshes = new Mesh?[scene->MNumMeshes];
-                        for (int i = 0; i < meshes.Length; i++) meshes[i] = importer.GetMesh(i);
-                        _loadedMeshes[path] = meshes;
-                    });
+                    if (_loadedMeshes.TryGetValue(path, out meshes)) return Pick(meshes, index);
                 }
 
-                return index >= 0 && index < meshes!.Length ? meshes[index] : null;
+                Mesh?[]? read = null;
+                Read(path, (scene, importer) =>
+                {
+                    read = new Mesh?[scene->MNumMeshes];
+                    for (int i = 0; i < read.Length; i++) read[i] = importer.GetMesh(i);
+                });
+
+                lock (_lock)
+                {
+                    _loadedMeshes[path] = read!;
+                    _reading.Remove(path);
+                }
+
+                return Pick(read!, index);
             }
+
+            static Mesh? Pick(Mesh?[] meshes, int index) => index >= 0 && index < meshes.Length ? meshes[index] : null;
         }
+
+        // A lock for each model file being read now, so only one thread reads it.
+        private static readonly Dictionary<string, object> _reading = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// The animations in a model file (its walk, run and idle), each named as in the file and found again with
@@ -140,7 +164,7 @@ namespace Vertex.Rendering
 
         private static unsafe void Read(string path, SceneUse use, bool requireComplete = false)
         {
-            _assimp ??= Assimp.GetApi();
+            lock (_lock) _assimp ??= Assimp.GetApi();
             AssimpScene* scene = AssetFiles.Packed ? ModelFiles.Import(_assimp, path, (uint)_flags) : _assimp.ImportFile(path, (uint)_flags);
             if (scene == null || scene->MRootNode == null || (requireComplete && (scene->MFlags & Assimp.SceneFlagsIncomplete) != 0))
                 throw new Exception($"Failed to load model '{path}': {_assimp.GetErrorStringS()}");

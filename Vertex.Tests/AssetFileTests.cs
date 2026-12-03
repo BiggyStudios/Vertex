@@ -75,6 +75,52 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void Load_files_loads_what_prefabs_use_and_what_prefabs_in_them_use()
+        {
+            Material Saved(string name)
+            {
+                string path = Path.Combine(_folder, name + ".material");
+                File.WriteAllText(path, SceneFile.SaveMaterial(new Material { Roughness = 0.5f }, _folder));
+                return Assets.LoadMaterial(path);
+            }
+
+            Material brick = Saved("Brick"), wood = Saved("Wood"), gold = Saved("Gold");
+            var coin = new GameObject("Coin");
+            coin.AddComponent<MeshRenderer>().Material = gold;
+            var wall = new GameObject("Wall");
+            wall.AddComponent<MeshRenderer>().Material = brick;
+            Scene.Active.ApplyChanges();
+            Prefab coinPrefab = Prefab.Save(coin, Path.Combine(_folder, "Coin.prefab"), _folder);
+            Prefab wallPrefab = Prefab.Save(wall, Path.Combine(_folder, "Wall.prefab"), _folder);
+
+            // A crate that holds a coin: the coin's gold is only used by the prefab inside it.
+            var holder = new GameObject("Holder");
+            holder.AddComponent<MeshRenderer>().Material = wood;
+            GameObject held = coinPrefab.Instantiate(Scene.Active, _folder);
+            held.Transform.Parent = holder.Transform;
+            Scene.Active.ApplyChanges();
+            Prefab holderPrefab = Prefab.Save(holder, Path.Combine(_folder, "Holder.prefab"), _folder);
+
+            Application.AssetFolders = [_folder];
+            try
+            {
+                foreach (string name in new[] { "Brick", "Wood", "Gold" }) Assets.Forget(Path.Combine(_folder, name + ".material"));
+                Assert.DoesNotContain(Assets.LoadedMaterials, m => m.Source?.StartsWith(_folder, StringComparison.OrdinalIgnoreCase) == true);
+
+                Prefab.LoadFiles([wallPrefab, holderPrefab, holderPrefab]);
+
+                string[] loaded = Assets.LoadedMaterials.Select(m => Path.GetFileName(m.Source ?? "")).ToArray();
+                Assert.Contains("Brick.material", loaded);
+                Assert.Contains("Wood.material", loaded);
+                Assert.Contains("Gold.material", loaded);
+            }
+            finally
+            {
+                Application.AssetFolders = [];
+            }
+        }
+
+        [Fact]
         public void A_prefab_makes_linked_copies_that_are_saved_as_copies()
         {
             var crate = new GameObject("Crate");

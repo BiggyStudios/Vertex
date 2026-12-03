@@ -29,18 +29,20 @@ namespace Vertex
             {
                 _json = value;
                 _document = null;
-                _found.Clear();
+                _filesLoaded = -1;
             }
         }
 
         private string _json;
 
-        // Kept between copies, so a game making many (enemies, pickups, bullets) doesn't take the text apart and look for
-        // each file it uses on the disk again every time: that was most of what a copy cost.
+        // The text taken apart once and kept between copies, so a game making many (enemies, pickups, bullets) doesn't do it
+        // every time. Only read, never changed, so it's safe to read on any thread.
         private System.Text.Json.JsonDocument? _document;
-        private readonly Dictionary<string, string> _found = new();
-        private int _filesVersion;
-        private string[] _foundIn = [];
+
+        private System.Text.Json.JsonDocument Document => _document ??= System.Text.Json.JsonDocument.Parse(_json);
+
+        // The Assets.FilesVersion its files were last loaded at by LoadFiles: -1 for not yet.
+        private int _filesLoaded = -1;
 
         internal Prefab(string source, string json)
         {
@@ -50,6 +52,48 @@ namespace Vertex
 
         /// <summary>Loads a .prefab file, or gives the one already loaded from there. The same as <see cref="Assets.LoadPrefab"/>.</summary>
         public static Prefab Load(string path) => Assets.LoadPrefab(path);
+
+        /// <summary>
+        /// Loads every file <paramref name="prefabs"/> use (models, textures, materials, sounds, and what prefabs in them
+        /// use) on all the computer's cores at once, and returns when they're loaded: for a game about to make copies of
+        /// many different prefabs (a hall of statues, a rack of every gun), whose files would otherwise be read one after
+        /// another as each copy's made. What's loaded already is skipped, so it's quick the second time.
+        /// </summary>
+        public static void LoadFiles(IEnumerable<Prefab> prefabs)
+        {
+            int version = Assets.FilesVersion;
+            var roots = new List<System.Text.Json.JsonElement>();
+            var loading = new List<Prefab>();
+            foreach (Prefab prefab in prefabs.Distinct())
+            {
+                if (prefab._filesLoaded == version) continue;
+                try
+                {
+                    roots.Add(prefab.Document.RootElement);
+                    loading.Add(prefab);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // Said when a copy's made.
+                }
+            }
+
+            if (roots.Count == 0) return;
+            List<(string File, Action Load)> jobs = SceneFile.FilesUsedByAll(roots);
+            Parallel.ForEach(jobs, job =>
+            {
+                try
+                {
+                    job.Load();
+                }
+                catch (Exception)
+                {
+                    // Said when a copy's made and finds it missing.
+                }
+            });
+
+            foreach (Prefab prefab in loading) prefab._filesLoaded = version;
+        }
 
         /// <summary>A copy in the active scene, where the prefab was when it was saved.</summary>
         public GameObject Instantiate() => Instantiate(Scene.Active);
@@ -81,26 +125,7 @@ namespace Vertex
 
         private GameObject Copy(Scene scene, string[] assetFolders)
         {
-            List<GameObject> made;
-            if (assetFolders.Length == 0)
-            {
-                // Where its files are is remembered only for the game's own asset folders, and looked for again once
-                // any file's said to have changed.
-                string[] folders = Application.AssetFolders;
-                if (_filesVersion != Assets.FilesVersion || !folders.AsSpan().SequenceEqual(_foundIn))
-                {
-                    _filesVersion = Assets.FilesVersion;
-                    _foundIn = folders;
-                    _found.Clear();
-                }
-
-                _document ??= System.Text.Json.JsonDocument.Parse(_json);
-                made = SceneFile.LoadPrefab(_document, scene, _found);
-            }
-            else
-            {
-                made = SceneFile.LoadJson(Json, scene, assetFolders);
-            }
+            List<GameObject> made = SceneFile.Load(Document, scene, settings: true, assetFolders);
 
             if (made.Count == 0) throw new InvalidDataException($"{Name}.prefab has nothing in it.");
 

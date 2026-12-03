@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Many prefabs ready at once:** `Prefab.LoadFiles(prefabs)` loads every file a set of prefabs uses (models, textures, materials, sounds, and what prefabs inside them use) on all the computer's cores, for a game about to put out lots of different ones; different model files now load at the same time instead of one after another; and where saved objects' files are is remembered across all prefabs until a file changes. A first Play of a big scene in the editor (or a game's first map) no longer hangs while every model is read in turn.
 - **Faster in busy games.** A prefab's copies no longer take its file apart and look on the disk for every file it uses each time one's made, so a crowd made at once costs a tenth of what it did (35 enemies: 44 ms down to 4); particles are put in order for drawing in half the time; and an event sent about no object in particular only goes to the components that listen for events, not every component in the scene.
 
 ## Pre-alpha 0.3

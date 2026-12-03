@@ -572,15 +572,56 @@ namespace Vertex.Serialization
             return Load(document, scene, settings: true, assetFolders);
         }
 
+        // Where files that saved objects refer to were found in Application.AssetFolders, kept until a file's said to have
+        // changed (Assets.FilesVersion) or the folders change: making copies of prefabs looked on the disk for the same few
+        // files again and again, and that was most of what a copy cost. Only files that are there are kept, so one added
+        // since is still found.
+        private static readonly Dictionary<string, string> _found = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly object _foundLock = new();
+        private static int _foundVersion = -1;
+        private static string[] _foundIn = [];
+
         /// <summary>
-        /// A prefab's copy in <paramref name="scene"/>, from its text taken apart once (<paramref name="document"/>), with
-        /// its files looked for in <see cref="Application.AssetFolders"/>: where each was found is kept in
-        /// <paramref name="found"/> (by the path saved), so the next copy needn't look on the disk again.
+        /// Where <paramref name="path"/> (as saved) is: as it is if it's a full path, else in the first of
+        /// <paramref name="folders"/> that has it; null if none. With <paramref name="remember"/> (the folders are the
+        /// game's own), where it was found is kept for next time.
         /// </summary>
-        internal static List<GameObject> LoadPrefab(JsonDocument document, Scene scene, Dictionary<string, string> found)
+        private static string? FindFile(string path, string[] folders, bool remember)
         {
-            var reader = new Reader(document.RootElement, scene, Application.AssetFolders) { Found = found };
-            return reader.Read();
+            if (remember)
+            {
+                lock (_foundLock)
+                {
+                    if (_foundVersion != Assets.FilesVersion || !_foundIn.AsSpan().SequenceEqual(folders))
+                    {
+                        _found.Clear();
+                        _foundVersion = Assets.FilesVersion;
+                        _foundIn = folders;
+                    }
+
+                    if (_found.TryGetValue(path, out string? known)) return known;
+                }
+            }
+
+            string? found = null;
+            if (Path.IsPathRooted(path)) found = AssetFiles.Exists(path) ? path : null;
+            else
+            {
+                foreach (string folder in folders)
+                {
+                    string full = Path.Combine(folder, path);
+                    if (!AssetFiles.Exists(full)) continue;
+                    found = full;
+                    break;
+                }
+            }
+
+            if (found != null && remember)
+            {
+                lock (_foundLock) _found[path] = found;
+            }
+
+            return found;
         }
 
         /// <summary>
@@ -607,28 +648,58 @@ namespace Vertex.Serialization
         }
 
         /// <summary>
+        /// Everything that <paramref name="roots"/> (prefabs' or scenes' saved objects) use, prefabs in them followed in
+        /// (which is quick, done here), as one list of jobs that each load one file and can run on any thread at once.
+        /// </summary>
+        internal static List<(string File, Action Load)> FilesUsedByAll(IEnumerable<JsonElement> roots)
+        {
+            var jobs = new List<(string File, Action Load)>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var walked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonElement root in roots)
+            {
+                // What's been come across is shared by them all, so a file many of them use is looked for once.
+                List<(string File, Action Load)> found = FilesUsedBy(root, settings: false, [], walked);
+
+                // A prefab's job adds what's in it to the list as it runs, so it's run here first.
+                for (int i = 0; i < found.Count; i++)
+                {
+                    (string file, Action load) = found[i];
+                    if (file.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            load();
+                        }
+                        catch (Exception)
+                        {
+                            // Said when a copy's made and finds it missing.
+                        }
+                    }
+                    else if (seen.Add(file))
+                    {
+                        jobs.Add(found[i]);
+                    }
+                }
+            }
+
+            return jobs;
+        }
+
+        /// <summary>
         /// Everything a scene file uses (textures, models, materials, sounds, prefabs and what they use...), as a list of
         /// jobs that each load one into <see cref="Assets"/>: for loading a scene in the background, so building its
         /// objects afterwards finds them all loaded. Each job may throw; the file is then left for the scene's own
         /// loading to say what's wrong with it.
         /// </summary>
-        internal static List<(string File, Action Load)> FilesUsedBy(JsonElement root, bool settings, string[] assetFolders)
+        internal static List<(string File, Action Load)> FilesUsedBy(JsonElement root, bool settings, string[] assetFolders, HashSet<string>? seen = null)
         {
             var jobs = new List<(string File, Action Load)>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (assetFolders.Length == 0) assetFolders = Application.AssetFolders;
+            seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool remember = assetFolders.Length == 0;
+            if (remember) assetFolders = Application.AssetFolders;
 
-            string? Find(string file)
-            {
-                if (Path.IsPathRooted(file)) return AssetFiles.Exists(file) ? file : null;
-                foreach (string folder in assetFolders)
-                {
-                    string full = Path.Combine(folder, file);
-                    if (AssetFiles.Exists(full)) return full;
-                }
-
-                return null;
-            }
+            string? Find(string file) => FindFile(file, assetFolders, remember);
 
             void Add(string kind, string reference)
             {
@@ -711,8 +782,8 @@ namespace Vertex.Serialization
             /// <summary>Whether the file's lighting and navigation settings become the scene's.</summary>
             public bool TakeSettings { get; init; } = true;
 
-            /// <summary>Where files were found before (by the path saved), kept by a prefab between its copies; null to always look.</summary>
-            public Dictionary<string, string>? Found { get; init; }
+            // Whether these are the game's own asset folders, where where files are is remembered (see FindFile).
+            private readonly bool _remember = assetFolders.AsSpan().SequenceEqual(Application.AssetFolders);
 
             public List<GameObject> Read()
             {
@@ -982,26 +1053,7 @@ namespace Vertex.Serialization
                 }
             }
 
-            private string? FindAsset(string path)
-            {
-                if (Found != null && Found.TryGetValue(path, out string? known)) return known;
-                string? found = LookFor(path);
-                // Only what's there is kept: a missing file is looked for again next time, in case it's been added.
-                if (found != null && Found != null) Found[path] = found;
-                return found;
-            }
-
-            private string? LookFor(string path)
-            {
-                if (Path.IsPathRooted(path)) return AssetFiles.Exists(path) ? path : null;
-                foreach (string folder in assetFolders)
-                {
-                    string full = Path.Combine(folder, path);
-                    if (AssetFiles.Exists(full)) return full;
-                }
-
-                return null;
-            }
+            private string? FindAsset(string path) => FindFile(path, assetFolders, _remember);
 
             /// <summary>A mesh's corners as they're saved (see <see cref="Writer.SavedVertices"/>).</summary>
             private static MeshVertex[] LoadedVertices(ReadOnlySpan<float> floats)
