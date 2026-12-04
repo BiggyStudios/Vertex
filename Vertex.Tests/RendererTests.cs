@@ -29,6 +29,10 @@ namespace Vertex.Tests
             public LayerMask LastCullingMask;
             public List<List<DrawCall>> LastShadowCasters = new();
 
+            /// <summary>What the last frame drew into the view from above for sky occlusion, and its post passes' settings.</summary>
+            public List<DrawCall> LastSkyCasters = new();
+            internal Rendering.Shaders.PostUniforms LastPost;
+
             /// <summary>The point and spot lights and fog volumes in the last frame, and the shaders' data made from it.</summary>
             public List<PointLightData> LastPointLights = new();
             public List<LocalShadowData> LastLocalShadows = new();
@@ -90,6 +94,8 @@ namespace Vertex.Tests
                 EffectCounts.Add(frame.PostEffects.Count);
                 if (frame.HasCamera) LastUniforms = Rendering.Shaders.FrameUniforms.Create(frame, frame.HasShadows ? frame.Cascades : null);
                 if (frame.HasCamera) LastLights = Rendering.Shaders.PointLightConstants.Create(frame);
+                LastSkyCasters = frame.HasSkyOcclusion ? frame.SkyCasters.ToList() : new List<DrawCall>();
+                if (frame.HasCamera) LastPost = Rendering.Shaders.PostUniforms.ForView(frame);
                 LastShadowCasters = frame.HasShadows
                     ? Enumerable.Range(0, Rendering.Shaders.ShadowCascades.Count).Select(i => frame.ShadowCasters(i).ToList()).ToList()
                     : new List<List<DrawCall>>();

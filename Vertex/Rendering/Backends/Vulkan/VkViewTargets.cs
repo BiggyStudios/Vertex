@@ -33,6 +33,9 @@ namespace Vertex.Rendering.Vulkan
         public VkImageResource? Depth { get; private set; }
         public VkImageResource? Occlusion { get; private set; }
         public VkImageResource? OcclusionBlur { get; private set; }
+
+        /// <summary>The sun's shafts, at half size (see ShaderLibrary.SunShaftsFragment).</summary>
+        public VkImageResource? Shafts { get; private set; }
         public VkImageResource? Finished { get; private set; }
         public List<VkImageResource> BloomLevels { get; } = new();
         public int Width { get; private set; }
@@ -78,6 +81,7 @@ namespace Vertex.Rendering.Vulkan
             int halfWidth = Math.Max((width + 1) / 2, 1), halfHeight = Math.Max((height + 1) / 2, 1);
             Occlusion = _context.CreateImage(halfWidth, halfHeight, OcclusionFormat, attachment);
             OcclusionBlur = _context.CreateImage(halfWidth, halfHeight, OcclusionFormat, attachment);
+            Shafts = _context.CreateImage(halfWidth, halfHeight, _context.LightFormat, attachment);
             Finished = _context.CreateImage(width, height, OutputFormat, attachment);
 
             int levelWidth = width, levelHeight = height;
@@ -144,13 +148,13 @@ namespace Vertex.Rendering.Vulkan
         {
             ReleaseFog(deleteLater);
             var images = new List<VkImageResource>(BloomLevels);
-            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Finished, Effects[0], Effects[1] })
+            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Shafts, Finished, Effects[0], Effects[1] })
             {
                 if (image != null) images.Add(image);
             }
 
             BloomLevels.Clear();
-            Color = Ambient = Glow = Depth = Occlusion = OcclusionBlur = Finished = Effects[0] = Effects[1] = null;
+            Color = Ambient = Glow = Depth = Occlusion = OcclusionBlur = Shafts = Finished = Effects[0] = Effects[1] = null;
             Width = Height = 0;
 
             if (images.Count > 0) deleteLater(() => images.ForEach(image => image.Destroy(_context)));
@@ -159,7 +163,8 @@ namespace Vertex.Rendering.Vulkan
 
     /// <summary>
     /// The sun's shadow maps: one depth image array, a layer per cascade (see <see cref="ShadowCascades"/>), read
-    /// whole by the scene shaders and drawn into a layer at a time.
+    /// whole by the scene shaders and drawn into a layer at a time. Its last layer is the view from above for sky occlusion
+    /// (see Lighting.SkyOcclusion).
     /// </summary>
     internal sealed class VkShadowMaps
     {
@@ -169,7 +174,7 @@ namespace Vertex.Rendering.Vulkan
         /// <summary>How many texels across each layer is.</summary>
         public int Size { get; }
 
-        public VkShadowMaps(VkContext context, int size, int layers = ShadowCascades.Count)
+        public VkShadowMaps(VkContext context, int size, int layers = ShadowCascades.Count + 1)
         {
             Size = size;
             Array = context.CreateImage(size, size, context.ShadowDepthFormat,

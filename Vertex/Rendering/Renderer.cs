@@ -75,13 +75,14 @@ namespace Vertex.Rendering
             public readonly List<(DrawCall Draw, int Order, float Depth)> Transparent = new();
             public readonly List<(DrawCall Draw, Vector3 Centre, Vector3 Extents)> Casters = new();
             public readonly List<DrawCall>[] Cascades = Enumerable.Range(0, cascades).Select(_ => new List<DrawCall>()).ToArray();
+            public readonly List<DrawCall> Sky = new();
             public int Culled;
             public int Occluded;
         }
 
         /// <summary>What every chunk needs to know: the view, and the sun's cascades.</summary>
         private readonly record struct CollectJob(Frustum Frustum, bool MovingOnly, bool HasShadows, Matrix4x4 SunTurn, Vector3[] LightScales, Vector3[] LightOffsets, Vector3 Eye, Vector3 Forward,
-            OcclusionBuffer? Occlusion);
+            OcclusionBuffer? Occlusion, bool Sky, Vector2 SkyMin, Vector2 SkyMax);
 
         /// <summary>
         /// Renderers <paramref name="from"/> to <paramref name="to"/>: where each is, whether the camera sees it, and which of
@@ -94,6 +95,7 @@ namespace Vertex.Rendering
             chunk.Transparent.Clear();
             chunk.Casters.Clear();
             foreach (List<DrawCall> list in chunk.Cascades) list.Clear();
+            chunk.Sky.Clear();
             chunk.Culled = 0;
             chunk.Occluded = 0;
 
@@ -136,6 +138,11 @@ namespace Vertex.Rendering
 
                 if (!draw.CastShadows) continue;
                 chunk.Casters.Add((draw, centre, extents));
+
+                // Static things over the ground near the camera keep the sky's light off what's under them (Lighting.SkyOcclusion).
+                if (job.Sky && meshRenderer.Static && centre.X + extents.X > job.SkyMin.X && centre.X - extents.X < job.SkyMax.X
+                    && centre.Z + extents.Z > job.SkyMin.Y && centre.Z - extents.Z < job.SkyMax.Y) chunk.Sky.Add(draw);
+
                 if (!job.HasShadows || (job.MovingOnly && bakedLight.Lightmapped)) continue;
                 Vector3 lightCentre = Vector3.Transform(centre, job.SunTurn), lightExtents = Culling.Extend(extents, job.SunTurn);
                 for (int cascade = 0; cascade < chunk.Cascades.Length; cascade++)
@@ -394,7 +401,7 @@ namespace Vertex.Rendering
         private void AddLight(Light light)
         {
             if (!light.Enabled) return;
-            Color color = light.Color * light.Intensity;
+            Color color = light.Color * (light.Intensity * Light.FlickerAt(light.Flicker, _frame.Time, (RuntimeHelpers.GetHashCode(light) & 1023) / 1023f));
 
             // Once the scene's baked, a baked light's light is in the lightmap and probes: it only lights volumetric fog
             // (and for the sun, the sky), and things that move take its light back out of the lightmap where they block it,
@@ -645,6 +652,32 @@ namespace Vertex.Rendering
             Stats.ReflectionProbesDrawn++;
         }
 
+        /// <summary>How far round the camera, each way, sky occlusion is worked out (see <see cref="Lighting.SkyOcclusion"/>).</summary>
+        internal const float SkyReach = 80f;
+
+        // How far above the camera the view from above starts, and so how high a roof can be and still count; it sees as
+        // far again below.
+        private const float _skyHeight = 160f;
+
+        /// <summary>
+        /// Places the view from straight above that <see cref="Lighting.SkyOcclusion"/> is worked out from: centred on the
+        /// camera, moving in whole texels so the edges of the shade under roofs don't shimmer as the camera moves.
+        /// </summary>
+        private void PlaceSkyView()
+        {
+            bool flat = _frame.ProjectionMatrix.M44 > 0.5f;
+            _frame.HasSkyOcclusion = _frame.Environment.SkyOcclusion > 0f && !flat;
+            if (!_frame.HasSkyOcclusion) return;
+
+            float texel = SkyReach * 2f / _frame.Cascades.Resolution;
+            Vector3 centre = _frame.CameraPosition;
+            centre.X = MathF.Round(centre.X / texel) * texel;
+            centre.Y = MathF.Round(centre.Y);
+            centre.Z = MathF.Round(centre.Z / texel) * texel;
+            Matrix4x4 view = Matrix4x4.CreateLookAt(centre + Vector3.UnitY * _skyHeight, centre, Vector3.UnitZ);
+            _frame.SkyMatrix = view * Matrix4x4.CreateOrthographic(SkyReach * 2f, SkyReach * 2f, 0f, _skyHeight * 2f);
+        }
+
         /// <summary>Refills the frame from the scene as <paramref name="camera"/> sees it. The frame's lists are reused between frames.</summary>
         private void Collect(Scene scene, Camera? camera, int width, int height, RenderTexture? target, Camera? effectsFrom = null)
         {
@@ -711,6 +744,7 @@ namespace Vertex.Rendering
             _frame.HasShadows = sun >= 0 && sun < Shaders.ShaderLibrary.MaxDirectionalLights && _frame.ShadowDistance > 0f;
             _frame.Cascades.Resolution = Math.Clamp(ShadowResolution, 256, 4096);
             if (_frame.HasShadows) _frame.Cascades.Place(_frame, Vector3.Normalize(_frame.DirectionalLightList[sun].Direction));
+            PlaceSkyView();
 
             // A baked sun's static shadows are in the lightmap: its shadow maps only need what isn't.
             bool movingOnly = _frame.HasShadows && _frame.DirectionalLightList[sun].Baked;
@@ -739,7 +773,8 @@ namespace Vertex.Rendering
             long occlusionStart = System.Diagnostics.Stopwatch.GetTimestamp();
             OcclusionBuffer? occlusion = OcclusionCulling && camera.OcclusionCulling ? DrawOccluders(camera, frustum, (float)width / height) : null;
             Stats.OcclusionMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(occlusionStart).TotalMilliseconds;
-            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward, occlusion);
+            var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward, occlusion,
+                _frame.HasSkyOcclusion, new Vector2(_frame.CameraPosition.X - SkyReach, _frame.CameraPosition.Z - SkyReach), new Vector2(_frame.CameraPosition.X + SkyReach, _frame.CameraPosition.Z + SkyReach));
             if (chunks == 1) CollectRange(_chunks[0], 0, count, job);
             else Parallel.For(0, chunks, c => CollectRange(_chunks[c], c * chunkSize, Math.Min(count, (c + 1) * chunkSize), job));
 
@@ -753,6 +788,7 @@ namespace Vertex.Rendering
                 _transparentDraws.AddRange(chunk.Transparent);
                 _casters.AddRange(chunk.Casters);
                 for (int cascade = 0; cascade < casters.Length; cascade++) casters[cascade].AddRange(chunk.Cascades[cascade]);
+                _frame.SkyCasterList.AddRange(chunk.Sky);
                 Stats.CulledDrawCalls += chunk.Culled;
                 Stats.OccludedDrawCalls += chunk.Occluded;
             }
@@ -772,6 +808,8 @@ namespace Vertex.Rendering
             Stats.DrawCalls += _frame.DrawCallList.Count;
 
             // Shadow maps only need each mesh set up once.
+            SortByMesh(_frame.SkyCasterList);
+            Stats.ShadowDrawCalls += _frame.SkyCasterList.Count;
             foreach (List<DrawCall> list in casters)
             {
                 SortByMesh(list);

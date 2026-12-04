@@ -136,6 +136,8 @@ namespace Vertex.Rendering.Shaders
                 vec4 probeMin[16];      // each reflection probe's box, smallest first; w: its slot in probeMaps
                 vec4 probeMax[16];      // w: how far in from the box's sides it fades in
                 vec4 probeCentre[16];   // where its picture was taken; w: how bright, negative if it isn't box projected
+                mat4 skyMatrix;         // into the view from above for sky occlusion (see skyOpen)
+                vec4 skyOcclusion;      // x: how strongly it shades (0 for none), y: how far apart its lookups are, z: its layer of shadowMap
             } frame;
 
             // The point and spot lights reaching into the view (see Renderer.KeepLightsInView), as many as lightCounts.y.
@@ -549,7 +551,7 @@ namespace Vertex.Rendering.Shaders
         // density; a: the density). Each cell samples a different point within itself every frame, and is blended with
         // what it was last frame (found where it was in last frame's view), so over a few frames each cell becomes the
         // average over all of it: smooth, without needing many cells.
-        public const string FogLightFragment = Frame + FogPass + """
+        public const string FogLightFragment = Frame + FogPass + SkyOcclusionCode + """
             TEXTURE(0, 2) sampler2D cloudNoise;
             TEXTURE(1, 0) sampler2DArray fogHistory;
 
@@ -622,7 +624,7 @@ namespace Vertex.Rendering.Shaders
 
             vec3 lightAt(vec3 p, vec3 view)
             {
-                vec3 light = frame.skyLight.rgb * frame.skyLight.w * frame.fogReach.y;
+                vec3 light = frame.skyLight.rgb * (frame.skyLight.w * frame.fogReach.y * skyOpen(p, vec3(0.0)));
 
                 int shadowLight = int(frame.shadow.y);
                 for (int i = 0; i < frame.lightCounts.x; i++)
@@ -1143,10 +1145,45 @@ namespace Vertex.Rendering.Shaders
         public static readonly string UnlitFragment = UnlitFragmentWith(null);
 
         /// <summary>The lit scene shader, with a material's surface shader in it (or the standard one, for null).</summary>
-        public static string LitFragmentWith(Rendering.Shader? surface) => SceneFragment(surface, LitShading, "void main()\n{\n" + ReadSurface + LitMain);
+        public static string LitFragmentWith(Rendering.Shader? surface) => SceneFragment(surface, SkyOcclusionCode + LitShading, "void main()\n{\n" + ReadSurface + LitMain);
 
         /// <summary>The unlit scene shader, with a material's surface shader in it (or the standard one, for null).</summary>
-        public static string UnlitFragmentWith(Rendering.Shader? surface) => SceneFragment(surface, "", "void main()\n{\n" + ReadSurface + UnlitMain);
+        public static string UnlitFragmentWith(Rendering.Shader? surface) => SceneFragment(surface, SkyOcclusionCode, "void main()\n{\n" + ReadSurface + UnlitMain);
+
+        // How open to the sky a point is (see Lighting.SkyOcclusion): for the scene's surfaces and the volumetric fog.
+        private const string SkyOcclusionCode = """
+            // How much of the sky's soft light reaches a point, from 0 (deep under a roof) to 1 (out in the open), by whether
+            // anything is over it in the view from above. Looked up a little out from the surface and above it, so a wall's
+            // own top isn't a roof over its sides and the ground beside something isn't under it; and at points round
+            // about, so the light fades in under eaves and through doorways instead of stopping at a line. Only the
+            // undersides of things are in that view (as in the sun's shadow maps), so a wall or post shades nothing.
+            float skyOpen(vec3 position, vec3 normal)
+            {
+                float strength = frame.skyOcclusion.x;
+                if (strength <= 0.0) return 1.0;
+
+                vec4 above = frame.skyMatrix * vec4(position + normal * 0.75 + vec3(0.0, 0.25, 0.0), 1.0);
+                vec2 uv = NDC_TO_UV(above.xy);
+                float reach = max(abs(uv.x - 0.5), abs(uv.y - 0.5));
+                if (reach >= 0.5) return 1.0;
+
+                float depth = STORED_DEPTH(above.z) - 0.0005;
+                float layer = frame.skyOcclusion.z;
+                float spread = frame.skyOcclusion.y;
+                float open = texture(shadowMap, vec4(uv, layer, depth));
+                for (int i = 0; i < 8; i++)
+                {
+                    float turn = float(i) * 0.785398 + 0.39;
+                    vec2 way = vec2(cos(turn), sin(turn)) * (i % 2 == 0 ? spread : spread * 0.5);
+                    open += texture(shadowMap, vec4(uv + way, layer, depth));
+                }
+
+                // Back to open towards the edges of the view from above, far from the camera.
+                float shaded = (1.0 - open / 9.0) * smoothstep(0.5, 0.4, reach);
+                return 1.0 - strength * shaded;
+            }
+
+            """;
 
         private const string LitShading = """
             vec3 diffuseLight;
@@ -1353,8 +1390,10 @@ namespace Vertex.Rendering.Shaders
                 float ambientIntensity = frame.skyLight.w;
                 vec3 R = reflect(-V, N);
                 float blur = smoothstep(0.0, 0.7, roughness);
-                vec3 around = ambientLight(N) * ambientIntensity;
-                vec3 reflected = skyReflection(R, roughness, blur) * ambientIntensity;
+                // Under roofs and overhangs, less of it gets in (see skyOpen).
+                float sky = skyOpen(vWorldPosition, worldNormal);
+                vec3 around = ambientLight(N) * (ambientIntensity * sky);
+                vec3 reflected = skyReflection(R, roughness, blur) * (ambientIntensity * sky);
                 float ambientShare = 1.0;
 
                 // Baked light, where there is some, in place of the sky's: from the lightmap or the probes round it, with
@@ -1390,7 +1429,7 @@ namespace Vertex.Rendering.Shaders
                 // volumetric fog in front of it, if there is any: what it hides, and the light it adds.
                 float fog = fogAmount(distance);
                 vec4 haze = fogAtPoint(vWorldPosition);
-                writeSurface(color, shine, ambient * ambientShare, emission, s.alpha, fog, haze, fogColor(-V));
+                writeSurface(color, shine, ambient * ambientShare, emission, s.alpha, fog, haze, fogColor(-V) * sky);
             }
             """;
 
@@ -1402,7 +1441,7 @@ namespace Vertex.Rendering.Shaders
                 float distance = length(toCamera);
                 float fog = fogAmount(distance);
                 vec4 haze = fogAtPoint(vWorldPosition);
-                writeSurface(color, emission, vec3(0.0), emission, s.alpha, fog, haze, fogColor(-toCamera / max(distance, 1e-4)));
+                writeSurface(color, emission, vec3(0.0), emission, s.alpha, fog, haze, fogColor(-toCamera / max(distance, 1e-4)) * skyOpen(vWorldPosition, vec3(0.0, 1.0, 0.0)));
             }
             """;
 
@@ -1946,6 +1985,7 @@ namespace Vertex.Rendering.Shaders
             TEXTURE(0, 2) sampler2D depthImage;
             TEXTURE(0, 3) sampler2D occlusionImage;
             TEXTURE(0, 4) sampler2D ambientImage;
+            TEXTURE(0, 5) sampler2D shaftsImage;
 
             layout (push_constant) uniform PostBlock
             {
@@ -1964,6 +2004,9 @@ namespace Vertex.Rendering.Shaders
                 float orthographic;    // 1 for an orthographic camera, whose depth is linear
                 float transparent;     // 1 to leave where nothing's drawn see-through
                 vec2 fog;              // the fog's density and haze (see fogAmount)
+                vec2 sunPosition;      // where the sun is on the screen, 0 to 1 from the top left
+                float shafts;          // how strongly its shafts go over the picture (0 for none)
+                float aspect;          // the picture's width over its height
             } post;
 
             VARYING(0) in vec2 vUV;
@@ -2122,6 +2165,44 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
+        // Shafts of sunlight (god rays), at half size: from each pixel towards the sun, how much bright sky round the sun
+        // there is along the way, nearer samples counting more, so whatever stands in front of the sun (trees, a roof, a
+        // gap in the clouds) cuts dark lanes through them. Mitchell's "Volumetric Light Scattering as a Post-Process".
+        public const string SunShaftsFragment = Post + """
+            void main()
+            {
+                const int STEPS = 48;
+                vec2 sun = post.sunPosition;
+                vec2 step = (sun - vUV) / float(STEPS);
+
+                // Each pixel starts a little way along, differently from its neighbours, so the steps blur into a smooth
+                // streak rather than bands.
+                float start = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                vec2 uv = vUV + step * start;
+
+                vec3 sum = vec3(0.0);
+                float weight = 1.0;
+                for (int i = 0; i < STEPS; i++)
+                {
+                    if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) && textureLod(depthImage, uv, 0.0).r >= 1.0)
+                    {
+                        // Only the sky right round the sun shines through, so open sky elsewhere doesn't streak.
+                        vec2 off = (uv - sun) * vec2(post.aspect, 1.0);
+                        float near = clamp(1.0 - length(off) / 0.3, 0.0, 1.0);
+                        sum += min(textureLod(source, uv, 0.0).rgb, vec3(4.0)) * (near * near * near * weight);
+                    }
+
+                    weight *= 0.96;
+                    uv += step;
+                }
+
+                // Fading out further from the sun, so they reach part way across the screen, not all of it.
+                float away = length((vUV - sun) * vec2(post.aspect, 1.0));
+                float reach = clamp(1.0 - away / 1.1, 0.0, 1.0);
+                FragColor = vec4(sum * (reach * reach / float(STEPS)), 1.0);
+            }
+            """;
+
         // The finished view: ambient occlusion, outlines, bloom, exposure and tone mapping, then a touch of vignette.
         // Writes how bright each pixel looks into alpha, for the anti-aliasing after.
         public const string CompositeFragment = Post + """
@@ -2190,6 +2271,9 @@ namespace Vertex.Rendering.Shaders
                     float open = mix(1.0, occlusionAt(vUV), post.occlusion);
                     scene = max(scene - texture(ambientImage, vUV).rgb * (1.0 - open), vec3(0.0));
                 }
+
+                // Shafts of sunlight, from the pass before (see SunShaftsFragment).
+                if (post.shafts > 0.0) scene += texture(shaftsImage, vUV).rgb * post.shafts;
 
                 scene *= post.exposure;
                 // Darkened by as much as it looks on screen, not in linear light, where the same cut looks far less.

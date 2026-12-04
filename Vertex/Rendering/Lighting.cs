@@ -127,6 +127,26 @@ namespace Vertex.Rendering
         /// <summary>How far, in units, nearby things darken each other for <see cref="AmbientOcclusion"/>.</summary>
         public float AmbientOcclusionRadius { get; set; } = 0.8f;
 
+        /// <summary>
+        /// How much roofs, bridges, canopies and anything else overhead keep the sky's soft light off what's under them,
+        /// from 0 (off) to 1. Inside a building it's then dark but for its lamps, the sunlight through its doors and
+        /// windows and a little light bounced in, instead of lit as evenly as out in the open. Worked out from above, round
+        /// the camera, from static things that cast shadows, so it needs no baking and suits levels made as the game runs.
+        /// </summary>
+        [Range(0f, 1f)]
+        public float SkyOcclusion { get; set; }
+
+        /// <summary>How softly, in units, the sky's light fades in under the edge of a roof or through a doorway, for <see cref="SkyOcclusion"/>.</summary>
+        [Range(0f, 8f)]
+        public float SkyOcclusionSoftness { get; set; } = 2f;
+
+        /// <summary>
+        /// Shafts of sunlight (god rays) streaming out from the sun past whatever stands in front of it, as it shines through
+        /// gaps in clouds, leaves and buildings: from 0 (off) up. Strongest looking towards the sun, gone looking away.
+        /// </summary>
+        [Range(0f, 2f)]
+        public float SunShafts { get; set; }
+
         /// <summary>Smooths jagged edges (FXAA).</summary>
         public bool AntiAliasing { get; set; } = true;
 

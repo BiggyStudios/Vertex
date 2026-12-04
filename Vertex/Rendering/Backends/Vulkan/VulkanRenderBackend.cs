@@ -130,7 +130,10 @@ namespace Vertex.Rendering.Vulkan
         private PipelineLayout _effectLayout;
 
         private Pipeline _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal;
-        private Pipeline _bloomDown, _bloomUp, _occlusion, _occlusionBlur;
+        private Pipeline _bloomDown, _bloomUp, _occlusion, _occlusionBlur, _sunShafts;
+
+        // The sun's shafts this view, for the composite to add (see SunShafts); null before they're drawn and when there are none.
+        private VkImageResource? _shaftsImage;
         private Pipeline _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture;
         private readonly List<ShaderModule> _shaders = new();
 
@@ -408,6 +411,7 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
+                (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment));
             _effectSetLayout = VkDescriptors.CreateLayout(_context, (DescriptorType.UniformBuffer, fragment),
                 (DescriptorType.CombinedImageSampler, fragment), (DescriptorType.CombinedImageSampler, fragment),
@@ -463,6 +467,7 @@ namespace Vertex.Rendering.Vulkan
             ShaderModule occlusion = Shader("occlusion.frag", fragment, ShaderLibrary.OcclusionFragment);
             ShaderModule occlusionBlur = Shader("occlusionblur.frag", fragment, ShaderLibrary.OcclusionBlurFragment);
             ShaderModule composite = Shader("composite.frag", fragment, ShaderLibrary.CompositeFragment);
+            ShaderModule sunShafts = Shader("sunshafts.frag", fragment, ShaderLibrary.SunShaftsFragment);
             ShaderModule antiAlias = Shader("antialias.frag", fragment, ShaderLibrary.AntiAliasFragment);
 
             Format[] sceneFormats = [VkViewTargets.HdrFormat, _context.LightFormat, _context.LightFormat];
@@ -674,6 +679,7 @@ namespace Vertex.Rendering.Vulkan
             _bloomUp = Post(bloomUp, _context.LightFormat, VkBlend.Additive);
             _occlusion = Post(occlusion, VkViewTargets.OcclusionFormat);
             _occlusionBlur = Post(occlusionBlur, VkViewTargets.OcclusionFormat);
+            _sunShafts = Post(sunShafts, _context.LightFormat);
             _compositeToScreen = Post(composite, _swapchain.Format);
             _compositeToTexture = Post(composite, VkViewTargets.OutputFormat);
             _antiAliasToScreen = Post(antiAlias, _swapchain.Format);
@@ -849,7 +855,7 @@ namespace Vertex.Rendering.Vulkan
 
             if (frame.HasCamera)
             {
-                bool shadows = frame.HasShadows;
+                bool shadows = frame.HasShadows || frame.HasSkyOcclusion;
                 if (shadows)
                 {
                     Mark(commands, "Shadows");
@@ -862,7 +868,7 @@ namespace Vertex.Rendering.Vulkan
                     DrawLocalShadows(commands, frame);
                 }
 
-                FrameUniforms uniforms = FrameUniforms.Create(frame, shadows ? frame.Cascades : null);
+                FrameUniforms uniforms = FrameUniforms.Create(frame, frame.HasShadows ? frame.Cascades : null);
                 views.Ensure(frame.Width, frame.Height, _frame.DeleteLater);
                 _clusters = _frame.Uploads.Write(frame.Clusters.Words);
                 _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
@@ -909,6 +915,13 @@ namespace Vertex.Rendering.Vulkan
 
                 Mark(commands, "Bloom");
                 bool bloom = Bloom(commands, frame, views, post);
+
+                _shaftsImage = null;
+                if (post.Shafts > 0f)
+                {
+                    Mark(commands, "Sun shafts");
+                    SunShafts(commands, views, post);
+                }
 
                 post.Occlusion = occlusion ? environment.AmbientOcclusion : 0f;
                 post.BloomStrength = bloom ? PostUniforms.BloomScale(frame.Bloom, views.BloomLevels.Count) : 0f;
@@ -1007,7 +1020,7 @@ namespace Vertex.Rendering.Vulkan
                 _probeImage = _probeMaps;
             }
 
-            bool shadows = frame.HasShadows;
+            bool shadows = frame.HasShadows || frame.HasSkyOcclusion;
             if (shadows)
             {
                 Mark(commands, "Probe shadows");
@@ -1020,7 +1033,7 @@ namespace Vertex.Rendering.Vulkan
                 DrawLocalShadows(commands, frame);
             }
 
-            FrameUniforms uniforms = FrameUniforms.Create(frame, shadows ? frame.Cascades : null);
+            FrameUniforms uniforms = FrameUniforms.Create(frame, frame.HasShadows ? frame.Cascades : null);
             _probeViews.Ensure(size, size, _frame.DeleteLater);
             _clusters = _frame.Uploads.Write(frame.Clusters.Words);
             _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
@@ -1194,6 +1207,8 @@ namespace Vertex.Rendering.Vulkan
                 IReadOnlyList<DrawCall> casters = frame.ShadowCasters(cascade);
                 for (int i = 0; i < casters.Count; i++) GetMesh(commands, casters[i].Mesh);
             }
+
+            foreach (DrawCall caster in frame.SkyCasters) GetMesh(commands, caster.Mesh);
 
             foreach (CanvasQuad quad in frame.CanvasQuads)
             {
@@ -1503,7 +1518,10 @@ namespace Vertex.Rendering.Vulkan
             else _frame.DeleteLater(() => staging.Destroy(_context));
         }
 
-        /// <summary>The sun's view of everything that casts shadows, into each cascade in turn (see <see cref="ShadowCascades"/>).</summary>
+        /// <summary>
+        /// The sun's view of everything that casts shadows, into each cascade in turn (see <see cref="ShadowCascades"/>), and the
+        /// view from above for sky occlusion: whichever of them this view has.
+        /// </summary>
         private void DrawShadows(CommandBuffer commands, RenderFrame frame)
         {
             // Made again at a new size if the resolution's been changed; the old ones go once the GPU's done with them.
@@ -1518,13 +1536,22 @@ namespace Vertex.Rendering.Vulkan
             // Whatever read the shadow maps last (an earlier view, or last frame) finishes before they're drawn again.
             _context.Transition(commands, _shadowMaps.Array, ImageLayout.DepthAttachmentOptimal, Stage.FragmentRead, Stage.DepthOutput, discard: true);
 
-            for (int cascade = 0; cascade < ShadowCascades.Count; cascade++)
+            for (int cascade = 0; cascade < ShadowCascades.Count && frame.HasShadows; cascade++)
             {
                 IReadOnlyList<DrawCall> draws = frame.ShadowCasters(cascade);
                 VkPipelines.BeginRendering(_context, commands, size, size, [], _shadowMaps.Layers[cascade]);
                 VkPipelines.SetViewport(_context, commands, size, size, flipped: true);
                 DrawShadowCasters(commands, draws, 0, draws.Count, frame.Cascades.Matrices[cascade]);
 
+                _context.Vk.CmdEndRendering(commands);
+            }
+
+            // What's overhead, seen from above, for sky occlusion: into the layer after the cascades.
+            if (frame.HasSkyOcclusion)
+            {
+                VkPipelines.BeginRendering(_context, commands, size, size, [], _shadowMaps.Layers[ShadowCascades.Count]);
+                VkPipelines.SetViewport(_context, commands, size, size, flipped: true);
+                DrawShadowCasters(commands, frame.SkyCasters, 0, frame.SkyCasters.Count, frame.SkyMatrix);
                 _context.Vk.CmdEndRendering(commands);
             }
 
@@ -1963,6 +1990,14 @@ namespace Vertex.Rendering.Vulkan
             RunPost(commands, _occlusionBlur, views.Occlusion!, post, views.OcclusionBlur!);
         }
 
+        /// <summary>The sun's shafts, at half size, for the composite to add (see <see cref="ShaderLibrary.SunShaftsFragment"/>).</summary>
+        private void SunShafts(CommandBuffer commands, VkViewTargets views, PostUniforms post)
+        {
+            post.TexelSize = new Vector2(1f / views.Shafts!.Width, 1f / views.Shafts.Height);
+            RunPost(commands, _sunShafts, views.Shafts, post, views.Color!, depth: views.Depth);
+            _shaftsImage = views.Shafts;
+        }
+
         /// <summary>
         /// Blurs what's brighter than white: halved again and again (the first step keeps only the bright parts), then
         /// built back up, each size adding onto the next. False if there's no bloom this view.
@@ -2015,6 +2050,7 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteImage(_context, set, 2, (depth ?? _white.Image).View, _clampSampler);
             VkDescriptors.WriteImage(_context, set, 3, (occlusion ?? _white.Image).View, _clampSampler);
             VkDescriptors.WriteImage(_context, set, 4, (ambient ?? _white.Image).View, _clampSampler);
+            VkDescriptors.WriteImage(_context, set, 5, (_shaftsImage ?? _white.Image).View, _clampSampler);
             return set;
         }
 
@@ -2367,7 +2403,7 @@ namespace Vertex.Rendering.Vulkan
 
             Pipeline[] pipelines =
             [
-                _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal, _bloomDown, _bloomUp, _occlusion, _occlusionBlur,
+                _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal, _bloomDown, _bloomUp, _occlusion, _occlusionBlur, _sunShafts,
                 _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture
             ];
             foreach (Pipeline pipeline in pipelines) _context.Vk.DestroyPipeline(_context.Device, pipeline, null);

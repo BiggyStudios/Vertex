@@ -89,6 +89,9 @@ namespace Vertex.Rendering
         public float OutlineWidth { get; init; }
         public float AmbientOcclusion { get; init; }
         public float AmbientOcclusionRadius { get; init; }
+        public float SkyOcclusion { get; init; }
+        public float SkyOcclusionSoftness { get; init; }
+        public float SunShafts { get; init; }
         public bool AntiAliasing { get; init; }
         public float Vignette { get; init; }
         public bool VolumetricFog { get; init; }
@@ -129,6 +132,9 @@ namespace Vertex.Rendering
             OutlineWidth = Math.Clamp(lighting.OutlineWidth, 1f, 6f),
             AmbientOcclusion = Math.Clamp(lighting.AmbientOcclusion, 0f, 1f),
             AmbientOcclusionRadius = MathF.Max(lighting.AmbientOcclusionRadius, 0.01f),
+            SkyOcclusion = Math.Clamp(lighting.SkyOcclusion, 0f, 1f),
+            SkyOcclusionSoftness = Math.Clamp(lighting.SkyOcclusionSoftness, 0f, 8f),
+            SunShafts = Math.Clamp(lighting.SunShafts, 0f, 4f),
             AntiAliasing = lighting.AntiAliasing,
             Vignette = Math.Clamp(lighting.Vignette, 0f, 1f),
             VolumetricFog = lighting.VolumetricFog,
@@ -417,6 +423,20 @@ namespace Vertex.Rendering
         /// <summary>How far around the camera shadows reach.</summary>
         public float ShadowDistance { get; internal set; }
 
+        /// <summary>
+        /// Whether what's overhead is drawn from above this view, for <see cref="Lighting.SkyOcclusion"/>: into the last layer of
+        /// the sun's shadow maps, through <see cref="SkyMatrix"/>.
+        /// </summary>
+        public bool HasSkyOcclusion { get; internal set; }
+
+        /// <summary>World to the view from above that <see cref="Lighting.SkyOcclusion"/> is worked out from.</summary>
+        public Matrix4x4 SkyMatrix { get; internal set; }
+
+        /// <summary>What to draw into the view from above: static things that cast shadows, inside it.</summary>
+        public IReadOnlyList<DrawCall> SkyCasters => SkyCasterList;
+
+        internal readonly List<DrawCall> SkyCasterList = new();
+
         public Matrix4x4 ViewMatrix { get; internal set; }
 
         /// <summary>
@@ -494,6 +514,8 @@ namespace Vertex.Rendering
             LocalShadowList.Clear();
             LocalShadowDrawList.Clear();
             LocalShadowCasterList.Clear();
+            SkyCasterList.Clear();
+            HasSkyOcclusion = false;
             HasShadows = false;
             Lightmap = null;
             ShadowMask = null;

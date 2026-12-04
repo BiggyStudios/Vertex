@@ -50,6 +50,8 @@ namespace Vertex.Rendering.Shaders
         public ProbeVectors ProbeMin;
         public ProbeVectors ProbeMax;
         public ProbeVectors ProbeCentre;
+        public Matrix4x4 SkyMatrix;
+        public Vector4 SkyOcclusion;
 
         /// <summary>
         /// The uniforms for <paramref name="frame"/>. <paramref name="cascades"/> are where the shadow maps were drawn, or
@@ -184,6 +186,14 @@ namespace Vertex.Rendering.Shaders
                 data.ProbeMax[i] = new Vector4(probe.Max, MathF.Max(probe.BlendDistance, 0f));
                 float intensity = MathF.Max(probe.Intensity, 0f);
                 data.ProbeCentre[i] = new Vector4(probe.Centre, probe.BoxProjection ? intensity : -intensity);
+            }
+
+            // Sky occlusion: the view from above, how strongly it shades, how far apart its lookups are (as a share of that
+            // view's width) and which layer of the sun's shadow maps it's in.
+            if (frame.HasSkyOcclusion)
+            {
+                data.SkyMatrix = frame.SkyMatrix;
+                data.SkyOcclusion = new Vector4(environment.SkyOcclusion, environment.SkyOcclusionSoftness / (Renderer.SkyReach * 2f), ShadowCascades.Count, 0f);
             }
 
             return data;
@@ -374,6 +384,9 @@ namespace Vertex.Rendering.Shaders
         public float Orthographic;   // 1 for an orthographic camera: depth is then linear
         public float Transparent;    // 1 to leave where nothing's drawn see-through (see RenderView.Transparent)
         public Vector2 Fog;          // the fog's density and haze, so outlines fade into it as what they edge does
+        public Vector2 SunPosition;  // where the sun is on the screen (0 to 1 from the top left), for its shafts
+        public float Shafts;         // how strongly its shafts go over the picture, 0 for none
+        public float Aspect;         // the picture's width over its height
 
         /// <summary>
         /// How bright (after exposure) something must be before it blooms: brighter than a white surface in full sun, so
@@ -397,12 +410,13 @@ namespace Vertex.Rendering.Shaders
         {
             Matrix4x4 projection = frame.ProjectionMatrix;
             EnvironmentData environment = frame.Environment;
-            return new PostUniforms
+            var post = new PostUniforms
             {
                 Projection = new Vector4(projection.M11, projection.M22, projection.M33, projection.M43),
                 Orthographic = projection.M44 > 0.5f ? 1f : 0f,
                 Transparent = frame.Transparent ? 1f : 0f,
                 Fog = projection.M44 > 0.5f ? Vector2.Zero : new Vector2(environment.FogDensity, environment.FogHaze),
+                Aspect = (float)frame.Width / Math.Max(frame.Height, 1),
                 Exposure = environment.Exposure,
                 Outlines = environment.Outlines,
                 Vignette = environment.Vignette,
@@ -410,6 +424,31 @@ namespace Vertex.Rendering.Shaders
                 Time = frame.Time,
                 OutlineStep = OutlineStepFor(frame.Width, frame.Height, environment.OutlineWidth)
             };
+
+            SunShafts(frame, ref post);
+            return post;
+        }
+
+        /// <summary>
+        /// Where the sun is on the screen, and how strongly its shafts show (see <see cref="Lighting.SunShafts"/>): fully looking
+        /// towards it, fading as it goes off to the side, none once it's behind the camera or below the horizon.
+        /// </summary>
+        private static void SunShafts(RenderFrame frame, ref PostUniforms post)
+        {
+            float strength = frame.Environment.SunShafts;
+            if (strength <= 0f || post.Orthographic > 0.5f || frame.DirectionalLights.Count == 0) return;
+
+            int sunIndex = frame.ShadowLightIndex >= 0 ? frame.ShadowLightIndex : 0;
+            DirectionalLightData sun = frame.DirectionalLights[Math.Min(sunIndex, frame.DirectionalLights.Count - 1)];
+            Vector3 toSun = -Vector3.Normalize(sun.Direction);
+            float facing = Vector3.Dot(Vector3.Normalize(frame.CameraForward), toSun);
+            if (facing <= 0f || toSun.Y < -0.05f) return;
+
+            Vector4 clip = Vector4.Transform(new Vector4(frame.CameraPosition + toSun * 1000f, 1f), frame.ViewMatrix * frame.ProjectionMatrix);
+            if (clip.W <= 0f) return;
+            post.SunPosition = new Vector2(clip.X / clip.W * 0.5f + 0.5f, 0.5f - clip.Y / clip.W * 0.5f);
+            float t = Math.Clamp((facing - 0.1f) / 0.5f, 0f, 1f);
+            post.Shafts = strength * t * t * (3f - 2f * t) * Math.Clamp((toSun.Y + 0.05f) / 0.15f, 0f, 1f);
         }
     }
 }

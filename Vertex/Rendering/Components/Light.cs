@@ -81,6 +81,26 @@ namespace Vertex.Rendering
         public float FogStrength { get; set; } = 1f;
 
         /// <summary>
+        /// How much it wavers in brightness, like a flame, from 0 (steady) to 1 (a guttering torch): for fires, torches,
+        /// candles and lanterns. Each light flickers in its own time.
+        /// </summary>
+        [Range(0f, 1f), ShowWhen(nameof(Type), LightType.Point, LightType.Spot)]
+        public float Flicker { get; set; }
+
+        /// <summary>
+        /// How bright a light flickering this much (see <see cref="Flicker"/>) is at <paramref name="time"/> seconds, against
+        /// its steady brightness: a few waves at unrelated speeds, so it never seems to repeat, with <paramref name="seed"/>
+        /// putting each light at its own place in them.
+        /// </summary>
+        public static float FlickerAt(float flicker, float time, float seed)
+        {
+            if (flicker <= 0f) return 1f;
+            float t = time + seed * 17.3f;
+            float wave = MathF.Sin(t * 7.3f) * 0.4f + MathF.Sin(t * 13.1f + 1.7f) * 0.3f + MathF.Sin(t * 23.7f + 4.1f) * 0.2f + MathF.Sin(t * 2.9f + 0.6f) * 0.3f;
+            return MathF.Max(1f + wave * 0.3f * Math.Clamp(flicker, 0f, 1f), 0f);
+        }
+
+        /// <summary>
         /// Whether objects block this light, casting shadows. For the sun, the first directional light that has this
         /// on (see <see cref="Lighting.ShadowDistance"/>). Point and spot lights' shadows are kept from frame to frame and
         /// only drawn again when the light or something near it moves, so lamps in a still room cost little; the nearest
