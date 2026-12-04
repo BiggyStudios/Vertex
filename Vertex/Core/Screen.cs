@@ -22,7 +22,7 @@ namespace Vertex
 
         /// <summary>
         /// Whether frames wait for the screen's refresh: on, there's no tearing and the frame rate is at most the refresh rate;
-        /// off, frames are drawn as fast as they can be (on Vulkan without tearing where the system allows it). On by default.
+        /// off, frames are drawn and shown as fast as they can be, which can tear. On by default.
         /// </summary>
         public static bool VSync { get; set; } = true;
 

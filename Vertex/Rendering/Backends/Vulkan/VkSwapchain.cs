@@ -105,9 +105,14 @@ namespace Vertex.Rendering.Vulkan
         /// <summary>Whether frames wait for the screen's refresh. Takes effect when the swapchain's next made.</summary>
         public bool VSync { get; set; } = true;
 
-        /// <summary>How the swapchain presents now: FIFO with vsync, otherwise Mailbox or Immediate where the system has them.</summary>
+        /// <summary>How the swapchain presents now: FIFO with vsync, otherwise Immediate (or Mailbox) where the system has them.</summary>
         public PresentModeKHR PresentMode { get; private set; } = PresentModeKHR.FifoKhr;
 
+        /// <summary>
+        /// Without vsync, Immediate: each frame goes to the screen as soon as it's drawn, as fast as it can be drawn (it can
+        /// tear, as games without vsync do). Mailbox only where there's no Immediate: it doesn't tear, but on laptops with
+        /// two GPUs Windows still held it to the screen's refresh (144 fps on a 144 Hz laptop that draws the same game at 500).
+        /// </summary>
         private PresentModeKHR PickPresentMode()
         {
             if (VSync) return PresentModeKHR.FifoKhr;
@@ -116,8 +121,8 @@ namespace Vertex.Rendering.Vulkan
             _context.KhrSurface.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, null);
             var modes = new PresentModeKHR[count];
             fixed (PresentModeKHR* pointer = modes) _context.KhrSurface.GetPhysicalDeviceSurfacePresentModes(_context.PhysicalDevice, _context.Surface, &count, pointer);
-            if (modes.Contains(PresentModeKHR.MailboxKhr)) return PresentModeKHR.MailboxKhr;
             if (modes.Contains(PresentModeKHR.ImmediateKhr)) return PresentModeKHR.ImmediateKhr;
+            if (modes.Contains(PresentModeKHR.MailboxKhr)) return PresentModeKHR.MailboxKhr;
             return PresentModeKHR.FifoKhr;
         }
 
@@ -133,8 +138,8 @@ namespace Vertex.Rendering.Vulkan
 
             // As few as the driver allows (two where it can): one on screen and one being drawn. Every extra image is
             // another finished frame that can queue up in front of the screen, a whole refresh of input lag each.
-            // Without vsync, Mailbox replaces the waiting image with each newer one (no tearing, no waiting); it needs a third
-            // image to draw into while one's shown and one waits. Immediate (which can tear) if there's no Mailbox.
+            // Without vsync, Immediate shows each frame at once; where there is only Mailbox, it replaces the waiting image with
+            // each newer one, and needs a third image to draw into while one's shown and one waits.
             PresentModeKHR presentMode = PickPresentMode();
             uint imageCount = Math.Max(capabilities.MinImageCount, presentMode == PresentModeKHR.MailboxKhr ? 3u : 2u);
             if (capabilities.MaxImageCount > 0) imageCount = Math.Min(imageCount, capabilities.MaxImageCount);
