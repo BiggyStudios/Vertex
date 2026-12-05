@@ -652,9 +652,6 @@ namespace Vertex.Rendering
             Stats.ReflectionProbesDrawn++;
         }
 
-        /// <summary>How far round the camera, each way, sky occlusion is worked out (see <see cref="Lighting.SkyOcclusion"/>).</summary>
-        internal const float SkyReach = 80f;
-
         // How far above the camera the view from above starts, and so how high a roof can be and still count; it sees as
         // far again below.
         private const float _skyHeight = 160f;
@@ -669,13 +666,14 @@ namespace Vertex.Rendering
             _frame.HasSkyOcclusion = _frame.Environment.SkyOcclusion > 0f && !flat;
             if (!_frame.HasSkyOcclusion) return;
 
-            float texel = SkyReach * 2f / _frame.Cascades.Resolution;
+            float reach = _frame.Environment.SkyOcclusionReach;
+            float texel = reach * 2f / _frame.Cascades.Resolution;
             Vector3 centre = _frame.CameraPosition;
             centre.X = MathF.Round(centre.X / texel) * texel;
             centre.Y = MathF.Round(centre.Y);
             centre.Z = MathF.Round(centre.Z / texel) * texel;
             Matrix4x4 view = Matrix4x4.CreateLookAt(centre + Vector3.UnitY * _skyHeight, centre, Vector3.UnitZ);
-            _frame.SkyMatrix = view * Matrix4x4.CreateOrthographic(SkyReach * 2f, SkyReach * 2f, 0f, _skyHeight * 2f);
+            _frame.SkyMatrix = view * Matrix4x4.CreateOrthographic(reach * 2f, reach * 2f, 0f, _skyHeight * 2f);
         }
 
         /// <summary>Refills the frame from the scene as <paramref name="camera"/> sees it. The frame's lists are reused between frames.</summary>
@@ -774,7 +772,7 @@ namespace Vertex.Rendering
             OcclusionBuffer? occlusion = OcclusionCulling && camera.OcclusionCulling ? DrawOccluders(camera, frustum, (float)width / height) : null;
             Stats.OcclusionMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(occlusionStart).TotalMilliseconds;
             var job = new CollectJob(frustum, movingOnly, _frame.HasShadows, sunTurn, lightScales, lightOffsets, _frame.CameraPosition, _frame.CameraForward, occlusion,
-                _frame.HasSkyOcclusion, new Vector2(_frame.CameraPosition.X - SkyReach, _frame.CameraPosition.Z - SkyReach), new Vector2(_frame.CameraPosition.X + SkyReach, _frame.CameraPosition.Z + SkyReach));
+                _frame.HasSkyOcclusion, new Vector2(_frame.CameraPosition.X - _frame.Environment.SkyOcclusionReach, _frame.CameraPosition.Z - _frame.Environment.SkyOcclusionReach), new Vector2(_frame.CameraPosition.X + _frame.Environment.SkyOcclusionReach, _frame.CameraPosition.Z + _frame.Environment.SkyOcclusionReach));
             if (chunks == 1) CollectRange(_chunks[0], 0, count, job);
             else Parallel.For(0, chunks, c => CollectRange(_chunks[c], c * chunkSize, Math.Min(count, (c + 1) * chunkSize), job));
 

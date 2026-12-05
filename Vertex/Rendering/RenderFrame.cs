@@ -91,6 +91,7 @@ namespace Vertex.Rendering
         public float AmbientOcclusionRadius { get; init; }
         public float SkyOcclusion { get; init; }
         public float SkyOcclusionSoftness { get; init; }
+        public float SkyOcclusionReach { get; init; }
         public float SunShafts { get; init; }
         public bool AntiAliasing { get; init; }
         public float Vignette { get; init; }
@@ -134,6 +135,7 @@ namespace Vertex.Rendering
             AmbientOcclusionRadius = MathF.Max(lighting.AmbientOcclusionRadius, 0.01f),
             SkyOcclusion = Math.Clamp(lighting.SkyOcclusion, 0f, 1f),
             SkyOcclusionSoftness = Math.Clamp(lighting.SkyOcclusionSoftness, 0f, 8f),
+            SkyOcclusionReach = Math.Clamp(lighting.SkyOcclusionReach, 20f, 400f),
             SunShafts = Math.Clamp(lighting.SunShafts, 0f, 4f),
             AntiAliasing = lighting.AntiAliasing,
             Vignette = Math.Clamp(lighting.Vignette, 0f, 1f),

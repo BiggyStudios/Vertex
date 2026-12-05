@@ -141,6 +141,14 @@ namespace Vertex.Rendering
         public float SkyOcclusionSoftness { get; set; } = 2f;
 
         /// <summary>
+        /// How far round the camera, each way, in units, <see cref="SkyOcclusion"/> is worked out; past about four fifths of it
+        /// things are lit as if in the open. Further keeps the far end of a big hall dark too, but the shade's edges are a
+        /// little coarser and more is drawn from above.
+        /// </summary>
+        [Range(20f, 400f)]
+        public float SkyOcclusionReach { get; set; } = 80f;
+
+        /// <summary>
         /// Shafts of sunlight (god rays) streaming out from the sun past whatever stands in front of it, as it shines through
         /// gaps in clouds, leaves and buildings: from 0 (off) up. Strongest looking towards the sun, gone looking away.
         /// </summary>

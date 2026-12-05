@@ -1152,20 +1152,18 @@ namespace Vertex.Rendering.Shaders
 
         // How open to the sky a point is (see Lighting.SkyOcclusion): for the scene's surfaces and the volumetric fog.
         private const string SkyOcclusionCode = """
-            // How much of the sky's soft light reaches a point, from 0 (deep under a roof) to 1 (out in the open), by whether
-            // anything is over it in the view from above. Looked up a little out from the surface and above it, so a wall's
-            // own top isn't a roof over its sides and the ground beside something isn't under it; and at points round
-            // about, so the light fades in under eaves and through doorways instead of stopping at a line. Only the
-            // undersides of things are in that view (as in the sun's shadow maps), so a wall or post shades nothing.
-            float skyOpen(vec3 position, vec3 normal)
+            // How much of what's over a point is roof, from 0 (open sky) to 1 (wholly under something), by whether anything
+            // is over it in the view from above. Looked up a little out from the surface and above it, so a wall's own top
+            // isn't a roof over its sides and the ground beside something isn't under it; and at points round about, so it
+            // fades out under eaves and through doorways instead of stopping at a line. Only the undersides of things are
+            // in that view (as in the sun's shadow maps), so a wall or post covers nothing. 0 towards the edges of the
+            // view, far from the camera. Only while sky occlusion is on (its view is drawn then).
+            float skyCover(vec3 position, vec3 normal)
             {
-                float strength = frame.skyOcclusion.x;
-                if (strength <= 0.0) return 1.0;
-
                 vec4 above = frame.skyMatrix * vec4(position + normal * 0.75 + vec3(0.0, 0.25, 0.0), 1.0);
                 vec2 uv = NDC_TO_UV(above.xy);
                 float reach = max(abs(uv.x - 0.5), abs(uv.y - 0.5));
-                if (reach >= 0.5) return 1.0;
+                if (reach >= 0.5) return 0.0;
 
                 float depth = STORED_DEPTH(above.z) - 0.0005;
                 float layer = frame.skyOcclusion.z;
@@ -1179,8 +1177,15 @@ namespace Vertex.Rendering.Shaders
                 }
 
                 // Back to open towards the edges of the view from above, far from the camera.
-                float shaded = (1.0 - open / 9.0) * smoothstep(0.5, 0.4, reach);
-                return 1.0 - strength * shaded;
+                return (1.0 - open / 9.0) * smoothstep(0.5, 0.4, reach);
+            }
+
+            // How much of the sky's soft light reaches a point, from 0 (deep under a roof) to 1 (out in the open).
+            float skyOpen(vec3 position, vec3 normal)
+            {
+                float strength = frame.skyOcclusion.x;
+                if (strength <= 0.0) return 1.0;
+                return 1.0 - strength * skyCover(position, normal);
             }
 
             """;
@@ -1235,8 +1240,15 @@ namespace Vertex.Rendering.Shaders
                 return filteredShadow(shadowUV, float(cascade), STORED_DEPTH(p.z) - 0.0002);
             }
 
+            // Past the shadow distance: lit, but with sky occlusion on, what's under a roof stays out of the sun (else a long
+            // hall's far end is sunlit through its roof until the camera comes near).
+            float pastShadows(vec3 N)
+            {
+                return frame.skyOcclusion.x > 0.0 ? 1.0 - skyCover(vWorldPosition, N) : 1.0;
+            }
+
             // 1 in full sunlight, 0 in shadow. Each cascade covers further out than the one before, at lower detail;
-            // they blend into each other, and the last fades out at the shadow distance.
+            // they blend into each other, and the last fades into pastShadows at the shadow distance.
             float sunShadow(vec3 N, vec3 L)
             {
                 int cascades = int(frame.shadow.z);
@@ -1247,7 +1259,7 @@ namespace Vertex.Rendering.Shaders
                 {
                     if (depth < frame.cascadeSplits[i]) { cascade = i; break; }
                 }
-                if (cascade >= cascades) return 1.0;
+                if (cascade >= cascades) return pastShadows(N);
 
                 float lit = cascadeShadow(cascade, N, L);
 
@@ -1256,7 +1268,7 @@ namespace Vertex.Rendering.Shaders
                 float along = (depth - start) / max(end - start, 1e-4);
                 if (along > 0.8)
                 {
-                    float next = cascade + 1 < cascades ? cascadeShadow(cascade + 1, N, L) : 1.0;
+                    float next = cascade + 1 < cascades ? cascadeShadow(cascade + 1, N, L) : pastShadows(N);
                     lit = mix(lit, next, smoothstep(0.8, 1.0, along));
                 }
 

@@ -72,6 +72,22 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_longer_reach_keeps_a_roof_far_from_the_camera_in_the_view_from_above()
+        {
+            Scene.Active.Lighting.SkyOcclusion = 0.8f;
+            AddBox("Far roof", new Vector3(0f, 6f, 120f), new Vector3(10f, 1f, 10f), still: true);
+            Render();
+            Assert.Empty(_backend.LastSkyCasters);
+
+            // Reaching 160 each way: the roof 120 away is drawn, and the floor under it is well inside the view.
+            Scene.Active.Lighting.SkyOcclusionReach = 160f;
+            Render();
+            Assert.Single(_backend.LastSkyCasters);
+            Vector4 floor = Vector4.Transform(new Vector4(0f, 0f, 120f, 1f), _backend.LastUniforms.SkyMatrix);
+            Assert.InRange(MathF.Max(MathF.Abs(floor.X), MathF.Abs(floor.Y)), 0.7f, 0.8f);
+        }
+
+        [Fact]
         public void Without_sky_occlusion_nothing_is_drawn_from_above()
         {
             AddBox("Roof", new Vector3(0f, 6f, 0f), new Vector3(10f, 1f, 10f), still: true);

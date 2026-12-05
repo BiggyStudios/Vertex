@@ -193,7 +193,7 @@ namespace Vertex.Rendering.Shaders
             if (frame.HasSkyOcclusion)
             {
                 data.SkyMatrix = frame.SkyMatrix;
-                data.SkyOcclusion = new Vector4(environment.SkyOcclusion, environment.SkyOcclusionSoftness / (Renderer.SkyReach * 2f), ShadowCascades.Count, 0f);
+                data.SkyOcclusion = new Vector4(environment.SkyOcclusion, environment.SkyOcclusionSoftness / (environment.SkyOcclusionReach * 2f), ShadowCascades.Count, 0f);
             }
 
             return data;
