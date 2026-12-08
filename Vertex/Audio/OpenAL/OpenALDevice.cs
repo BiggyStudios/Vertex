@@ -233,8 +233,117 @@ namespace Vertex.Audio.OpenAL
             _al.DeleteBuffer(id);
         }
 
+        // ---------------------------------------------------------------- Streams
+
+        // Voices of their own for streamed sound (see AudioStream), outside the shared ones, so a burst of sounds never takes one.
+        private readonly List<StreamVoice> _streams = new();
+
+        /// <summary>A voice of its own for sound that arrives bit by bit, queued as it comes.</summary>
+        public StreamVoice OpenStream()
+        {
+            var stream = new StreamVoice(_al.GenSource());
+            _streams.Add(stream);
+            return stream;
+        }
+
+        /// <summary>Adds <paramref name="samples"/> (16-bit, <paramref name="channels"/> interleaved) to the end of what a stream has to play.</summary>
+        public void Queue(StreamVoice stream, ReadOnlySpan<short> samples, int channels, int sampleRate)
+        {
+            Unqueue(stream);
+            uint buffer = stream.Free.Count > 0 ? stream.Free.Pop() : _al.GenBuffer();
+            fixed (short* data = samples)
+            {
+                _al.BufferData(buffer, channels == 2 ? BufferFormat.Stereo16 : BufferFormat.Mono16, data, samples.Length * sizeof(short), sampleRate);
+            }
+
+            _al.SourceQueueBuffers(stream.Source, 1, &buffer);
+            stream.Queued.Enqueue((buffer, samples.Length / Math.Max(channels, 1)));
+        }
+
+        /// <summary>Takes the pieces a stream has finished playing off its queue, to be used again.</summary>
+        public void Unqueue(StreamVoice stream)
+        {
+            _al.GetSourceProperty(stream.Source, GetSourceInteger.BuffersProcessed, out int done);
+            for (int i = 0; i < done && stream.Queued.Count > 0; i++)
+            {
+                uint buffer = 0;
+                _al.SourceUnqueueBuffers(stream.Source, 1, &buffer);
+                stream.Queued.Dequeue();
+                stream.Free.Push(buffer);
+            }
+
+            // A stopped voice counts everything on its queue as played, even what's queued after it stopped: rewound, it
+            // goes back to waiting to start, and what comes next waits to be played.
+            _al.GetSourceProperty(stream.Source, GetSourceInteger.SourceState, out int state);
+            if (state == (int)SourceState.Stopped) _al.SourceRewind(stream.Source);
+        }
+
+        /// <summary>How many samples (per channel) a stream has still to play.</summary>
+        public int Waiting(StreamVoice stream)
+        {
+            Unqueue(stream);
+            int total = 0;
+            foreach ((uint _, int samples) in stream.Queued) total += samples;
+            _al.GetSourceProperty(stream.Source, GetSourceInteger.SampleOffset, out int played);
+            return Math.Max(total - played, 0);
+        }
+
+        public bool IsPlaying(StreamVoice stream)
+        {
+            _al.GetSourceProperty(stream.Source, GetSourceInteger.SourceState, out int state);
+            return state == (int)SourceState.Playing;
+        }
+
+        /// <summary>Starts a stream playing what it has queued (again, after it ran out).</summary>
+        public void Play(StreamVoice stream)
+        {
+            if (stream.Queued.Count > 0) _al.SourcePlay(stream.Source);
+        }
+
+        /// <summary>Stops a stream and lets go of everything it had queued.</summary>
+        public void Clear(StreamVoice stream)
+        {
+            _al.SourceStop(stream.Source);
+            Unqueue(stream);
+        }
+
+        /// <summary>Changes a stream's volume, and where and how it's heard.</summary>
+        public void Set(StreamVoice stream, in SoundPlacement placement, float volume)
+        {
+            _al.SetSourceProperty(stream.Source, SourceFloat.Gain, MathF.Max(volume, 0f));
+            Place(stream.Source, placement);
+        }
+
+        public void Close(StreamVoice stream)
+        {
+            if (!_streams.Remove(stream)) return;
+            DeleteStream(stream);
+        }
+
+        private void DeleteStream(StreamVoice stream)
+        {
+            _al.SourceStop(stream.Source);
+            Unqueue(stream);
+            _al.SetSourceProperty(stream.Source, SourceInteger.Buffer, 0u);
+            foreach (uint buffer in stream.Free) _al.DeleteBuffer(buffer);
+            foreach ((uint buffer, int _) in stream.Queued) _al.DeleteBuffer(buffer);
+            _al.DeleteSource(stream.Source);
+        }
+
+        /// <summary>A stream's OpenAL source, the pieces queued on it (and how many samples each), and pieces free to use again.</summary>
+        internal sealed class StreamVoice(uint source)
+        {
+            public uint Source { get; } = source;
+            public Queue<(uint Buffer, int Samples)> Queued { get; } = new();
+            public Stack<uint> Free { get; } = new();
+        }
+
+
         public void Dispose()
         {
+            foreach (StreamVoice stream in _streams) DeleteStream(stream);
+            _streams.Clear();
+
             foreach (uint voice in _voices)
             {
                 _al.SourceStop(voice);

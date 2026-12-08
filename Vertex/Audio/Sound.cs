@@ -27,6 +27,16 @@ namespace Vertex.Audio
 
         private static readonly List<AudioPlayback> _playbacks = new();
 
+        // The streams there are, kept up to date each frame (see AudioStream).
+        private static readonly List<AudioStream> _streams = new();
+
+        /// <summary>The audio device, if there is one.</summary>
+        internal static OpenALDevice? Device => _device;
+
+        internal static void Join(AudioStream stream) => _streams.Add(stream);
+
+        internal static void Leave(AudioStream stream) => _streams.Remove(stream);
+
         /// <summary>Overall loudness, 0 to 1.</summary>
         public static float Volume { get; set; } = 1f;
 
@@ -110,6 +120,7 @@ namespace Vertex.Audio
         {
             UpdatePlaybacks(Time.DeltaTime);
             if (_device == null) return;
+            foreach (AudioStream stream in _streams) stream.Update();
 
             _device.SetVolume(Volume);
 
@@ -142,6 +153,8 @@ namespace Vertex.Audio
         internal static void Shutdown()
         {
             StopAll();
+            Microphone.Stop();
+            foreach (AudioStream stream in _streams) stream.Lose();
             _device?.Dispose();
             _device = null;
         }
