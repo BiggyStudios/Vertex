@@ -54,6 +54,7 @@ namespace Vertex.Networking
         // The host's room, and a random id for it so a search hearing back from it twice (over the network and
         // over this PC's loopback) lists it once. A client keeps the password it joins with.
         private readonly RoomSettings _room = new("");
+        private string _details = "";
         private readonly byte[] _password = [];
         private readonly ulong _roomId = (ulong)Random.Shared.NextInt64();
 
@@ -80,6 +81,9 @@ namespace Vertex.Networking
         public IReadOnlyCollection<PeerId> Peers => _peers;
         public PeerId HostPeer => _hostId;
         public string RoomName { get; private set; } = "";
+
+        /// <summary>The line about the room that searches show (see <see cref="Network.RoomDetails"/>).</summary>
+        public void SetRoomDetails(string details) => _details = CleanDetails(details);
         public bool RoomIsPrivate { get; private set; }
 
         public event Action<PeerId>? PeerJoined;
@@ -234,8 +238,18 @@ namespace Vertex.Networking
             ulong id = BinaryPrimitives.ReadUInt64LittleEndian(packet.AsSpan(1));
             string version = Encoding.UTF8.GetString(packet, 13, packet[12]);
             int nameStart = 13 + packet[12];
-            string name = CleanName(Encoding.UTF8.GetString(packet, nameStart, packet.Length - nameStart));
-            return (id, new RoomInfo(name, packet[9], packet[10], packet[11] != 0) { EndPoint = from, Version = version });
+            int nameEnd = Array.IndexOf(packet, (byte)0, nameStart);
+            if (nameEnd < 0) nameEnd = packet.Length;
+            string name = CleanName(Encoding.UTF8.GetString(packet, nameStart, nameEnd - nameStart));
+            string details = nameEnd + 1 < packet.Length ? CleanDetails(Encoding.UTF8.GetString(packet, nameEnd + 1, packet.Length - nameEnd - 1)) : "";
+            return (id, new RoomInfo(name, packet[9], packet[10], packet[11] != 0) { EndPoint = from, Version = version, Details = details });
+        }
+
+        /// <summary>No control characters, and no longer than a room's details can be.</summary>
+        private static string CleanDetails(string details)
+        {
+            string cleaned = new string(details.Where(c => !char.IsControl(c)).ToArray()).Trim();
+            return cleaned.Length > RoomSettings.MaxDetailsLength ? cleaned[..RoomSettings.MaxDetailsLength] : cleaned;
         }
 
         /// <summary>No control characters, no longer than a room name can be, and never blank.</summary>
@@ -513,9 +527,10 @@ namespace Vertex.Networking
         private void SendRoom(IPEndPoint to)
         {
             byte[] name = Encoding.UTF8.GetBytes(_room.Name);
+            byte[] details = Encoding.UTF8.GetBytes(_details);
             byte[] version = Encoding.UTF8.GetBytes(Network.GameVersion);
             int versionLength = Math.Min(version.Length, byte.MaxValue);
-            var body = new byte[12 + versionLength + name.Length];
+            var body = new byte[12 + versionLength + name.Length + 1 + details.Length];
             BinaryPrimitives.WriteUInt64LittleEndian(body, _roomId);
             body[8] = (byte)Math.Min(_peers.Count + 1, byte.MaxValue);
             body[9] = (byte)Math.Clamp(_room.MaxPlayers, 1, byte.MaxValue);
@@ -523,6 +538,9 @@ namespace Vertex.Networking
             body[11] = (byte)versionLength;
             version.AsSpan(0, versionLength).CopyTo(body.AsSpan(12));
             name.CopyTo(body, 12 + versionLength);
+
+            // Then a zero and the details (names have no zeros).
+            details.CopyTo(body, 12 + versionLength + name.Length + 1);
             SendPacket(to, Packet.Room, body);
         }
 

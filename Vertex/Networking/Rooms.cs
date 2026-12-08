@@ -12,6 +12,9 @@ namespace Vertex.Networking
         public const int MaxNameLength = 40;
         public const int MaxPasswordLength = 64;
 
+        /// <summary>The longest <see cref="RoomInfo.Details"/> can be.</summary>
+        public const int MaxDetailsLength = 80;
+
         /// <summary>
         /// Only the host's Steam friends can join, from Steam's friends list or an invite (see
         /// <see cref="NetworkManager.InviteFriends"/>); room searches don't find it. On the local network it changes nothing.
@@ -43,6 +46,12 @@ namespace Vertex.Networking
 
         /// <summary>Roughly how long a message takes to get to the room and back, in milliseconds, if it could be told.</summary>
         public int? Ping { get; init; }
+
+        /// <summary>
+        /// A line from the host about what's going on in the room ("On the island", "Zone 3 of 8"), as it set
+        /// <see cref="Network.RoomDetails"/>; "" if it set none.
+        /// </summary>
+        public string Details { get; init; } = "";
 
         public bool IsFull => Players >= MaxPlayers;
     }

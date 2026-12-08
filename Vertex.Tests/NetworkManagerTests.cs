@@ -10,6 +10,7 @@ namespace Vertex.Tests
         public override void Dispose()
         {
             Network.Stop();
+            Network.RoomDetails = "";
             base.Dispose();
         }
 
@@ -46,6 +47,34 @@ namespace Vertex.Tests
             manager.Join(room);
             Assert.IsType<UdpTransport>(Network.Transport);
             Assert.Equal("Joining Kitchen...", manager.Status);
+        }
+
+        [Fact]
+        public void A_room_on_the_local_network_is_listed_with_the_line_its_host_gives_about_it()
+        {
+            Network.RoomDetails = "Run started: zone 3 of 8";
+            Network.Start(UdpTransport.Host(UdpTransport.DefaultPort + 3, new RoomSettings("Kitchen", "", 4)));
+
+            RoomInfo kitchen = Assert.Single(Search(), room => room.Name == "Kitchen");
+            Assert.Equal("Run started: zone 3 of 8", kitchen.Details);
+            Assert.Equal(4, kitchen.MaxPlayers);
+
+            // Changed while hosting, the next search hears the new line.
+            Network.RoomDetails = "On the island";
+            Assert.Equal("On the island", Assert.Single(Search(), room => room.Name == "Kitchen").Details);
+        }
+
+        /// <summary>Searches the local network while the host answers as it updates, as a game's frames would.</summary>
+        private static IReadOnlyList<RoomInfo> Search()
+        {
+            Task<IReadOnlyList<RoomInfo>> search = UdpTransport.FindRoomsAsync(TimeSpan.FromSeconds(1.5));
+            while (!search.IsCompleted)
+            {
+                Network.Transport!.Update();
+                Thread.Sleep(10);
+            }
+
+            return search.Result;
         }
 
         [Fact]

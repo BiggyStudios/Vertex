@@ -44,14 +44,27 @@ namespace Vertex.Networking
         /// <summary>Marks this game's rooms, so it only finds its own among every other game using the same Steam app.</summary>
         public string GameTag { get; set; } = "vertex-game";
 
-        /// <summary>What a room this machine hosts is called.</summary>
+        /// <summary>What a room this machine hosts is called. Left empty, a Steam room is named after its host ("Sam's room").</summary>
         public string RoomName { get; set; } = "Vertex Game";
 
         /// <summary>The most players in a room: 2 for a duel.</summary>
         public int MaxPlayers { get; set; } = 2;
 
-        /// <summary>A room hosted on Steam lets in only the host's friends, who join from Steam's friends list or an invite, and isn't listed.</summary>
-        public bool FriendsOnly { get; set; }
+        /// <summary>
+        /// A room hosted on Steam lets in only the host's friends, who join from Steam's friends list or an invite, and isn't
+        /// listed. Changing it while hosting on Steam opens the room to everyone, or closes it to friends, there and then.
+        /// </summary>
+        public bool FriendsOnly
+        {
+            get => _friendsOnly;
+            set
+            {
+                _friendsOnly = value;
+                if (_steam != null) _steam.FriendsOnly = value;
+            }
+        }
+
+        private bool _friendsOnly;
 
         /// <summary>The port a local network game is hosted on.</summary>
         public int Port { get; set; } = UdpTransport.DefaultPort;

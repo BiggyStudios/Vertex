@@ -44,6 +44,14 @@ namespace Vertex.Networking
         /// <summary>Whether the room has a password, so only those who know it are in. False when not in a room.</summary>
         bool RoomIsPrivate { get; }
 
+        /// <summary>
+        /// The host: the line about the room that room searches show (see <see cref="Network.RoomDetails"/>). Transports
+        /// that list no rooms ignore it.
+        /// </summary>
+        void SetRoomDetails(string details)
+        {
+        }
+
         /// <summary>A display name for a peer, such as their Steam name.</summary>
         string GetName(PeerId peer);
 

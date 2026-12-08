@@ -26,6 +26,7 @@ namespace Vertex.Networking
         private const string _lockedKey = "vertex_locked";
         private const string _versionKey = "vertex_version";
         private const string _pingKey = "vertex_ping";
+        private const string _detailsKey = "vertex_details";
         private const int _channel = 0;
         private const int _maxMessagesPerUpdate = 256;
         private const double _joinRetryInterval = 1.0;
@@ -249,6 +250,8 @@ namespace Vertex.Networking
             LeaveLobby();
             _creating = true;
             _hosting = room ?? new RoomSettings($"{GetName(LocalPeer)}'s room");
+            if (_hosting.Name.Trim().Length == 0) _hosting = _hosting with { Name = $"{GetName(LocalPeer)}'s room" };
+            _friendsOnly = _hosting.FriendsOnly;
             _password = Encoding.UTF8.GetBytes(_hosting.Password);
             _lobbyCreated.Set(SteamMatchmaking.CreateLobby(_hosting.FriendsOnly ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypePublic, Math.Clamp(_hosting.MaxPlayers, 1, 250)));
             Log.Info("Creating a Steam lobby...");
@@ -479,6 +482,7 @@ namespace Vertex.Networking
             if (_disposed) return;
 
             if (InSession && !_pingListed && Owner == LocalPeer) ListPingLocation();
+            if (InSession && Owner == LocalPeer) ListRoom();
             ShowJoinable();
 
             // Waiting to be let in: ask again now and then (whoever owns the lobby now), and give up eventually.
@@ -667,7 +671,8 @@ namespace Vertex.Networking
                 {
                     LobbyId = lobby.m_SteamID,
                     Version = SteamMatchmaking.GetLobbyData(lobby, _versionKey),
-                    Ping = EstimatePing(SteamMatchmaking.GetLobbyData(lobby, _pingKey))
+                    Ping = EstimatePing(SteamMatchmaking.GetLobbyData(lobby, _pingKey)),
+                    Details = Clean(SteamMatchmaking.GetLobbyData(lobby, _detailsKey), RoomSettings.MaxDetailsLength)
                 });
             }
 
@@ -843,11 +848,46 @@ namespace Vertex.Networking
             }
         }
 
+        private string _details = "", _detailsListed = "";
+        private bool _friendsOnly, _friendsOnlyListed;
+        private CSteamID _listedLobby;
+
+        /// <summary>The line about the room that searches show (see <see cref="Network.RoomDetails"/>). Only the lobby's owner's counts.</summary>
+        public void SetRoomDetails(string details) => _details = Clean(details, RoomSettings.MaxDetailsLength);
+
+        /// <summary>
+        /// Whether the lobby we host lets in only our friends and stays out of searches (see <see cref="RoomSettings.FriendsOnly"/>),
+        /// changed while it's open. The next lobby hosted takes its own setting.
+        /// </summary>
+        public bool FriendsOnly
+        {
+            get => _friendsOnly;
+            set => _friendsOnly = value;
+        }
+
+        /// <summary>The owner: puts the room's details and who may find it into the lobby, when they've changed (or the lobby has).</summary>
+        private void ListRoom()
+        {
+            if (_listedLobby != _lobby)
+            {
+                _listedLobby = _lobby;
+                _detailsListed = "";
+                _friendsOnlyListed = _hosting?.FriendsOnly ?? false;
+            }
+
+            if (_detailsListed != _details && SteamMatchmaking.SetLobbyData(_lobby, _detailsKey, _details)) _detailsListed = _details;
+            if (_friendsOnlyListed != _friendsOnly && SteamMatchmaking.SetLobbyType(_lobby, _friendsOnly ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypePublic))
+            {
+                _friendsOnlyListed = _friendsOnly;
+                Log.Info(_friendsOnly ? "The lobby is for friends only now." : "The lobby is open to everyone now.");
+            }
+        }
+
         /// <summary>No control characters, and no longer than a room name can be: lobby data is whatever its owner wrote.</summary>
-        private static string Clean(string name)
+        private static string Clean(string name, int most = RoomSettings.MaxNameLength)
         {
             string cleaned = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
-            return cleaned.Length > RoomSettings.MaxNameLength ? cleaned[..RoomSettings.MaxNameLength] : cleaned;
+            return cleaned.Length > most ? cleaned[..most] : cleaned;
         }
 
         /// <summary>

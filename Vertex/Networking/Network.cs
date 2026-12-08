@@ -21,6 +21,23 @@ namespace Vertex.Networking
         /// <summary>Whether the room has a password, so only those who know it are in. False when not in a room.</summary>
         public static bool RoomIsPrivate => Transport is { InSession: true, RoomIsPrivate: true };
 
+        private static string _roomDetails = "";
+
+        /// <summary>
+        /// A line about what's going on in the room this machine hosts ("On the island", "Zone 3 of 8"), shown with it in
+        /// room searches (<see cref="RoomInfo.Details"/>), up to <see cref="RoomSettings.MaxDetailsLength"/> characters. Set it
+        /// whenever it changes; it carries over to the next room hosted.
+        /// </summary>
+        public static string RoomDetails
+        {
+            get => _roomDetails;
+            set
+            {
+                _roomDetails = value ?? "";
+                Transport?.SetRoomDetails(_roomDetails);
+            }
+        }
+
         /// <summary>Who's in charge of the session's shared settings. See <see cref="INetworkTransport.HostPeer"/>.</summary>
         public static PeerId HostPeer => Transport?.HostPeer ?? default;
 
@@ -57,6 +74,7 @@ namespace Vertex.Networking
             Stop();
 
             Transport = transport;
+            transport.SetRoomDetails(_roomDetails);
             transport.PeerJoined += OnPeerJoined;
             transport.PeerLeft += OnPeerLeft;
             transport.MessageReceived += OnMessageReceived;
