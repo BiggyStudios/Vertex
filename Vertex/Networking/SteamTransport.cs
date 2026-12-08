@@ -111,6 +111,12 @@ namespace Vertex.Networking
         // before Steam may have the lobby's data.
         public bool RoomIsPrivate => InSession && _password.Length > 0;
 
+        /// <summary>
+        /// The Steam ID of the player logged in to Steam on this computer, once <see cref="StartApi"/> has connected (with or
+        /// without a room); else 0.
+        /// </summary>
+        public static ulong LocalUser => _apiStarted ? SteamUser.GetSteamID().m_SteamID : 0;
+
         /// <summary>The current lobby's ID, or 0. Others can join it with <see cref="JoinLobby"/>.</summary>
         public ulong LobbyId => _lobby.m_SteamID;
 

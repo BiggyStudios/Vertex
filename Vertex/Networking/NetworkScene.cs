@@ -22,7 +22,15 @@ namespace Vertex.Networking
     }
 
     /// <summary>A network event arriving: its name, the object it's about (if any), who sent it, and its values.</summary>
-    public sealed record NetworkEvent(string Name, GameObject? Target, string From, IReadOnlyList<object?> Values);
+    public sealed record NetworkEvent(string Name, GameObject? Target, string From, IReadOnlyList<object?> Values)
+    {
+        /// <summary>
+        /// The machine that sent it, as the transport knows it (<see cref="Network.LocalPeer"/> for one sent here): unlike
+        /// <see cref="From"/>, a name, it can't be made up by the sender. Through Steam it's the sender's Steam ID, which
+        /// Steam vouches for, so a host can trust it to let one player do what others can't.
+        /// </summary>
+        public PeerId Sender { get; init; }
+    }
 
     /// <summary>
     /// Objects shared between everyone in a network game (<see cref="NetworkObject"/>): made on everyone's machine when
@@ -194,7 +202,7 @@ namespace Vertex.Networking
                 }
             }
 
-            if (here) Deliver(new NetworkEvent(name, target, LocalName, values));
+            if (here) Deliver(new NetworkEvent(name, target, LocalName, values) { Sender = Network.LocalPeer });
         }
 
         private static byte[] EventBytes(string name, uint target, object?[] values)
@@ -347,7 +355,7 @@ namespace Vertex.Networking
             // An event about an object this machine no longer has is dropped.
             GameObject? about = target != 0 ? Find(target)?.GameObject : null;
             if (target != 0 && about == null) return;
-            Deliver(new NetworkEvent(name, about, Network.GetName(from), values));
+            Deliver(new NetworkEvent(name, about, Network.GetName(from), values) { Sender = from });
         }
 
         private static void OnPeerJoined(PeerId peer)

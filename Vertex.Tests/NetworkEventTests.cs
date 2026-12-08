@@ -23,6 +23,13 @@ namespace Vertex.Tests
         {
         }
 
+        private sealed class SenderListener : Component
+        {
+            public readonly List<PeerId> Senders = new();
+
+            protected internal override void OnNetworkEvent(NetworkEvent networkEvent) => Senders.Add(networkEvent.Sender);
+        }
+
         [Fact]
         public void An_event_about_no_object_reaches_every_component_that_listens_and_only_enabled_ones()
         {
@@ -47,6 +54,34 @@ namespace Vertex.Tests
             NetworkScene.SendEvent("Boss Down", null, NetworkTarget.Everyone);
             Assert.Equal(["Boss Down"], late.Heard);
             Assert.Equal(["Round Over", "Boss Down"], top.Heard);
+        }
+
+        [Fact]
+        public void An_event_says_which_machine_sent_it_this_one_for_its_own_and_the_peer_for_one_that_arrives()
+        {
+            SenderListener listener = new GameObject("Listener").AddComponent<SenderListener>();
+            Scene.Active.ApplyChanges();
+            var transport = new FakeTransport();
+            NetworkScene.Listen();
+            Network.Start(transport);
+            try
+            {
+                transport.Start();
+                transport.Join(new PeerId(2));
+
+                // Sent from here: it's this machine's.
+                NetworkScene.SendEvent("Wave Over", null, NetworkTarget.Everyone);
+                Assert.Equal([new PeerId(1)], listener.Senders);
+
+                // The same, arriving from the other player: theirs, whatever name it carries.
+                byte[] sent = Assert.Single(transport.Sent).Data;
+                transport.Receive(new PeerId(2), sent);
+                Assert.Equal([new PeerId(1), new PeerId(2)], listener.Senders);
+            }
+            finally
+            {
+                Network.Stop();
+            }
         }
     }
 }
