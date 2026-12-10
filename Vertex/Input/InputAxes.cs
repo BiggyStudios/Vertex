@@ -30,7 +30,11 @@ namespace Vertex.Input
 
         public AxisSource Source { get; set; } = AxisSource.Keys;
 
-        /// <summary>The keys that push it to +1, and that count as pressing it as a button. Mouse buttons are keys too (<see cref="Key.MouseLeft"/>).</summary>
+        /// <summary>
+        /// The keys that push it to +1, and that count as pressing it as a button. Mouse buttons and pad controls are keys
+        /// too (<see cref="Key.MouseLeft"/>, <see cref="Key.GamepadSouth"/>): a stick direction or trigger gives how far
+        /// it's pushed, straight away rather than eased.
+        /// </summary>
         public List<Key> Positive { get; set; } = new();
 
         /// <summary>The keys that push it to -1.</summary>
@@ -51,8 +55,10 @@ namespace Vertex.Input
         /// <summary>Whether the value is turned the other way.</summary>
         public bool Invert { get; set; }
 
-        // The eased value, and the input frame it was last brought up to date in.
+        // The value (eased keys, or a pad's analog value if that's further), the keys' eased part, and the input frame
+        // they were last brought up to date in.
         internal float Value;
+        internal float Eased;
         internal long SteppedAt = -1;
 
         /// <summary>The value straight from the keys or mouse, without easing.</summary>
@@ -63,7 +69,7 @@ namespace Vertex.Input
                 AxisSource.MouseX => InputSystem.MouseDelta.X * Scale,
                 AxisSource.MouseY => -InputSystem.MouseDelta.Y * Scale,
                 AxisSource.ScrollWheel => InputSystem.ScrollDelta * Scale,
-                _ => (Held(Positive) ? 1f : 0f) - (Held(Negative) ? 1f : 0f)
+                _ => Furthest(KeysRaw(), PadRaw())
             };
 
             return Invert ? -raw : raw;
@@ -72,17 +78,51 @@ namespace Vertex.Input
         /// <summary>Eases <see cref="Value"/> towards the keys' value over <paramref name="seconds"/>.</summary>
         internal void Step(float seconds)
         {
-            float target = Raw();
             if (Source != AxisSource.Keys)
             {
-                Value = target;
+                Value = Raw();
                 return;
             }
 
-            if (Snap && target != 0f && MathF.Sign(target) != MathF.Sign(Value)) Value = 0f;
-            float speed = target == 0f ? Gravity : Sensitivity;
-            Value = speed <= 0f ? target : MoveTowards(Value, target, speed * seconds);
+            // The keys ease; a pad's stick or trigger is already analog, so it's taken as it is when it's further.
+            float keys = Invert ? -KeysRaw() : KeysRaw();
+            if (Snap && keys != 0f && MathF.Sign(keys) != MathF.Sign(Eased)) Eased = 0f;
+            float speed = keys == 0f ? Gravity : Sensitivity;
+            Eased = speed <= 0f ? keys : MoveTowards(Eased, keys, speed * seconds);
+            Value = Furthest(Eased, Invert ? -PadRaw() : PadRaw());
         }
+
+        /// <summary>+1, -1 or 0 from the keyboard and mouse buttons (and pad buttons, as on or off).</summary>
+        private float KeysRaw() => (HeldOff(Positive) ? 1f : 0f) - (HeldOff(Negative) ? 1f : 0f);
+
+        /// <summary>How far the pads' triggers and sticks among its keys push it, from -1 to 1.</summary>
+        private float PadRaw() => Strongest(Positive) - Strongest(Negative);
+
+        private static float Furthest(float a, float b) => MathF.Abs(b) > MathF.Abs(a) ? b : a;
+
+        // Held, leaving out the analog pad controls (they come in through PadRaw).
+        private static bool HeldOff(List<Key> keys)
+        {
+            foreach (Key key in keys)
+            {
+                if (!IsAnalog(key) && InputSystem.GetKey(key)) return true;
+            }
+
+            return false;
+        }
+
+        private static float Strongest(List<Key> keys)
+        {
+            float most = 0f;
+            foreach (Key key in keys)
+            {
+                if (IsAnalog(key)) most = MathF.Max(most, InputSystem.GetKeyValue(key));
+            }
+
+            return most;
+        }
+
+        private static bool IsAnalog(Key key) => key >= Key.GamepadLeftTrigger && key <= Key.GamepadRightStickRight;
 
         internal bool Held(List<Key> keys)
         {
@@ -102,10 +142,12 @@ namespace Vertex.Input
     /// The named inputs <see cref="InputSystem.GetAxis"/> and <see cref="InputSystem.GetButton(string)"/> read. There to
     /// start with, as in Unity:
     /// <list type="bullet">
-    /// <item>Horizontal (A and D, or the left and right arrows) and Vertical (S and W, or down and up), easing between -1 and 1;</item>
+    /// <item>Horizontal (A and D, the left and right arrows, or a pad's left stick or d-pad) and Vertical (S and W, down
+    /// and up, or the stick or d-pad), easing between -1 and 1 for keys, following the stick as it is;</item>
     /// <item>Mouse X, Mouse Y and Mouse ScrollWheel, how far the mouse moved or the wheel turned this frame;</item>
-    /// <item>buttons: Fire1 (left mouse button, left Ctrl), Fire2 (right mouse button, left Alt), Fire3 (middle mouse
-    /// button, left Shift), Jump (Space), Submit (Enter) and Cancel (Escape).</item>
+    /// <item>buttons: Fire1 (left mouse button, left Ctrl, a pad's right trigger), Fire2 (right mouse button, left Alt,
+    /// left trigger), Fire3 (middle mouse button, left Shift, the pad's west button: X on an Xbox pad), Jump (Space, the
+    /// south button: A), Submit (Enter, south) and Cancel (Escape, east: B).</item>
     /// </list>
     /// Change one by getting it (<see cref="Get"/>) and changing its keys, or add your own with <see cref="Define(string, Key[], Key[])"/>.
     /// </summary>
@@ -146,14 +188,14 @@ namespace Vertex.Input
         public static void Restore()
         {
             _axes.Clear();
-            Define("Horizontal", [Key.D, Key.Right], [Key.A, Key.Left]);
-            Define("Vertical", [Key.W, Key.Up], [Key.S, Key.Down]);
-            Define("Fire1", [Key.MouseLeft, Key.ControlLeft]);
-            Define("Fire2", [Key.MouseRight, Key.AltLeft]);
-            Define("Fire3", [Key.MouseMiddle, Key.ShiftLeft]);
-            Define("Jump", [Key.Space]);
-            Define("Submit", [Key.Enter, Key.KeypadEnter]);
-            Define("Cancel", [Key.Escape]);
+            Define("Horizontal", [Key.D, Key.Right, Key.GamepadLeftStickRight, Key.GamepadDpadRight], [Key.A, Key.Left, Key.GamepadLeftStickLeft, Key.GamepadDpadLeft]);
+            Define("Vertical", [Key.W, Key.Up, Key.GamepadLeftStickUp, Key.GamepadDpadUp], [Key.S, Key.Down, Key.GamepadLeftStickDown, Key.GamepadDpadDown]);
+            Define("Fire1", [Key.MouseLeft, Key.ControlLeft, Key.GamepadRightTrigger]);
+            Define("Fire2", [Key.MouseRight, Key.AltLeft, Key.GamepadLeftTrigger]);
+            Define("Fire3", [Key.MouseMiddle, Key.ShiftLeft, Key.GamepadWest]);
+            Define("Jump", [Key.Space, Key.GamepadSouth]);
+            Define("Submit", [Key.Enter, Key.KeypadEnter, Key.GamepadSouth]);
+            Define("Cancel", [Key.Escape, Key.GamepadEast]);
             Define(new InputAxis("Mouse X") { Source = AxisSource.MouseX });
             Define(new InputAxis("Mouse Y") { Source = AxisSource.MouseY });
             Define(new InputAxis("Mouse ScrollWheel") { Source = AxisSource.ScrollWheel });
@@ -187,7 +229,7 @@ namespace Vertex.Input
         /// <summary>Puts every axis back to 0, for tests and a new game.</summary>
         internal static void Reset()
         {
-            foreach (InputAxis axis in _axes.Values) axis.Value = 0f;
+            foreach (InputAxis axis in _axes.Values) axis.Value = axis.Eased = 0f;
         }
     }
 }

@@ -17,13 +17,14 @@ Already at roughly Unity's level:
 
 ## Stage 1: Quick wins
 
-Small, self-contained pieces that Unity users reach for in their first week. Gamepad input matters most: games made
-with Vertex can't be played on a controller yet.
+Small, self-contained pieces that Unity users reach for in their first week. Gamepads and input actions are in.
 
-- [ ] **Gamepad input:** controllers on Windows, Linux and Mac, with sticks and triggers in the input axes, rumble, and
+- [x] **Gamepad input:** controllers on Windows, Linux and Mac, with sticks and triggers in the input axes, rumble, and
   which pad is which.
-- [ ] **Input actions and rebinding:** named actions (Jump, Fire) bound to keys, mouse and pads, saved per player, with a
+- [x] **Input actions and rebinding:** named actions (Jump, Fire) bound to keys, mouse and pads, saved per player, with a
   helper for a rebinding screen, as in Unity's Input System.
+- [ ] **Rumble everywhere:** pads rumble on Windows through XInput (Xbox pads) and on Linux through evdev; still to do:
+  PlayStation and Switch pads on Windows (HID) and every pad on Mac (the GameController framework).
 - [ ] **Gizmos and debug drawing:** `OnDrawGizmos` and `OnDrawGizmosSelected` with wire spheres, boxes, lines and rays in
   the scene view; `Debug.DrawLine` and `DrawRay` while playing and in debug builds.
 - [ ] **Line and trail renderers:** lasers, bullet tracers, ropes and sword trails, with width and colour along the line.

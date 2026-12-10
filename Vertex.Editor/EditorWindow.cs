@@ -72,6 +72,7 @@ namespace Vertex.Editor
             _window.FocusChanged += focused =>
             {
                 if (!focused) InputSystem.ReleaseAll();
+                InputSystem.InBackground = !focused;
                 _app.Context.WindowFocused = focused;
             };
             _window.Closing += OnClosing;
@@ -127,6 +128,7 @@ namespace Vertex.Editor
             }
 
             Time.Advance(deltaTime);
+            InputSystem.Poll();
             Canvas.BeginFrame(_renderer.Width, _renderer.Height, _window.Size.Y);
 
             // The window's edges come before the editor: dragging one resizes the window, and the editor leaves the mouse alone.

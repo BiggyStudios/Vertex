@@ -53,6 +53,12 @@ namespace Vertex.UI
         /// <summary>The mouse pointer's position in UI units. Only meaningful while the cursor isn't locked.</summary>
         public static Vector2 MousePosition => (InputSystem.MousePosition * _windowToPixels - _origin) / Scale;
 
+        /// <summary>
+        /// A point in UI units as a window position, as <see cref="InputSystem.MousePosition"/> has them: for putting the
+        /// pointer somewhere with <see cref="InputSystem.MoveCursorTo"/>, such as a gamepad steering it round a menu.
+        /// </summary>
+        public static Vector2 ToWindow(Vector2 point) => (point * Scale + _origin) / _windowToPixels;
+
         /// <summary>How many screen pixels make up one unit of <see cref="InputSystem.MousePosition"/>; more than 1 on some high-DPI screens.</summary>
         public static float WindowToPixels => _windowToPixels;
 

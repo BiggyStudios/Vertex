@@ -155,6 +155,7 @@ namespace Vertex
         private void OnFocusChanged(bool focused)
         {
             if (!focused) InputSystem.ReleaseAll();
+            InputSystem.InBackground = !focused;
         }
 
         private void OnClosing()

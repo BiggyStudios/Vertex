@@ -3,10 +3,11 @@ using System.Numerics;
 namespace Vertex.Input
 {
     /// <summary>
-    /// What the keyboard and mouse are doing. Whatever hosts the game (a window, later an editor's game view) feeds it
-    /// events through the internal Press/Release methods; game code only reads it.
+    /// What the keyboard, mouse and gamepads are doing. Whatever hosts the game (a window, an editor's game view) feeds
+    /// it events through the internal Press/Release methods and pads through <see cref="Gamepad"/>; game code only reads it.
+    /// For controls players can rebind, see <see cref="InputAction"/>.
     /// </summary>
-    public static class InputSystem
+    public static partial class InputSystem
     {
         private static IInputHost? _platform;
 
@@ -54,6 +55,21 @@ namespace Vertex.Input
 
         /// <summary>The mouse pointer's position in window coordinates, from the top-left corner.</summary>
         public static Vector2 MousePosition { get; private set; }
+
+        /// <summary>
+        /// Puts the mouse pointer at <paramref name="position"/> (window coordinates, as <see cref="MousePosition"/>), moving
+        /// the system's pointer too: a gamepad steering the pointer round a menu. It isn't a mouse movement (no
+        /// <see cref="MouseDelta"/>, and <see cref="LastDevice"/> stays as it was). Does nothing while the cursor's locked.
+        /// </summary>
+        public static void MoveCursorTo(Vector2 position)
+        {
+            if (_cursorLocked && !_cursorFreed) return;
+
+            MousePosition = position;
+            _lastMousePosition = position;
+            _hasMousePosition = true;
+            _platform?.SetCursorPosition(position);
+        }
 
         public static bool CursorLocked
         {
@@ -103,9 +119,122 @@ namespace Vertex.Input
 
         private static CursorShape _cursorShape;
 
-        public static bool GetKey(Key key) => ButtonOf(key) is MouseButton button ? GetMouseButton(button) : !Muted && _keysHeld.Contains(key);
+        /// <summary>Whether a key is held: on the keyboard, a mouse button, or a gamepad control on any pad (see <see cref="Key"/>).</summary>
+        public static bool GetKey(Key key) => Held(key, null);
 
-        public static bool GetKeyDown(Key key) => ButtonOf(key) is MouseButton button ? GetMouseButtonDown(button) : !Muted && _keysPressed.Contains(key);
+        /// <summary>Whether a key, mouse button or any pad's control was pressed this frame.</summary>
+        public static bool GetKeyDown(Key key) => Down(key, null);
+
+        /// <summary>
+        /// How far a key is pressed, from 0 to 1: a trigger or stick direction part way, the strongest of any pad's;
+        /// keys and buttons are 0 or 1.
+        /// </summary>
+        public static float GetKeyValue(Key key) => ValueOf(key, null);
+
+        /// <summary>The pad control a <see cref="Key"/> stands for (<see cref="Key.GamepadSouth"/> and on), or null.</summary>
+        public static GamepadButton? PadButtonOf(Key key) => key >= Key.GamepadSouth && key <= Key.GamepadRightStickRight ? (GamepadButton)(key - Key.GamepadSouth) : null;
+
+        /// <summary>The <see cref="Key"/> for a pad control.</summary>
+        public static Key KeyOf(GamepadButton button) => Key.GamepadSouth + (int)button;
+
+        /// <summary>Which device a key is on: the keyboard, the mouse or a gamepad.</summary>
+        public static InputDevice DeviceOf(Key key) => ButtonOf(key) != null ? InputDevice.Mouse : PadButtonOf(key) != null ? InputDevice.Gamepad : InputDevice.Keyboard;
+
+        /// <summary>
+        /// What the player used last: a gamepad, or the keyboard or mouse. Prompts can follow it ("Press A" or "Press F"),
+        /// and menus can hide the cursor while a pad's in use.
+        /// </summary>
+        public static InputDevice LastDevice { get; private set; } = InputDevice.Keyboard;
+
+        /// <summary>Whether a gamepad was used more recently than the keyboard and mouse.</summary>
+        public static bool UsingGamepad => LastDevice == InputDevice.Gamepad;
+
+        /// <summary>Raised when <see cref="LastDevice"/> changes between a gamepad and the keyboard and mouse.</summary>
+        public static event Action<InputDevice>? DeviceChanged;
+
+        internal static void Used(InputDevice device)
+        {
+            if (device == LastDevice) return;
+            bool changes = (device == InputDevice.Gamepad) != UsingGamepad;
+            LastDevice = device;
+            if (changes) DeviceChanged?.Invoke(device);
+        }
+
+        // Reading a key, from any pad (pad null) or from one only. The keyboard and mouse aren't affected by the pad.
+        internal static bool Held(Key key, Gamepad? pad)
+        {
+            if (Muted) return false;
+            if (ButtonOf(key) is MouseButton button) return _buttonsHeld.Contains(button);
+            if (PadButtonOf(key) is not GamepadButton padButton) return _keysHeld.Contains(key);
+            if (pad != null) return pad.GetButton(padButton);
+            foreach (Gamepad any in Gamepad.All)
+            {
+                if (any.GetButton(padButton)) return true;
+            }
+
+            return false;
+        }
+
+        internal static bool Down(Key key, Gamepad? pad)
+        {
+            if (Muted) return false;
+            if (ButtonOf(key) is MouseButton button) return _buttonsPressed.Contains(button);
+            if (PadButtonOf(key) is not GamepadButton padButton) return _keysPressed.Contains(key);
+            if (pad != null) return pad.GetButtonDown(padButton);
+            foreach (Gamepad any in Gamepad.All)
+            {
+                if (any.GetButtonDown(padButton)) return true;
+            }
+
+            return false;
+        }
+
+        internal static bool Up(Key key, Gamepad? pad)
+        {
+            if (Muted) return false;
+            if (ButtonOf(key) is MouseButton button) return _buttonsReleased.Contains(button);
+            if (PadButtonOf(key) is not GamepadButton padButton) return _keysReleased.Contains(key);
+            if (pad != null) return pad.GetButtonUp(padButton);
+            foreach (Gamepad any in Gamepad.All)
+            {
+                if (any.GetButtonUp(padButton)) return true;
+            }
+
+            return false;
+        }
+
+        internal static float ValueOf(Key key, Gamepad? pad)
+        {
+            if (PadButtonOf(key) is not GamepadButton padButton) return Held(key, null) ? 1f : 0f;
+            if (pad != null) return pad.Value(padButton);
+            float most = 0f;
+            foreach (Gamepad any in Gamepad.All) most = MathF.Max(most, any.Value(padButton));
+            return most;
+        }
+
+        /// <summary>Every key, mouse button and pad control (of one pad, or any) pressed this frame, keyboard first.</summary>
+        internal static List<Key> PressedNow(Gamepad? pad)
+        {
+            var pressed = new List<Key>();
+            if (Muted) return pressed;
+
+            pressed.AddRange(_keysPressed.Order());
+            foreach (MouseButton button in _buttonsPressed.Order())
+            {
+                if (button >= MouseButton.Left && button <= MouseButton.Button5) pressed.Add(Key.MouseLeft + (int)button);
+            }
+
+            foreach (Gamepad any in Gamepad.All)
+            {
+                if (pad != null && any != pad) continue;
+                for (int i = 0; i < Gamepad.ButtonCount; i++)
+                {
+                    if (any.GetButtonDown((GamepadButton)i) && !pressed.Contains(KeyOf((GamepadButton)i))) pressed.Add(KeyOf((GamepadButton)i));
+                }
+            }
+
+            return pressed;
+        }
 
         /// <summary>The mouse button a <see cref="Key"/> stands for (<see cref="Key.MouseLeft"/> and on), or null for a key on the keyboard.</summary>
         public static MouseButton? ButtonOf(Key key) => key >= Key.MouseLeft && key <= Key.MouseForward ? (MouseButton)(key - Key.MouseLeft) : null;
@@ -117,6 +246,10 @@ namespace Vertex.Input
         public static void Consume(Key key)
         {
             if (ButtonOf(key) is MouseButton button) Consume(button);
+            else if (PadButtonOf(key) is GamepadButton padButton)
+            {
+                foreach (Gamepad pad in Gamepad.All) pad.Consume(padButton);
+            }
             else _keysPressed.Remove(key);
         }
 
@@ -132,7 +265,7 @@ namespace Vertex.Input
         /// <summary>Marks this frame's <see cref="TypedText"/> as handled, so nothing after receives it.</summary>
         public static void ConsumeTypedText() => _typedText.Clear();
 
-        public static bool GetKeyUp(Key key) => ButtonOf(key) is MouseButton button ? GetMouseButtonUp(button) : !Muted && _keysReleased.Contains(key);
+        public static bool GetKeyUp(Key key) => Up(key, null);
 
         public static bool GetMouseButton(MouseButton button) => !Muted && _buttonsHeld.Contains(button);
         public static bool GetMouseButtonDown(MouseButton button) => !Muted && _buttonsPressed.Contains(button);
@@ -185,6 +318,12 @@ namespace Vertex.Input
         /// <summary>Connects the clipboard and cursor locking to whatever hosts the game. Null disconnects them.</summary>
         internal static void SetPlatform(IInputHost? platform)
         {
+            // The old host's pads go with it, their rumble stopped.
+            if (_platform != null && _platform != platform)
+            {
+                foreach (IGamepadSource pads in _platform.GamepadSources) Gamepad.RemoveSource(pads);
+            }
+
             _platform = platform;
             if (platform != null && _cursorLocked && !_cursorFreed) platform.SetCursorLocked(true);
         }
@@ -192,18 +331,31 @@ namespace Vertex.Input
         internal static void PressKey(Key key)
         {
             if (ButtonOf(key) is MouseButton button) PressButton(button);
-            else if (_keysHeld.Add(key)) _keysPressed.Add(key);
+            else if (PadButtonOf(key) is GamepadButton padButton) SimulatedInput.PressGamepadButton(Gamepad.Current ?? SimulatedInput.ConnectGamepad(), padButton);
+            else if (_keysHeld.Add(key))
+            {
+                _keysPressed.Add(key);
+                Used(InputDevice.Keyboard);
+            }
         }
 
         internal static void ReleaseKey(Key key)
         {
             if (ButtonOf(key) is MouseButton button) ReleaseButton(button);
+            else if (PadButtonOf(key) is GamepadButton padButton)
+            {
+                if (Gamepad.Current is { } pad) SimulatedInput.ReleaseGamepadButton(pad, padButton);
+            }
             else if (_keysHeld.Remove(key)) _keysReleased.Add(key);
         }
 
         internal static void PressButton(MouseButton button)
         {
-            if (_buttonsHeld.Add(button)) _buttonsPressed.Add(button);
+            if (_buttonsHeld.Add(button))
+            {
+                _buttonsPressed.Add(button);
+                Used(InputDevice.Mouse);
+            }
         }
 
         internal static void ReleaseButton(MouseButton button)
@@ -228,7 +380,13 @@ namespace Vertex.Input
 
         internal static void MoveMouse(Vector2 position)
         {
-            if (_hasMousePosition) _mouseDelta += position - _lastMousePosition;
+            if (_hasMousePosition)
+            {
+                _mouseDelta += position - _lastMousePosition;
+
+                // A real move, not a twitch, counts as using the mouse.
+                if (_mouseDelta.LengthSquared() > 16f) Used(InputDevice.Mouse);
+            }
 
             _lastMousePosition = position;
             _hasMousePosition = true;
@@ -242,10 +400,26 @@ namespace Vertex.Input
             foreach (MouseButton button in _buttonsHeld) _buttonsReleased.Add(button);
             _keysHeld.Clear();
             _buttonsHeld.Clear();
+            Gamepad.LetGoAll();
+        }
+
+        /// <summary>
+        /// While true (the game's window isn't in front), pads are read as let go: GLFW still reads them, and a player
+        /// using their pad in another program shouldn't steer the game.
+        /// </summary>
+        internal static bool InBackground { get; set; }
+
+        /// <summary>At the start of a frame: reads the pads and lets a rebinding in progress take what was pressed.</summary>
+        internal static void Poll()
+        {
+            if (InBackground) Gamepad.LetGoAll();
+            else Gamepad.Poll();
+            InputRebinding.Check();
         }
 
         internal static void EndFrame()
         {
+            Gamepad.EndFrameAll();
             InputAxes.EndFrame();
             _keysPressed.Clear();
             _keysReleased.Clear();
@@ -268,6 +442,10 @@ namespace Vertex.Input
         /// <summary>Forgets everything, as if the game had just started. For tests.</summary>
         internal static void Reset()
         {
+            InputRebinding.Current?.Cancel();
+            Gamepad.Reset();
+            LastDevice = InputDevice.Keyboard;
+            InBackground = false;
             _deferredPresses.Clear();
             EndFrame();
             InputAxes.Restore();
@@ -279,6 +457,14 @@ namespace Vertex.Input
             Muted = false;
             MousePosition = Vector2.Zero;
         }
+    }
+
+    /// <summary>Where input comes from: what <see cref="InputSystem.LastDevice"/> says was used last, and a binding's device.</summary>
+    public enum InputDevice
+    {
+        Keyboard,
+        Mouse,
+        Gamepad
     }
 
     /// <summary>What the mouse pointer looks like, to hint at what clicking will do.</summary>
@@ -307,5 +493,11 @@ namespace Vertex.Input
         string ClipboardText { get; set; }
         void SetCursorLocked(bool locked);
         void SetCursorShape(CursorShape shape) {}
+
+        /// <summary>Moves the system's pointer to a window position.</summary>
+        void SetCursorPosition(Vector2 position) {}
+
+        /// <summary>Where the host's gamepads come from.</summary>
+        IEnumerable<IGamepadSource> GamepadSources => [];
     }
 }

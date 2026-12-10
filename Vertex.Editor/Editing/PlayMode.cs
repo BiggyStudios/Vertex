@@ -177,8 +177,11 @@ namespace Vertex.Editor.Editing
             Vertex.Audio.Sound.StopAll();
             InputSystem.CursorLocked = false;
             InputSystem.Muted = false;
-            // Axes the game defined or changed are the defaults again.
+            // Axes the game defined or changed are the defaults again, and a pad it was shaking stops.
             InputAxes.Restore();
+            InputRebinding.Current?.Cancel();
+            foreach (Gamepad pad in Gamepad.All) pad.StopRumble();
+            Gamepad.RumbleStrength = 1f;
             GameFocused = false;
             Paused = false;
             Fullscreen = false;

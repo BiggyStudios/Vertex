@@ -51,6 +51,7 @@ namespace Vertex
         public void Update(double deltaTime, int width, int height, int windowHeight)
         {
             Time.Advance(deltaTime);
+            InputSystem.Poll();
             Canvas.BeginFrame(width, height, windowHeight);
             Step();
             Canvas.EndFrame();

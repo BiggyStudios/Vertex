@@ -241,6 +241,26 @@ namespace Vertex.Scripting
                 },
                 "An input axis by name (Horizontal, Vertical, Mouse X, Jump, Fire1...): its value, eased from -1 to 1, and whether one of its buttons is held.",
                 "getaxis button horizontal vertical mouse jump fire");
+            Node("Input", "Gamepad Sticks", [In("Player", PortType.Number, 0f, "Which player's pad: 0 for the first. With no pad of theirs, the sticks read 0.")],
+                [Out("Left", PortType.Vector), Out("Right", PortType.Vector), Out("Left Trigger", PortType.Number), Out("Right Trigger", PortType.Number), Out("Connected", PortType.Boolean)],
+                run =>
+                {
+                    Gamepad? pad = Gamepad.ForPlayer((int)run.In<float>("Player"));
+                    run.Out("Left", pad != null ? new Vector3(pad.LeftStick, 0f) : Vector3.Zero);
+                    run.Out("Right", pad != null ? new Vector3(pad.RightStick, 0f) : Vector3.Zero);
+                    run.Out("Left Trigger", pad?.LeftTrigger ?? 0f);
+                    run.Out("Right Trigger", pad?.RightTrigger ?? 0f);
+                    run.Out("Connected", pad != null);
+                },
+                "A player's gamepad: its sticks (x right, y up, each -1 to 1) and triggers (0 to 1). Its buttons are keys: use Key Held or On Key Pressed with Gamepad South and the rest.",
+                "controller joystick pad stick trigger xbox playstation");
+            Node("Actions", "Rumble Gamepad", [FlowIn(), In("Player", PortType.Number, 0f, "Which player's pad: 0 for the first."), In("Heavy", PortType.Number, 0.5f, "The heavy motor, 0 to 1"),
+                    In("Light", PortType.Number, 0.5f, "The light motor, 0 to 1"), In("Seconds", PortType.Number, 0.2f)], [FlowOut()], run =>
+                {
+                    Gamepad.ForPlayer((int)run.In<float>("Player"))?.Rumble(run.In<float>("Heavy"), run.In<float>("Light"), run.In<float>("Seconds"));
+                    run.Continue("Then");
+                },
+                "Shakes a player's gamepad, if it can.", "controller vibrate shake haptics pad");
             Node("Input", "Time", [], [Out("Time", PortType.Number), Out("Delta Time", PortType.Number)], run =>
                 {
                     run.Out("Time", Time.TotalTime);

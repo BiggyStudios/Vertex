@@ -38,8 +38,18 @@ namespace Vertex.Platform
                 InputSystem.MoveMouse(_mouse.Position);
             }
 
+            // Gamepads: Xbox pads through XInput on Windows (it can rumble them), the rest through GLFW.
+            if (OperatingSystem.IsWindows()) _pads.Add(new XInputPads());
+            _pads.Add(new GlfwGamepads(skipXInput: OperatingSystem.IsWindows()));
+            foreach (IGamepadSource pads in _pads) Gamepad.AddSource(pads);
+
             InputSystem.SetPlatform(this);
         }
+
+        private readonly List<IGamepadSource> _pads = new();
+
+        /// <summary>The pads this window reads, let go of (and their rumble stopped) when it closes.</summary>
+        public IEnumerable<IGamepadSource> GamepadSources => _pads;
 
         public string ClipboardText
         {
@@ -57,6 +67,11 @@ namespace Vertex.Platform
             _mouse.Cursor.CursorMode = !locked ? CursorMode.Normal
                 : _mouse.Cursor.IsSupported(CursorMode.Raw) ? CursorMode.Raw
                 : CursorMode.Disabled;
+        }
+
+        public void SetCursorPosition(System.Numerics.Vector2 position)
+        {
+            if (_mouse != null) _mouse.Position = position;
         }
 
         public void SetCursorShape(CursorShape shape)

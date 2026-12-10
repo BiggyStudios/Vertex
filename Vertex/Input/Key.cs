@@ -5,8 +5,9 @@ namespace Vertex.Input
     /// player's layout puts on it, so WASD stays in the same place everywhere. For typed text, use
     /// <see cref="InputSystem.TypedText"/> instead.
     /// <para>
-    /// The mouse's buttons are here too (<see cref="MouseLeft"/> and on), so anything that asks for a key, such as a
-    /// visual script's On Key Pressed, can be given a mouse button instead.
+    /// The mouse's buttons are here too (<see cref="MouseLeft"/> and on), and any gamepad's buttons, triggers and stick
+    /// directions (<see cref="GamepadSouth"/> and on), so anything that asks for a key, such as a visual script's On Key
+    /// Pressed, an input axis or an <see cref="InputAction"/>'s binding, can be given one of those instead.
     /// </para>
     /// </summary>
     public enum Key
@@ -143,7 +144,36 @@ namespace Vertex.Input
         MouseRight = 1001,
         MouseMiddle = 1002,
         MouseBack = 1003,
-        MouseForward = 1004
+        MouseForward = 1004,
+
+        // Any gamepad's buttons, in the order of GamepadButton (named by where they are: South is A on an Xbox pad,
+        // Cross on a PlayStation one). The triggers and stick directions count as held past halfway
+        // (InputSystem.GetKeyValue gives how far).
+        GamepadSouth = 1100,
+        GamepadEast = 1101,
+        GamepadWest = 1102,
+        GamepadNorth = 1103,
+        GamepadLeftShoulder = 1104,
+        GamepadRightShoulder = 1105,
+        GamepadSelect = 1106,
+        GamepadStart = 1107,
+        GamepadHome = 1108,
+        GamepadLeftStickPress = 1109,
+        GamepadRightStickPress = 1110,
+        GamepadDpadUp = 1111,
+        GamepadDpadRight = 1112,
+        GamepadDpadDown = 1113,
+        GamepadDpadLeft = 1114,
+        GamepadLeftTrigger = 1115,
+        GamepadRightTrigger = 1116,
+        GamepadLeftStickUp = 1117,
+        GamepadLeftStickDown = 1118,
+        GamepadLeftStickLeft = 1119,
+        GamepadLeftStickRight = 1120,
+        GamepadRightStickUp = 1121,
+        GamepadRightStickDown = 1122,
+        GamepadRightStickLeft = 1123,
+        GamepadRightStickRight = 1124
     }
 
     public enum MouseButton
