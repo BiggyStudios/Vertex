@@ -23,8 +23,9 @@ Small, self-contained pieces that Unity users reach for in their first week. Gam
   which pad is which.
 - [x] **Input actions and rebinding:** named actions (Jump, Fire) bound to keys, mouse and pads, saved per player, with a
   helper for a rebinding screen, as in Unity's Input System.
-- [ ] **Rumble everywhere:** pads rumble on Windows through XInput (Xbox pads) and on Linux through evdev; still to do:
-  PlayStation and Switch pads on Windows (HID) and every pad on Mac (the GameController framework).
+- [x] **Rumble everywhere:** Xbox pads on Windows through XInput, PlayStation (USB) and Switch pads on Windows through HID,
+  pads on Linux through evdev and on Mac through the GameController framework. PlayStation pads over Bluetooth on Windows
+  don't yet: that needs reading them over HID too, as their rumble report changes what they send.
 - [x] **Gizmos and debug drawing:** `OnDrawGizmos` and `OnDrawGizmosSelected` with wire spheres, boxes, lines and rays in
   the scene view; `Debug.DrawLine` and `DrawRay` while playing and in debug builds.
 - [ ] **Line and trail renderers:** lasers, bullet tracers, ropes and sword trails, with width and colour along the line.

@@ -7,7 +7,7 @@ namespace Vertex.Platform
     /// rumble: found by the USB vendor and product in GLFW's id, opened for writing, given one rumble effect that's
     /// changed and played as the strength changes. Pads whose device can't be written to (or that have no motors) don't rumble.
     /// </summary>
-    internal sealed partial class LinuxRumble : IDisposable
+    internal sealed partial class LinuxRumble : IPadRumble
     {
         private const int ReadWrite = 2, NonBlocking = 0x800;
         private const ushort EvFf = 0x15, FfRumble = 0x50;
@@ -29,14 +29,13 @@ namespace Vertex.Platform
         /// The rumble for a pad with GLFW id <paramref name="guid"/>: the first event device with its vendor and product
         /// that can rumble and isn't already taken by another pad. Null if there's none, or it can't be opened.
         /// </summary>
-        public static LinuxRumble? Find(string guid, IEnumerable<LinuxRumble?> taken)
+        public static LinuxRumble? Find(string guid, IEnumerable<IPadRumble?> taken)
         {
-            // GLFW's Linux ids hold the bus, vendor, product and version as little-endian pairs of hex digits.
-            if (guid.Length < 20 || !TryHex(guid, 8, out ushort vendor) || !TryHex(guid, 16, out ushort product)) return null;
+            if (!RumbleReports.VendorAndProduct(guid, out ushort vendor, out ushort product)) return null;
 
             try
             {
-                var used = taken.Where(rumble => rumble != null).Select(rumble => rumble!._path).ToHashSet();
+                var used = taken.OfType<LinuxRumble>().Select(rumble => rumble._path).ToHashSet();
                 foreach (string path in Directory.GetFiles("/dev/input", "event*").Order())
                 {
                     if (used.Contains(path)) continue;
@@ -53,15 +52,6 @@ namespace Vertex.Platform
             }
 
             return null;
-        }
-
-        private static bool TryHex(string guid, int at, out ushort value)
-        {
-            value = 0;
-            if (!byte.TryParse(guid.AsSpan(at, 2), System.Globalization.NumberStyles.HexNumber, null, out byte low)) return false;
-            if (!byte.TryParse(guid.AsSpan(at + 2, 2), System.Globalization.NumberStyles.HexNumber, null, out byte high)) return false;
-            value = (ushort)(low | high << 8);
-            return true;
         }
 
         private static unsafe bool Matches(int file, ushort vendor, ushort product)
