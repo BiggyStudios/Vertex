@@ -128,7 +128,7 @@ namespace Vertex.UI
         /// Long text scrolls to keep the cursor in view. Without <paramref name="caret"/>, for a box that isn't being
         /// typed in, the cursor is hidden.
         /// </summary>
-        public void Draw(Font font, Vector2 position, float width, float size, Color color, bool caret = true)
+        public void Draw(Font font, Vector2 position, float width, float size, Color color, bool caret = true, Color? caretColor = null, float caretWidth = 1.5f, float caretHeight = 0f)
         {
             string text = PasswordChar is char mask ? new string(mask, _text.Length) : _text.ToString();
             float lineHeight = Canvas.LineHeight(font, size);
@@ -156,7 +156,7 @@ namespace Vertex.UI
             // Solid while typing or moving, blinking once idle.
             if (caret && (Time.TotalTime - _caretMoved) % 1f < 0.5f)
             {
-                Canvas.DrawRect(new Vector2(position.X + Width(_scroll, _caret), position.Y + 2f), new Vector2(1.5f, lineHeight - 4f), color);
+                Canvas.DrawRect(new Vector2(position.X + Width(_scroll, _caret), position.Y + 2f), new Vector2(caretWidth, caretHeight > 0f ? caretHeight : lineHeight - 4f), caretColor ?? color);
             }
         }
 

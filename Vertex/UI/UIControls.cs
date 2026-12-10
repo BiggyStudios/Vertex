@@ -408,6 +408,21 @@ namespace Vertex.UI
         [Range(0f, 64f)]
         public float CornerRadius { get; set; } = 6f;
 
+        [Tooltip("A line round it while it isn't being typed in: see-through (the default) for one only with the mouse over it")]
+        public Color OutlineColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("How far in from its left edge the words start, in UI units")]
+        public float TextPadding { get; set; } = 10f;
+
+        [Tooltip("The blinking caret's colour while it's typed in: see-through (the default) for the text's")]
+        public Color CaretColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("How wide the caret is, in UI units")]
+        public float CaretWidth { get; set; } = 1.5f;
+
+        [Tooltip("How tall the caret is, in UI units: 0 sets it by the text's size")]
+        public float CaretHeight { get; set; }
+
         /// <summary>Whether it can be typed in. One that can't is drawn faded.</summary>
         public bool Interactable { get; set; } = true;
 
@@ -453,10 +468,11 @@ namespace Vertex.UI
             Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
             Canvas.DrawRect(position, size, Shown(BackgroundColor), CornerRadius);
             if (IsFocused) Canvas.DrawRectOutline(position, size, FocusColor, 1.5f, CornerRadius);
+            else if (OutlineColor.A > 0f) Canvas.DrawRectOutline(position, size, Shown(OutlineColor), 1f, CornerRadius);
             else if (hovered && Interactable) Canvas.DrawRectOutline(position, size, new Color(1f, 1f, 1f, 0.25f), 1f, CornerRadius);
 
             Font font = Font ?? UI.Font.Default;
-            const float padding = 10f;
+            float padding = TextPadding;
             float width = MathF.Max(size.X - padding * 2f, 0f);
             var at = new Vector2(position.X + padding, position.Y + (size.Y - Canvas.LineHeight(font, FontSize)) * 0.5f);
 
@@ -469,7 +485,7 @@ namespace Vertex.UI
             {
                 _field.PasswordChar = Password ? '•' : null;
                 if (!IsFocused && _field.Text != _text) _field.SetText(_text);
-                _field.Draw(font, at, width, FontSize, Shown(TextColor), caret: IsFocused);
+                _field.Draw(font, at, width, FontSize, Shown(TextColor), caret: IsFocused, CaretColor.A > 0f ? CaretColor : null, CaretWidth, CaretHeight);
             }
 
             Canvas.PopClip();
