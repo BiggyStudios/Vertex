@@ -205,6 +205,62 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_click_handler_that_throws_is_logged_and_the_game_carries_on()
+        {
+            GameObject button = Piece("Button", new Vector2(300f, 46f));
+            UIClickable clickable = button.AddComponent<UIClickable>();
+            clickable.ClickOnPress = true;
+            int clicks = 0;
+            clickable.Clicked += () =>
+            {
+                clicks++;
+                if (clicks == 1) throw new InvalidOperationException("a bug in the game's handler");
+            };
+
+            GameLoop loop = Start();
+            var errors = new List<string>();
+            void Heard(LogEntry entry)
+            {
+                if (entry.Level == LogLevel.Error) errors.Add(entry.Message);
+            }
+
+            Log.Written += Heard;
+            try
+            {
+                Click(loop, new Vector2(640f, 360f));
+                Click(loop, new Vector2(640f, 360f));
+            }
+            finally
+            {
+                Log.Written -= Heard;
+            }
+
+            Assert.Equal(2, clicks);
+            Assert.Contains(errors, e => e.Contains("a bug in the game's handler"));
+        }
+
+        [Fact]
+        public void A_clickable_that_only_shows_while_the_mouse_is_over_it_can_still_be_pointed_at_and_clicked()
+        {
+            // A row that's see-through till the mouse comes over it (its own transition fades it to nothing).
+            GameObject row = Piece("Row", new Vector2(300f, 30f));
+            row.AddComponent<UIPanel>().Color = new Color(1f, 1f, 1f, 0.2f);
+            UIClickable clickable = row.AddComponent<UIClickable>();
+            clickable.ClickOnPress = true;
+            row.AddComponent<UITransition>().IdleAlpha = 0f;
+            int clicks = 0;
+            clickable.Clicked += () => clicks++;
+
+            GameLoop loop = Start();
+            InputSystem.MoveMouse(new Vector2(640f, 360f));
+            RunFrames(loop, 10);
+            Assert.True(clickable.Hovered);
+            Assert.True(clickable.Hover > 0.5f);
+            Click(loop, new Vector2(640f, 360f));
+            Assert.Equal(1, clicks);
+        }
+
+        [Fact]
         public void A_list_copies_its_template_for_each_item_and_keeps_the_copies_for_next_time()
         {
             GameObject column = Piece("Rows", new Vector2(200f, 400f));

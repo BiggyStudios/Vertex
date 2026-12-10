@@ -48,6 +48,7 @@ Released 2026-12-03.
 
 ### Fixed
 
+- **UI that shows on hover can be clicked:** a piece faded out by its own `UITransition` (`IdleAlpha` 0, a row that lights up under the mouse) was left out of the layout altogether, so the mouse could never come over it to fade it in, and its clicks never happened. It stays there to be pointed at now. And a click handler or a game's own UI piece that throws is logged (once) instead of closing the game.
 - With three or more players on Steam, someone joining sometimes never saw one of the others (or wasn't seen by them) till they left and came back: what an earlier player sent the newcomer could arrive before the host's word that the newcomer was in, and was thrown away. It's now kept and handed over once they're in.
 - Accepting a Steam invite while the game was running crashed it: the game left its room for the friend's from inside Steam's own callback, which shut Steam down under it. The invite is now passed on (`NetworkManager.JoinRequested`) once Steam's callbacks are done.
 - The way a navigation agent takes round a corner is pulled tight whichever side the corner is on (before, a corner lined up with the next stretch could send it the long way round).

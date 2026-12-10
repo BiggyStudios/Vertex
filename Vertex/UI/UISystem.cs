@@ -166,25 +166,29 @@ namespace Vertex.UI
                 // Pressing anywhere but the text box being typed in lets it go.
                 if (hovered != _focused) _focused = null;
                 _pressed = hovered;
-                if (hovered != null) hovered.Press(hoveredElement.ToLocal(mouse), hoveredElement.Rect.ScreenPosition, hoveredElement.Rect.ScreenSize);
+                if (hovered is { } target) Guarded(target, "Press", () => target.Press(hoveredElement.ToLocal(mouse), hoveredElement.Rect.ScreenPosition, hoveredElement.Rect.ScreenSize));
             }
 
-            if (canPoint && RightClickDown()) hovered?.RightPress();
+            if (canPoint && RightClickDown() && hovered is { } rightTarget) Guarded(rightTarget, "RightPress", rightTarget.RightPress);
 
             if (_pressed != null && ClickHeld())
             {
                 if (_pressed.GameObject.IsDestroyed) _pressed = null;
-                else if (ElementOf(_pressed) is { } element) _pressed.Drag(element.ToLocal(mouse), element.Rect.ScreenPosition, element.Rect.ScreenSize);
+                else if (ElementOf(_pressed) is { } element && _pressed is { } dragged) Guarded(dragged, "Drag", () => dragged.Drag(element.ToLocal(mouse), element.Rect.ScreenPosition, element.Rect.ScreenSize));
             }
 
             if (!ClickHeld())
             {
                 UIGraphic? released = _pressed;
                 _pressed = null;
-                released?.Release(released == hovered && ClickUp());
+                if (released != null)
+                {
+                    bool over = released == hovered && ClickUp();
+                    Guarded(released, "Release", () => released.Release(over));
+                }
             }
 
-            if (interactive) FocusedInput?.Type();
+            if (interactive && FocusedInput is { } typing) Guarded(typing, "Type", typing.Type);
 
             foreach (Element element in _elements)
             {
@@ -199,7 +203,14 @@ namespace Vertex.UI
                 {
                     if (component is not UIGraphic { Enabled: true } graphic) continue;
                     bool over = graphic == hovered;
-                    graphic.Draw(element.Rect.ScreenPosition, element.Rect.ScreenSize, over, graphic == _pressed && (over || graphic is UISlider));
+                    try
+                    {
+                        graphic.Draw(element.Rect.ScreenPosition, element.Rect.ScreenSize, over, graphic == _pressed && (over || graphic is UISlider));
+                    }
+                    catch (Exception exception)
+                    {
+                        Failed(graphic, "Draw", exception);
+                    }
                 }
 
                 if (tinted) Canvas.PopTint();
@@ -207,6 +218,27 @@ namespace Vertex.UI
                 if (scaled) Canvas.PopScale();
                 if (clipped) Canvas.PopClip();
             }
+        }
+
+        // Game code runs from here (click handlers, a game's own pieces drawing themselves): one that throws is logged (once
+        // for the same problem), and the rest of the UI, and the game, carry on.
+        private static readonly HashSet<string> _failures = new();
+
+        private static void Guarded(UIGraphic graphic, string what, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                Failed(graphic, what, exception);
+            }
+        }
+
+        private static void Failed(UIGraphic graphic, string what, Exception exception)
+        {
+            if (_failures.Add(graphic.GetType().FullName + "." + what + ": " + exception.Message)) Log.Error($"{graphic.GetType().Name}.{what} on {graphic.GameObject?.Name} failed: {exception.Message}", exception);
         }
 
         private static Element? ElementOf(UIGraphic graphic)
@@ -329,6 +361,7 @@ namespace Vertex.UI
 
                 // Its own fading, shading and scaling, and what the mouse over a clickable above it does to it.
                 float scale = MathF.Max(rect.Scale, 0f), alpha = 1f;
+                bool hoverFaded = false;
                 Color tint = inherited.Tint;
                 float tintAmount = inherited.TintAmount;
                 if (gameObject.GetComponent<UITransition>() is { Enabled: true } transition)
@@ -338,6 +371,7 @@ namespace Vertex.UI
                     rect.Place(rect.ScreenPosition + transition.HoverOffset * hover - grow * rect.Pivot, rect.ScreenSize + grow);
                     scale *= 1f + (transition.HoverScale - 1f) * hover;
                     alpha *= transition.IdleAlpha + (transition.HoverAlpha - transition.IdleAlpha) * hover;
+                    hoverFaded = alpha <= 0.001f;
                     if (transition.HoverTintAmount > 0f && hover > 0f)
                     {
                         // Shaded on top of any shading from above, as Canvas.PushTint would.
@@ -354,10 +388,12 @@ namespace Vertex.UI
                 if (gameObject.GetComponent<UIGroup>() is { Enabled: true } group)
                 {
                     alpha *= Math.Clamp(group.Alpha, 0f, 1f);
+                    if (group.Alpha <= 0.001f) hoverFaded = false;
                     interactable &= group.Interactable;
                 }
 
-                if (alpha <= 0.001f) return;
+                // Gone with nothing to draw, unless only a hover has faded it out: then the mouse must still find it to fade it in.
+                if (alpha <= 0.001f && !hoverFaded) return;
 
                 if (scale != 1f)
                 {
