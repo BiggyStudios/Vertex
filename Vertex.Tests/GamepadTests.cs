@@ -1,6 +1,7 @@
 using System.Numerics;
 
 using Vertex.Input;
+using Vertex.UI;
 
 namespace Vertex.Tests
 {
@@ -300,6 +301,38 @@ namespace Vertex.Tests
             InputSystem.CursorLocked = true;
             InputSystem.MoveCursorTo(new Vector2(10f, 10f));
             Assert.Equal(new Vector2(300f, 200f), InputSystem.MousePosition);
+        }
+
+        [Fact]
+        public void Every_pad_control_key_and_mouse_button_has_an_icon_on_every_kind_of_pad()
+        {
+            Key[] keys = [.. Enumerable.Range((int)Key.GamepadSouth, Gamepad.ButtonCount).Select(i => (Key)i), Key.MouseLeft, Key.MouseRight, Key.MouseMiddle, Key.MouseBack, Key.F, Key.Space, Key.ShiftLeft];
+            foreach (GamepadKind kind in Enum.GetValues<GamepadKind>())
+            {
+                foreach (Key key in keys)
+                {
+                    Canvas.BeginFrame(1280, 720, 720);
+                    float width = GamepadIcons.Draw(key, kind, new Vector2(10f, 10f), 30f, Color.White, new Color(0f, 0f, 0f, 0.5f));
+                    Canvas.EndFrame();
+                    Assert.Equal(GamepadIcons.Width(key, kind, 30f), width);
+                    Assert.True(width >= 20f, $"{key} on a {kind} pad is {width} wide");
+                    Assert.True(Canvas.ReadyQuads.Count >= 2, $"{key} on a {kind} pad drew {Canvas.ReadyQuads.Count} pieces");
+                }
+            }
+
+            // A long key's cap grows to fit its name; bumpers are wider than face buttons.
+            Assert.True(GamepadIcons.Width(Key.ShiftLeft, GamepadKind.Other, 30f) > GamepadIcons.Width(Key.F, GamepadKind.Other, 30f));
+            Assert.True(GamepadIcons.Width(Key.GamepadLeftShoulder, GamepadKind.Xbox, 30f) > GamepadIcons.Width(Key.GamepadSouth, GamepadKind.Xbox, 30f));
+
+            // An action shows its keys on the device in use: WASD as four caps, the stick as one.
+            var move = new InputAction("Move", InputActionType.Vector).BindKeys(Key.W, Key.S, Key.A, Key.D).BindStick();
+            Assert.Equal(4f * 30f + 3f * 30f * 0.18f, GamepadIcons.ActionWidth(move, 30f), 0.01f);
+            Gamepad pad = SimulatedInput.ConnectGamepad();
+            SimulatedInput.PressGamepadButton(pad, GamepadButton.South);
+            Assert.Equal(30f, GamepadIcons.ActionWidth(move, 30f));
+            Canvas.BeginFrame(1280, 720, 720);
+            Assert.Equal(30f, GamepadIcons.DrawAction(move, Vector2.Zero, 30f, Color.White));
+            Canvas.EndFrame();
         }
 
         private sealed class SeeKey(Key key, Action<bool> seen) : Game
