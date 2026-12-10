@@ -241,6 +241,7 @@ namespace Vertex.Tests
             UIWorldAnchor anchor = marker.AddComponent<UIWorldAnchor>();
             anchor.WorldPosition = new Vector3(0f, 0f, 10f);
             anchor.KeepOnScreen = true;
+            anchor.ScreenMargin = 40f;
 
             GameLoop loop = Start();
             UIRect rect = marker.GetComponent<UIRect>()!;
@@ -258,6 +259,7 @@ namespace Vertex.Tests
 
             // Without keeping on the screen, behind it's hidden: not laid out or drawn.
             anchor.KeepOnScreen = false;
+            anchor.ScreenMargin = 0f;
             RunFrames(loop, 1);
             Assert.False(anchor.Showing);
             Assert.DoesNotContain(UISystem.Elements, element => element.GameObject == marker);
@@ -353,13 +355,47 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_full_width_slider_reaches_its_ends_and_a_switch_flips_when_clicked()
+        {
+            // 400 wide in the middle: from x = 440 to 840, the knob's middle reaching both ends.
+            GameObject piece = Piece("Volume", new Vector2(400f, 22f));
+            UISlider slider = piece.AddComponent<UISlider>();
+            slider.FullWidthTrack = true;
+            slider.TrackHeight = 6f;
+            slider.KnobRadius = 7f;
+            slider.KnobHoverGrow = 2f;
+            GameObject row = Piece("Fullscreen", new Vector2(300f, 26f));
+            row.GetComponent<UIRect>()!.Position = new Vector2(0f, 100f);
+            UIToggle toggle = row.AddComponent<UIToggle>();
+            toggle.Look = ToggleLook.Switch;
+            toggle.Label = "";
+
+            GameLoop loop = Start();
+            Click(loop, new Vector2(440f + 300f, 360f));
+            Assert.Equal(0.75f, slider.Value, 0.01f);
+            Click(loop, new Vector2(839.8f, 360f));
+            Assert.Equal(1f, slider.Value, 0.01f);
+
+            Click(loop, new Vector2(640f, 460f));
+            Assert.True(toggle.IsOn);
+            RunFrames(loop, 30);
+
+            // The switch: its pill and knob, the knob over at the right end once it's on.
+            Canvas.BeginFrame(1280, 720);
+            toggle.Draw(Vector2.Zero, new Vector2(300f, 26f), hovered: false, pressed: false);
+            Canvas.EndFrame();
+            Assert.Equal(2, Canvas.ReadyQuads.Count);
+            Assert.True(Canvas.ReadyQuads[1].TopLeft.Position.X > 270f);
+        }
+
+        [Fact]
         public void Text_measures_itself_and_cuts_a_long_line_short()
         {
             var text = new UIText { Text = "One line", FontSize = 20f, Wrap = false };
-            Assert.Equal(Canvas.MeasureText(Font.Default, "One line", 20f), text.PreferredSize());
+            Assert.Equal(Canvas.MeasureText(Font.Default, "One line", 20f), text.Measure());
 
             text.Text = "One\nTwo lines";
-            Assert.Equal(Canvas.LineHeight(Font.Default, 20f) * 2f, text.PreferredSize().Y, 0.01f);
+            Assert.Equal(Canvas.LineHeight(Font.Default, 20f) * 2f, text.Measure().Y, 0.01f);
 
             string cut = UIText.Shortened(Font.Default, "A long line of words that won't fit", 20f, 120f);
             Assert.EndsWith("…", cut);

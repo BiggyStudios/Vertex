@@ -34,9 +34,8 @@ namespace Vertex.UI
         [Tooltip("Off the screen or behind, it sits at the screen's edge the way to turn, rather than hiding")]
         public bool KeepOnScreen { get; set; }
 
-        [Tooltip("How far inside the screen's edges the point must be to count as on it, in UI units")]
-        [ShowWhen(nameof(KeepOnScreen), true)]
-        public float ScreenMargin { get; set; } = 40f;
+        [Tooltip("How far inside the screen's edges the point must be to count as on it, in UI units: nearer the edge it's hidden, or at the edge. 0 shows it wherever the point is in front of the camera")]
+        public float ScreenMargin { get; set; }
 
         [Tooltip("How far in from the screen's edges it sits when the point's off it, in UI units")]
         [ShowWhen(nameof(KeepOnScreen), true)]
@@ -58,10 +57,12 @@ namespace Vertex.UI
         public Vector3 Point => (Target is { IsDestroyed: false } target ? target.Transform.WorldPosition : WorldPosition) + Offset;
 
         /// <summary>
-        /// Works out where on the screen (<paramref name="screen"/> UI units big) its pivot goes, or null if it's hidden
-        /// this frame.
+        /// Works out where on the screen (<paramref name="screen"/> UI units big, see <see cref="UISystem.ScreenSize"/>) its pivot
+        /// goes now, or null if it's hidden, and sets <see cref="Showing"/>, <see cref="AtEdge"/>, <see cref="EdgeDirection"/> and
+        /// <see cref="Distance"/>. It's laid out this way each frame; code can call it first to set up what it shows (an arrow at
+        /// the edge, a marker over the point).
         /// </summary>
-        internal Vector2? Place(Vector2 screen)
+        public Vector2? Locate(Vector2 screen)
         {
             Showing = false;
             AtEdge = false;
@@ -75,20 +76,22 @@ namespace Vertex.UI
             Vector3 local = Vector3.Transform(point - eye, Quaternion.Inverse(camera.Transform.WorldRotation));
             Vector2? onScreen = camera.WorldToScreen(point, screen);
 
-            if (!KeepOnScreen)
+            if (!KeepOnScreen && ScreenMargin <= 0f)
             {
                 if (onScreen is not { } seen || HideWithin > 0f && Distance < HideWithin) return null;
                 Showing = true;
                 return seen + ScreenOffset;
             }
 
-            float margin = ScreenMargin;
+            float margin = MathF.Max(ScreenMargin, 0f);
             if (local.Z > 0.1f && onScreen is { } at && at.X > margin && at.Y > margin && at.X < screen.X - margin && at.Y < screen.Y - margin)
             {
                 if (HideWithin > 0f && Distance < HideWithin) return null;
                 Showing = true;
                 return at + ScreenOffset;
             }
+
+            if (!KeepOnScreen) return null;
 
             // Off the screen (or behind): round the edge, the way to turn.
             var direction = new Vector2(local.X, -local.Y);
@@ -154,6 +157,9 @@ namespace Vertex.UI
         [Range(1f, 16f)]
         public float ScrollbarWidth { get; set; } = 4f;
 
+        [Tooltip("How far in from the right edge the bar is, in UI units: less than 0 puts it outside")]
+        public float ScrollbarInset { get; set; }
+
         /// <summary>How tall what's in it is, in UI units, as last laid out.</summary>
         public float ContentHeight { get; internal set; }
 
@@ -187,7 +193,7 @@ namespace Vertex.UI
             float share = Math.Clamp(size.Y / ContentHeight, 0.08f, 1f);
             float bar = size.Y * share;
             float y = position.Y + (size.Y - bar) * (Shown / MaxScroll);
-            Canvas.DrawRect(new Vector2(position.X + size.X - ScrollbarWidth, y), new Vector2(ScrollbarWidth, bar), ScrollbarColor, ScrollbarWidth * 0.5f);
+            Canvas.DrawRect(new Vector2(position.X + size.X - ScrollbarWidth - ScrollbarInset, y), new Vector2(ScrollbarWidth, bar), ScrollbarColor, ScrollbarWidth * 0.5f);
         }
     }
 

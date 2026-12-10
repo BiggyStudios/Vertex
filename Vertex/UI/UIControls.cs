@@ -4,6 +4,16 @@ using Vertex.Input;
 
 namespace Vertex.UI
 {
+    /// <summary>How a <see cref="UIToggle"/> looks.</summary>
+    public enum ToggleLook
+    {
+        /// <summary>A box that's ticked, with the label after it.</summary>
+        Box,
+
+        /// <summary>A switch at the right end, its knob sliding across as it goes on, with the label at the left.</summary>
+        Switch
+    }
+
     /// <summary>
     /// A box to tick, with a label beside it: a setting that's on or off. Clicking it (the box or the label) switches it.
     /// Code hears through <see cref="Changed"/>, visual scripts on its object through On Value Changed.
@@ -37,6 +47,25 @@ namespace Vertex.UI
         public Color BoxColor { get; set; } = new(0.2f, 0.22f, 0.26f, 0.95f);
         public Color CheckColor { get; set; } = new(0.35f, 0.6f, 1f, 1f);
 
+        [Tooltip("A box to tick, or a switch that slides")]
+        public ToggleLook Look { get; set; } = ToggleLook.Box;
+
+        [Tooltip("The switch's size, in UI units")]
+        [ShowWhen(nameof(Look), ToggleLook.Switch)]
+        public Vector2 SwitchSize { get; set; } = new(44f, 22f);
+
+        [Tooltip("The switch's colour when it's off (it shades to Check Color as it goes on)")]
+        [ShowWhen(nameof(Look), ToggleLook.Switch)]
+        public Color OffColor { get; set; } = new(1f, 1f, 1f, 0.15f);
+
+        [Tooltip("The switch's knob")]
+        [ShowWhen(nameof(Look), ToggleLook.Switch)]
+        public Color KnobColor { get; set; } = Color.White;
+
+        [Tooltip("How quickly it eases on and off")]
+        [Range(1f, 60f)]
+        public float Speed { get; set; } = 20f;
+
         /// <summary>Whether it can be clicked. One that can't is drawn faded.</summary>
         public bool Interactable { get; set; } = true;
 
@@ -55,7 +84,13 @@ namespace Vertex.UI
 
         protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
-            _shown += ((_isOn ? 1f : 0f) - _shown) * (1f - MathF.Exp(-20f * Time.DeltaTime));
+            if (Look == ToggleLook.Switch)
+            {
+                DrawSwitch(position, size);
+                return;
+            }
+
+            _shown += ((_isOn ? 1f : 0f) - _shown) * (1f - MathF.Exp(-Speed * Time.DeltaTime));
 
             float box = MathF.Min(size.Y, 28f);
             var at = new Vector2(position.X, position.Y + (size.Y - box) * 0.5f);
@@ -80,6 +115,22 @@ namespace Vertex.UI
             var labelAt = new Vector2(position.X + box + 10f, position.Y);
             UIText.DrawText(Font ?? UI.Font.Default, Label, FontSize, label, TextAlign.Left, TextVerticalAlign.Middle, wrap: false, shadow: false,
                 labelAt, new Vector2(MathF.Max(size.X - box - 10f, 0f), size.Y));
+        }
+
+        // The switch at the right end, its knob sliding over as it eases on, in real time so it moves while paused.
+        private void DrawSwitch(Vector2 position, Vector2 size)
+        {
+            _shown += ((_isOn ? 1f : 0f) - _shown) * MathF.Min(Time.UnscaledDeltaTime * Speed, 1f);
+            Vector2 pill = Vector2.Min(SwitchSize, size);
+            var at = new Vector2(position.X + size.X - pill.X, position.Y + (size.Y - pill.Y) * 0.5f);
+            Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
+            Canvas.DrawRect(at, pill, Shown(Color.Lerp(OffColor, CheckColor, _shown)), pill.Y * 0.5f);
+            float knob = MathF.Max(pill.Y * 0.5f - 3f, 1f);
+            Canvas.DrawCircle(at + new Vector2(pill.Y * 0.5f + (pill.X - pill.Y) * _shown, pill.Y * 0.5f), knob, Shown(KnobColor));
+
+            if (Label.Length == 0) return;
+            UIText.DrawText(Font ?? UI.Font.Default, Label, FontSize, Shown(LabelColor), TextAlign.Left, TextVerticalAlign.Middle, wrap: false, shadow: false,
+                position, new Vector2(MathF.Max(size.X - pill.X - 10f, 0f), size.Y));
         }
     }
 
@@ -119,6 +170,36 @@ namespace Vertex.UI
         public Color FillColor { get; set; } = new(0.35f, 0.6f, 1f, 1f);
         public Color KnobColor { get; set; } = Color.White;
 
+        [Header("Look")]
+        [Tooltip("The track runs the whole width, the knob's middle reaching each end, rather than the knob staying inside it")]
+        public bool FullWidthTrack { get; set; }
+
+        [Tooltip("How thick the track is, in UI units: 0 sets it by the slider's height")]
+        public float TrackHeight { get; set; }
+
+        [Tooltip("How big the knob is, in UI units from its middle: 0 sets it by the slider's height")]
+        public float KnobRadius { get; set; }
+
+        [Tooltip("How much bigger the knob gets with the mouse over it or dragging it, in UI units")]
+        public float KnobHoverGrow { get; set; }
+
+        [Tooltip("The colour the knob shades to with the mouse over it or dragging it: see-through (the default) for none")]
+        public Color KnobHoverColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("A soft shadow under the knob, a little bigger than it: see-through (the default) for none")]
+        public Color KnobShadowColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("How far the knob's shadow sits under it, in UI units")]
+        public Vector2 KnobShadowOffset { get; set; } = new(0f, 1.5f);
+
+        [Tooltip("How quickly the knob's hover eases in and out")]
+        [Range(1f, 60f)]
+        public float HoverSpeed { get; set; } = 16f;
+
+        // The mouse's hover, eased in real time, and whether it's being dragged.
+        private float _hover;
+        private bool _dragging;
+
         /// <summary>Whether it can be dragged. One that can't is drawn faded.</summary>
         public bool Interactable { get; set; } = true;
 
@@ -137,20 +218,41 @@ namespace Vertex.UI
 
         protected internal override bool TakesMouse => Interactable;
 
-        protected internal override void Press(Vector2 mouse, Vector2 position, Vector2 size) => Drag(mouse, position, size);
+        protected internal override void Press(Vector2 mouse, Vector2 position, Vector2 size)
+        {
+            _dragging = true;
+            Drag(mouse, position, size);
+        }
+
+        protected internal override void Release(bool over) => _dragging = false;
 
         protected internal override void Drag(Vector2 mouse, Vector2 position, Vector2 size)
         {
-            float knob = KnobSize(size);
-            float travel = MathF.Max(size.X - knob, 1f);
-            float fraction = Math.Clamp((mouse.X - position.X - knob * 0.5f) / travel, 0f, 1f);
+            (float start, float travel) = Travel(position, size);
+            float fraction = Math.Clamp((mouse.X - start) / MathF.Max(travel, 1f), 0f, 1f);
             Value = Min + (Max - Min) * fraction;
         }
 
-        private static float KnobSize(Vector2 size) => MathF.Min(size.Y, 24f);
+        private float KnobSize(Vector2 size) => KnobRadius > 0f ? KnobRadius * 2f : MathF.Min(size.Y, 24f);
+
+        // Where the knob's middle runs, across the screen: from Start, Travel along.
+        private (float Start, float Travel) Travel(Vector2 position, Vector2 size)
+        {
+            if (FullWidthTrack) return (position.X, size.X);
+            float knob = KnobSize(size);
+            return (position.X + knob * 0.5f, MathF.Max(size.X - knob, 0f));
+        }
+
+        private bool Styled => FullWidthTrack || TrackHeight > 0f || KnobRadius > 0f || KnobHoverGrow != 0f || KnobShadowColor.A > 0f || KnobHoverColor.A > 0f;
 
         protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
+            if (Styled)
+            {
+                DrawStyled(position, size, hovered, pressed);
+                return;
+            }
+
             float knob = KnobSize(size);
             float trackHeight = MathF.Max(knob * 0.25f, 3f);
             float y = position.Y + (size.Y - trackHeight) * 0.5f;
@@ -163,6 +265,29 @@ namespace Vertex.UI
 
             float grow = Interactable && (hovered || pressed) ? 1.1f : 1f;
             Canvas.DrawCircle(new Vector2(knobX + knob * 0.5f, position.Y + size.Y * 0.5f), knob * 0.5f * grow, Shown(KnobColor));
+        }
+
+        // With the look's settings: a track and fill as thick as asked, and a knob that grows and shades as the mouse comes.
+        private void DrawStyled(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        {
+            if (!pressed) _dragging = false;
+            _hover += ((Interactable && (hovered || _dragging) ? 1f : 0f) - _hover) * MathF.Min(Time.UnscaledDeltaTime * HoverSpeed, 1f);
+
+            float knob = KnobSize(size) * 0.5f;
+            float trackHeight = TrackHeight > 0f ? TrackHeight : MathF.Max(knob * 0.5f, 3f);
+            (float start, float travel) = Travel(position, size);
+            float y = position.Y + (size.Y - trackHeight) * 0.5f;
+            float knobX = start + travel * Fraction;
+
+            Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
+            Canvas.DrawRect(new Vector2(start, y), new Vector2(travel, trackHeight), Shown(TrackColor), trackHeight * 0.5f);
+            Canvas.DrawRect(new Vector2(start, y), new Vector2(knobX - start, trackHeight), Shown(FillColor), trackHeight * 0.5f);
+
+            var middle = new Vector2(knobX, y + trackHeight * 0.5f);
+            float radius = knob + KnobHoverGrow * _hover;
+            if (KnobShadowColor.A > 0f) Canvas.DrawCircle(middle + KnobShadowOffset, radius + 1f, Shown(KnobShadowColor));
+            Color color = KnobHoverColor.A > 0f ? Color.Lerp(KnobColor, KnobHoverColor, _hover) : KnobColor;
+            Canvas.DrawCircle(middle, radius, Shown(color));
         }
     }
 

@@ -214,6 +214,13 @@ namespace Vertex.UI
             _tintAmount = total;
         }
 
+        /// <summary>Draws without any shading pushed until <see cref="PopTint"/>: words' shadows stay dark under words that light up.</summary>
+        internal static void PushNoTint()
+        {
+            _tints.Push((_tint, _tintAmount));
+            _tintAmount = 0f;
+        }
+
         /// <summary>Undoes the last <see cref="PushTint"/>.</summary>
         public static void PopTint()
         {

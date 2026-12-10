@@ -264,12 +264,23 @@ namespace Vertex.UI
             if (gameObject.GetComponent<UIContentFit>() is not { Enabled: true } fit || gameObject.GetComponent<UIRect>() is not { } rect) return;
             Vector2 preferred;
             if (gameObject.GetComponent<UILayoutGroup>() is { Enabled: true } group) preferred = group.PreferredSize(LaidOutChildren(gameObject));
-            else if (gameObject.GetComponent<UIText>() is { Enabled: true } text)
+            else
             {
+                // The first graphic on it that has a size of its own: words, or a piece the game made.
                 float width = fit.FitWidth ? float.PositiveInfinity : rect.AnchorMin.X != rect.AnchorMax.X && rect.ScreenSize.X > 0f ? rect.ScreenSize.X : rect.Size.X;
-                preferred = text.PreferredSize(width);
+                Vector2? wanted = null;
+                foreach (Component component in gameObject.Components)
+                {
+                    if (component is UIGraphic { Enabled: true } graphic && graphic.PreferredSize(width) is { } own)
+                    {
+                        wanted = own;
+                        break;
+                    }
+                }
+
+                if (wanted is not { } found) return;
+                preferred = found;
             }
-            else return;
 
             preferred = Vector2.Max(preferred + fit.Extra, fit.MinSize);
             Vector2 size = rect.Size;
@@ -302,7 +313,7 @@ namespace Vertex.UI
                 if (gameObject.GetComponent<UIWorldAnchor>() is { Enabled: true } anchor)
                 {
                     // Over its point in the world (the screen's units, taking the canvas's scale off), or hidden.
-                    if (anchor.Place(ScreenSize) is not { } point) return;
+                    if (anchor.Locate(ScreenSize) is not { } point) return;
                     Vector2 size = Vector2.Max(rect.Size, Vector2.Zero);
                     rect.Place((point - inherited.Offset) / inherited.Scale - size * rect.Pivot, size);
                 }

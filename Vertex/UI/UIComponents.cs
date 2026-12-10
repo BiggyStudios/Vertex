@@ -128,6 +128,12 @@ namespace Vertex.UI
         /// <summary>The right mouse button went down on it (or a key standing in for it, see <see cref="UISystem.RightClickKeys"/>).</summary>
         protected internal virtual void RightPress() {}
 
+        /// <summary>
+        /// How big it wants to be, in UI units, given <paramref name="width"/> to fit in (infinite when its width is free), for a
+        /// <see cref="UIContentFit"/> on its object to size it to; null if it has no size of its own.
+        /// </summary>
+        protected internal virtual Vector2? PreferredSize(float width) => null;
+
         /// <summary>Starts the visual scripts' <paramref name="name"/> event nodes on this object: On Clicked, On Value Changed.</summary>
         private protected void TellScripts(string name, params (string Port, object? Value)[] outputs)
         {
@@ -215,7 +221,8 @@ namespace Vertex.UI
                     Canvas.DrawGradient(position, size, Color, TopRightColor, BottomRightColor, BottomLeftColor, CornerRadius);
                     break;
                 default:
-                    Canvas.DrawRect(position, size, Color, CornerRadius);
+                    // A see-through fill isn't drawn at all, so shading it (a hover) can't make it show: an outline on its own.
+                    if (Color.A > 0f) Canvas.DrawRect(position, size, Color, CornerRadius);
                     break;
             }
 
@@ -564,7 +571,9 @@ namespace Vertex.UI
                 // Its shadow is the text again, under it and moved down and right a little.
                 Vector2 offset = ShadowOffset != Vector2.Zero ? ShadowOffset : new Vector2(MathF.Max(1f, fontSize * Canvas.Scale / 16f) / Canvas.Scale);
                 var shadow = new Color(ShadowColor.R, ShadowColor.G, ShadowColor.B, ShadowColor.A * Color.A);
+                Canvas.PushNoTint();
                 DrawText(font, text, fontSize, shadow, Align, VerticalAlign, Wrap, false, position + offset, size, LineSpacing);
+                Canvas.PopTint();
             }
 
             DrawText(font, text, fontSize, Color, Align, VerticalAlign, Wrap, false, position, size, LineSpacing, OutlineWidth, OutlineColor);
@@ -575,7 +584,7 @@ namespace Vertex.UI
         /// one line, or, over several lines (or wrapped at <paramref name="width"/> when it wraps), the widest line and the
         /// lines' height together. What <see cref="UIContentFit"/> fits a rectangle to.
         /// </summary>
-        public Vector2 PreferredSize(float width = float.PositiveInfinity)
+        public Vector2 Measure(float width = float.PositiveInfinity)
         {
             Font font = Font ?? UI.Font.Default;
             if (string.IsNullOrEmpty(Text)) return Vector2.Zero;
@@ -586,6 +595,8 @@ namespace Vertex.UI
             float widest = lines.Max(line => Canvas.MeasureText(font, line, FontSize).X);
             return new Vector2(widest, lines.Count * Canvas.LineHeight(font, FontSize) * LineSpacing);
         }
+
+        protected internal override Vector2? PreferredSize(float width) => Measure(width);
 
         /// <summary>The text cut short with "…" so it's no wider than <paramref name="width"/>; as it is if it fits.</summary>
         internal static string Shortened(Font font, string text, float fontSize, float width)
