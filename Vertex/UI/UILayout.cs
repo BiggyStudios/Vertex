@@ -13,6 +13,9 @@ namespace Vertex.UI
         [Tooltip("Space between the edge of this rectangle and the pieces in it, in UI units")]
         public float Padding { get; set; }
 
+        [Tooltip("More space on each side, on top of Padding: left, top, right, bottom")]
+        public Vector4 PaddingSides { get; set; }
+
         [Tooltip("Space between one piece and the next, in UI units")]
         public float Spacing { get; set; } = 8f;
 
@@ -28,11 +31,31 @@ namespace Vertex.UI
         /// </summary>
         internal abstract void Arrange(IReadOnlyList<UIRect> children, Vector2 position, Vector2 size);
 
+        /// <summary>
+        /// The size the pieces need laid out this way, padding and all, in UI units: what a <see cref="UIContentFit"/> on its
+        /// object fits it to.
+        /// </summary>
+        internal abstract Vector2 PreferredSize(IReadOnlyList<UIRect> children);
+
+        // The padding on each side: left, top, right, bottom.
+        private protected Vector4 Pads()
+        {
+            float padding = MathF.Max(Padding, 0f);
+            return Vector4.Max(new Vector4(padding) + PaddingSides, Vector4.Zero);
+        }
+
         /// <summary>The space inside the padding.</summary>
         private protected (Vector2 Position, Vector2 Size) Inner(Vector2 position, Vector2 size)
         {
-            float padding = MathF.Max(Padding, 0f);
-            return (position + new Vector2(padding), Vector2.Max(size - new Vector2(padding * 2f), Vector2.Zero));
+            Vector4 pads = Pads();
+            return (position + new Vector2(pads.X, pads.Y), Vector2.Max(size - new Vector2(pads.X + pads.Z, pads.Y + pads.W), Vector2.Zero));
+        }
+
+        /// <summary>The padding round the outside, across and down together.</summary>
+        private protected Vector2 PaddingAround()
+        {
+            Vector4 pads = Pads();
+            return new Vector2(pads.X + pads.Z, pads.Y + pads.W);
         }
 
         private protected static float Align(float start, float space, float used, int alignment) => alignment switch
@@ -51,6 +74,13 @@ namespace Vertex.UI
     {
         [Tooltip("Makes each piece as wide as the column")]
         public bool StretchWidth { get; set; } = true;
+
+        internal override Vector2 PreferredSize(IReadOnlyList<UIRect> children)
+        {
+            float width = children.Count > 0 ? children.Max(c => MathF.Max(c.Size.X, 0f)) : 0f;
+            float height = children.Sum(c => MathF.Max(c.Size.Y, 0f)) + Spacing * MathF.Max(children.Count - 1, 0);
+            return new Vector2(width, height) + PaddingAround();
+        }
 
         internal override void Arrange(IReadOnlyList<UIRect> children, Vector2 position, Vector2 size)
         {
@@ -73,6 +103,13 @@ namespace Vertex.UI
     {
         [Tooltip("Makes each piece as tall as the row")]
         public bool StretchHeight { get; set; } = true;
+
+        internal override Vector2 PreferredSize(IReadOnlyList<UIRect> children)
+        {
+            float width = children.Sum(c => MathF.Max(c.Size.X, 0f)) + Spacing * MathF.Max(children.Count - 1, 0);
+            float height = children.Count > 0 ? children.Max(c => MathF.Max(c.Size.Y, 0f)) : 0f;
+            return new Vector2(width, height) + PaddingAround();
+        }
 
         internal override void Arrange(IReadOnlyList<UIRect> children, Vector2 position, Vector2 size)
         {
@@ -99,6 +136,15 @@ namespace Vertex.UI
         [Tooltip("How many cells across. 0 fits as many as there's room for")]
         public int Columns { get; set; }
 
+        internal override Vector2 PreferredSize(IReadOnlyList<UIRect> children)
+        {
+            if (children.Count == 0) return PaddingAround();
+            Vector2 cell = Vector2.Max(CellSize, Vector2.One);
+            int columns = Math.Min(Columns > 0 ? Columns : children.Count, children.Count);
+            int rows = (children.Count + columns - 1) / columns;
+            return new Vector2(columns * cell.X + (columns - 1) * Spacing, rows * cell.Y + (rows - 1) * Spacing) + PaddingAround();
+        }
+
         internal override void Arrange(IReadOnlyList<UIRect> children, Vector2 position, Vector2 size)
         {
             if (children.Count == 0) return;
@@ -120,6 +166,26 @@ namespace Vertex.UI
                 children[i].Place(new Vector2(left + column * (cell.X + Spacing), top + row * (cell.Y + Spacing)), cell);
             }
         }
+    }
+
+    /// <summary>
+    /// Sizes its object's rectangle to what's in it, each frame before it's laid out: a label to its words, a pill to the
+    /// words and icons in its row (with a <see cref="UILayoutGroup"/>, the pieces under it and its padding), so it grows and
+    /// shrinks as they change. The anchors and pivot still place it: a pivot in the middle grows it both ways.
+    /// </summary>
+    public sealed class UIContentFit : Component
+    {
+        [Tooltip("Sets its width from what's in it")]
+        public bool FitWidth { get; set; } = true;
+
+        [Tooltip("Sets its height from what's in it")]
+        public bool FitHeight { get; set; } = true;
+
+        [Tooltip("Added to the size fitted, in UI units: room round the words")]
+        public Vector2 Extra { get; set; }
+
+        [Tooltip("The smallest it gets, in UI units")]
+        public Vector2 MinSize { get; set; }
     }
 
     /// <summary>

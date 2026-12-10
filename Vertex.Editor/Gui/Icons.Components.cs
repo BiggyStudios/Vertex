@@ -694,6 +694,92 @@ namespace Vertex.Editor.Gui
             }
         }
 
+        /// <summary>A circle and a triangle: a simple shape.</summary>
+        public static void Shape(Vector2 centre, float size, Color color)
+        {
+            Ui.Circle(centre + new Vector2(-size * 0.14f, -size * 0.1f), size * 0.2f, color.WithAlpha(0.55f));
+            Vector2 at = centre + new Vector2(size * 0.12f, size * 0.06f);
+            Canvas.DrawTriangle(at + new Vector2(0f, -size * 0.22f), at + new Vector2(size * 0.22f, size * 0.2f), at + new Vector2(-size * 0.22f, size * 0.2f), Ui.Fade(color));
+        }
+
+        /// <summary>Two squares overlapping, the front one see-through: fades a group together.</summary>
+        public static void Group(Vector2 centre, float size, Color color)
+        {
+            float s = size * 0.42f;
+            Ui.Rect(new Rect(centre.X - size * 0.34f, centre.Y - size * 0.34f, s, s), color, 1.5f);
+            Ui.Rect(new Rect(centre.X - size * 0.08f, centre.Y - size * 0.08f, s, s), color.WithAlpha(0.4f), 1.5f);
+            Ui.Outline(new Rect(centre.X - size * 0.08f, centre.Y - size * 0.08f, s, s), color, 1.5f, 1.1f);
+        }
+
+        /// <summary>A pointer: somewhere to click.</summary>
+        public static void Clickable(Vector2 centre, float size, Color color)
+        {
+            Vector2 tip = centre + new Vector2(-size * 0.2f, -size * 0.32f);
+            Canvas.DrawTriangle(tip, tip + new Vector2(0f, size * 0.56f), tip + new Vector2(size * 0.4f, size * 0.4f), Ui.Fade(color));
+            Ui.Line(tip + new Vector2(size * 0.14f, size * 0.42f), tip + new Vector2(size * 0.28f, size * 0.66f), color, 2f);
+        }
+
+        /// <summary>A small square growing into a bigger one: changes as the mouse comes over.</summary>
+        public static void Transition(Vector2 centre, float size, Color color)
+        {
+            Ui.Outline(new Rect(centre.X - size * 0.38f, centre.Y - size * 0.02f, size * 0.3f, size * 0.3f), color.WithAlpha(0.5f), 1.5f, 1.1f);
+            Ui.Rect(new Rect(centre.X - size * 0.02f, centre.Y - size * 0.36f, size * 0.4f, size * 0.4f), color, 2f);
+            Ui.Line(centre + new Vector2(-size * 0.12f, size * 0.02f), centre + new Vector2(size * 0.02f, -size * 0.12f), color, 1.3f);
+        }
+
+        /// <summary>Brackets round a line of words: sized to what's in it.</summary>
+        public static void ContentFit(Vector2 centre, float size, Color color)
+        {
+            float w = size * 0.38f, h = size * 0.24f;
+            foreach (float side in (ReadOnlySpan<float>)[-1f, 1f])
+            {
+                float x = centre.X + side * w;
+                Ui.Line(new Vector2(x, centre.Y - h), new Vector2(x, centre.Y + h), color, 1.4f);
+                Ui.Line(new Vector2(x, centre.Y - h), new Vector2(x - side * size * 0.08f, centre.Y - h), color, 1.4f);
+                Ui.Line(new Vector2(x, centre.Y + h), new Vector2(x - side * size * 0.08f, centre.Y + h), color, 1.4f);
+            }
+
+            Ui.Line(centre + new Vector2(-size * 0.2f, 0f), centre + new Vector2(size * 0.2f, 0f), color.WithAlpha(0.6f), 2f);
+        }
+
+        /// <summary>A map pin: kept over a point in the world.</summary>
+        public static void WorldAnchor(Vector2 centre, float size, Color color)
+        {
+            Vector2 head = centre + new Vector2(0f, -size * 0.1f);
+            Ui.Circle(head, size * 0.24f, color);
+            Canvas.DrawTriangle(head + new Vector2(-size * 0.2f, size * 0.12f), head + new Vector2(size * 0.2f, size * 0.12f), centre + new Vector2(0f, size * 0.42f), Ui.Fade(color));
+            Ui.Circle(head, size * 0.09f, color.WithAlpha(0.3f));
+        }
+
+        /// <summary>A pointer with a box beside it: kept by the mouse.</summary>
+        public static void FollowMouse(Vector2 centre, float size, Color color)
+        {
+            Vector2 tip = centre + new Vector2(-size * 0.34f, -size * 0.34f);
+            Canvas.DrawTriangle(tip, tip + new Vector2(0f, size * 0.36f), tip + new Vector2(size * 0.26f, size * 0.26f), Ui.Fade(color));
+            Ui.Outline(new Rect(centre.X - size * 0.02f, centre.Y - size * 0.02f, size * 0.38f, size * 0.3f), color, 2f, 1.2f);
+        }
+
+        /// <summary>A window with a bar down its side: scrolls what's in it.</summary>
+        public static void ScrollView(Vector2 centre, float size, Color color)
+        {
+            var frame = new Rect(centre.X - size * 0.36f, centre.Y - size * 0.34f, size * 0.72f, size * 0.68f);
+            Ui.Outline(frame, color.WithAlpha(0.7f), 2f, 1.2f);
+            for (int i = 0; i < 3; i++) Ui.Line(new Vector2(frame.X + size * 0.1f, frame.Y + size * (0.16f + i * 0.18f)), new Vector2(frame.Right - size * 0.24f, frame.Y + size * (0.16f + i * 0.18f)), color.WithAlpha(0.55f), 1.4f);
+            Ui.Rect(new Rect(frame.Right - size * 0.13f, frame.Y + size * 0.08f, size * 0.07f, size * 0.26f), color, 1.5f);
+        }
+
+        /// <summary>A row drawn solid with faint copies under it: the same piece over and over.</summary>
+        public static void List(Vector2 centre, float size, Color color)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                Color shade = i == 0 ? color : color.WithAlpha(0.45f);
+                float y = centre.Y - size * 0.3f + i * size * 0.24f;
+                Ui.Rect(new Rect(centre.X - size * 0.36f, y, size * 0.12f, size * 0.12f), shade, 1f);
+                Ui.Line(new Vector2(centre.X - size * 0.16f, y + size * 0.06f), new Vector2(centre.X + size * 0.36f, y + size * 0.06f), shade, 1.6f);
+            }
+        }
+
         /// <summary>A frame with only part of a circle showing through: hides what's outside it.</summary>
         public static void Mask(Vector2 centre, float size, Color color)
         {

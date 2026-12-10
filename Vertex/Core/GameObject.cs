@@ -192,6 +192,48 @@ namespace Vertex
         /// <summary>The first object in the active scene called <paramref name="name"/>, or null: to find one made in the editor from code.</summary>
         public static GameObject? Find(string name) => Scene.Active.Find(name);
 
+        /// <summary>
+        /// The object under this one at <paramref name="path"/>: a child's name, or names down through the children joined
+        /// by '/' ("Health/Bar"), or null if there's none. The first of a name is taken.
+        /// </summary>
+        public GameObject? FindChild(string path)
+        {
+            GameObject? at = this;
+            foreach (string name in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                GameObject? next = null;
+                foreach (Transform child in at.Transform.Children)
+                {
+                    if (child.GameObject.Name != name) continue;
+                    next = child.GameObject;
+                    break;
+                }
+
+                if (next == null) return null;
+                at = next;
+            }
+
+            return at;
+        }
+
+        /// <summary>The <typeparamref name="T"/> on the object under this one at <paramref name="path"/> (see <see cref="FindChild(string)"/>), or null.</summary>
+        public T? FindChild<T>(string path) where T : Component => FindChild(path)?.GetComponent<T>();
+
+        /// <summary>
+        /// A copy of this object and everything under it, in the same scene, put under <paramref name="parent"/> (by default
+        /// beside this one, under the same parent) where this one is under its own: one row of a list from another.
+        /// </summary>
+        public GameObject Clone(Transform? parent = null)
+        {
+            string json = Serialization.SceneFile.SavePrefab(this);
+            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
+            List<GameObject> made = Serialization.SceneFile.Load(document, Scene, settings: true);
+            GameObject copy = made.FirstOrDefault(o => o.Transform.Parent == null) ?? made[0];
+            copy.Transform.Parent = parent ?? Transform.Parent;
+            Scene.Wake(copy);
+            return copy;
+        }
+
         /// <summary>The first active object in the active scene tagged <paramref name="tag"/>, or null.</summary>
         public static GameObject? FindWithTag(string tag) => Scene.Active.FindWithTag(tag);
 

@@ -1,6 +1,7 @@
 using Vertex.Input;
 using Vertex.Rendering;
 using Vertex.Serialization;
+using Vertex.UI;
 
 namespace Vertex.Editor.Editing
 {
@@ -180,6 +181,8 @@ namespace Vertex.Editor.Editing
             // Axes the game defined or changed are the defaults again, and a pad it was shaking stops.
             InputAxes.Restore();
             InputRebinding.Current?.Cancel();
+            // Keys the game made click its UI click nothing in the editor, and nothing stays pressed or typed in.
+            UISystem.Reset();
             foreach (Gamepad pad in Gamepad.All) pad.StopRumble();
             Gamepad.RumbleStrength = 1f;
             GameFocused = false;

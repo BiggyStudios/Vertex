@@ -17,6 +17,7 @@ namespace Vertex.Tests
             Layers.Reset();
             Camera.Main = null;
             InputSystem.Reset();
+            UI.UISystem.Reset();
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();
@@ -38,6 +39,7 @@ namespace Vertex.Tests
             AssetFiles.UnmountAll();
             Camera.Main = null;
             InputSystem.Reset();
+            UI.UISystem.Reset();
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();

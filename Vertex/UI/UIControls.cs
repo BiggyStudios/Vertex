@@ -46,14 +46,14 @@ namespace Vertex.UI
         // Eases the tick in and out.
         private float _shown;
 
-        internal override bool TakesMouse => Interactable;
+        protected internal override bool TakesMouse => Interactable;
 
-        internal override void Release(bool over)
+        protected internal override void Release(bool over)
         {
             if (over) IsOn = !IsOn;
         }
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             _shown += ((_isOn ? 1f : 0f) - _shown) * (1f - MathF.Exp(-20f * Time.DeltaTime));
 
@@ -135,11 +135,11 @@ namespace Vertex.UI
             return WholeNumbers ? MathF.Round(value) : value;
         }
 
-        internal override bool TakesMouse => Interactable;
+        protected internal override bool TakesMouse => Interactable;
 
-        internal override void Press(Vector2 mouse, Vector2 position, Vector2 size) => Drag(mouse, position, size);
+        protected internal override void Press(Vector2 mouse, Vector2 position, Vector2 size) => Drag(mouse, position, size);
 
-        internal override void Drag(Vector2 mouse, Vector2 position, Vector2 size)
+        protected internal override void Drag(Vector2 mouse, Vector2 position, Vector2 size)
         {
             float knob = KnobSize(size);
             float travel = MathF.Max(size.X - knob, 1f);
@@ -149,7 +149,7 @@ namespace Vertex.UI
 
         private static float KnobSize(Vector2 size) => MathF.Min(size.Y, 24f);
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             float knob = KnobSize(size);
             float trackHeight = MathF.Max(knob * 0.25f, 3f);
@@ -195,19 +195,39 @@ namespace Vertex.UI
         [Range(0f, 16f)]
         public float Padding { get; set; } = 2f;
 
+        [Tooltip("Eases the fill to a new value rather than jumping straight there")]
+        public bool Smooth { get; set; } = true;
+
+        [Tooltip("A rim round the outside of the bar, in this colour: see-through (the default) for none")]
+        public Color OutlineColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("How wide the rim round the outside is, in UI units")]
+        [Range(0f, 8f)]
+        public float OutlineWidth { get; set; } = 1f;
+
+        [Tooltip("The shortest the fill gets while there's any at all, in UI units: as long as the bar is thick keeps its ends round")]
+        public float MinFillLength { get; set; }
+
         // The fill eases to a new value, rather than jumping.
         private float _shown = -1f;
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             float value = Math.Clamp(Value, 0f, 1f);
-            _shown = _shown < 0f ? value : _shown + (value - _shown) * (1f - MathF.Exp(-14f * Time.DeltaTime));
+            _shown = _shown < 0f || !Smooth ? value : _shown + (value - _shown) * (1f - MathF.Exp(-14f * Time.DeltaTime));
 
+            if (OutlineColor.A > 0f && OutlineWidth > 0f)
+                Canvas.DrawRect(position - new Vector2(OutlineWidth), size + new Vector2(OutlineWidth * 2f), OutlineColor, CornerRadius + OutlineWidth);
             Canvas.DrawRect(position, size, BackgroundColor, CornerRadius);
 
             Vector2 inner = Vector2.Max(size - new Vector2(Padding * 2f), Vector2.Zero);
             Vector2 at = position + new Vector2(Padding);
             Vector2 fill = Direction is FillDirection.LeftToRight or FillDirection.RightToLeft ? new Vector2(inner.X * _shown, inner.Y) : new Vector2(inner.X, inner.Y * _shown);
+            if (MinFillLength > 0f && _shown > 0f)
+            {
+                if (Direction is FillDirection.LeftToRight or FillDirection.RightToLeft) fill.X = MathF.Min(MathF.Max(fill.X, MinFillLength), MathF.Max(inner.X, MinFillLength));
+                else fill.Y = MathF.Min(MathF.Max(fill.Y, MinFillLength), MathF.Max(inner.Y, MinFillLength));
+            }
             if (Direction == FillDirection.RightToLeft) at.X += inner.X - fill.X;
             if (Direction == FillDirection.BottomToTop) at.Y += inner.Y - fill.Y;
             if (fill.X > 0.01f && fill.Y > 0.01f) Canvas.DrawRect(at, fill, FillColor, MathF.Max(CornerRadius - Padding, 0f));
@@ -275,9 +295,9 @@ namespace Vertex.UI
         /// <summary>Whether it's being typed in.</summary>
         public bool IsFocused => UISystem.FocusedInput == this;
 
-        internal override bool TakesMouse => Interactable;
+        protected internal override bool TakesMouse => Interactable;
 
-        internal override void Press(Vector2 mouse, Vector2 position, Vector2 size)
+        protected internal override void Press(Vector2 mouse, Vector2 position, Vector2 size)
         {
             UISystem.FocusedInput = this;
             if (_field.Text != _text) _field.SetText(_text);
@@ -303,7 +323,7 @@ namespace Vertex.UI
             }
         }
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
             Canvas.DrawRect(position, size, Shown(BackgroundColor), CornerRadius);

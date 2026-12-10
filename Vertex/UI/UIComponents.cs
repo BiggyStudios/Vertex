@@ -18,6 +18,10 @@ namespace Vertex.UI
     {
         /// <summary>Which canvas draws over which: higher on top.</summary>
         public int Order { get; set; }
+
+        [Tooltip("Draws all of it this many times as big: a UI size setting. Its pieces are laid out on a screen that much smaller, so they still fit")]
+        [Range(0.25f, 4f)]
+        public float Scale { get; set; } = 1f;
     }
 
     /// <summary>
@@ -47,6 +51,12 @@ namespace Vertex.UI
 
         [Tooltip("The size in UI units; when the anchors are apart, added to the space between them")]
         public Vector2 Size { get; set; } = new(200f, 60f);
+
+        [Tooltip("Draws it and everything under it this many times as big, about its pivot: 1 as laid out. For popping in, pulsing and the like; what's around it doesn't move")]
+        public float Scale { get; set; } = 1f;
+
+        [Tooltip("Placed by its own anchors even inside a layout group: a badge in a row's corner, a line along a panel's foot")]
+        public bool IgnoreLayout { get; set; }
 
         /// <summary>Where it was laid out last, in UI units of the screen it's on: its top-left corner.</summary>
         [DontSave, HideInInspector]
@@ -93,23 +103,30 @@ namespace Vertex.UI
         }
     }
 
-    /// <summary>Something that draws inside its object's <see cref="UIRect"/>. The kinds of UI are made from these.</summary>
+    /// <summary>
+    /// Something that draws inside its object's <see cref="UIRect"/>. The kinds of UI are made from these, and a game can
+    /// make its own: override <see cref="Draw"/> and draw with <see cref="Canvas"/> in the rectangle it's given (a radar,
+    /// a drawn icon). It's laid out, faded, scaled and clipped like the rest.
+    /// </summary>
     public abstract class UIGraphic : Component
     {
         /// <summary>Draws it in <paramref name="position"/>/<paramref name="size"/>, in UI units. <paramref name="hovered"/> and <paramref name="pressed"/> are the mouse's.</summary>
-        internal abstract void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed);
+        protected internal abstract void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed);
 
         /// <summary>Whether it takes the mouse now (a button, a slider): the topmost one under the pointer gets it.</summary>
-        internal virtual bool TakesMouse => false;
+        protected internal virtual bool TakesMouse => false;
 
         /// <summary>The mouse went down on it, at <paramref name="mouse"/> (UI units); it's laid out at <paramref name="position"/>/<paramref name="size"/>.</summary>
-        internal virtual void Press(Vector2 mouse, Vector2 position, Vector2 size) {}
+        protected internal virtual void Press(Vector2 mouse, Vector2 position, Vector2 size) {}
 
         /// <summary>The mouse moved while held after pressing it, wherever it is now.</summary>
-        internal virtual void Drag(Vector2 mouse, Vector2 position, Vector2 size) {}
+        protected internal virtual void Drag(Vector2 mouse, Vector2 position, Vector2 size) {}
 
         /// <summary>The mouse came back up after pressing it; <paramref name="over"/> if it's still over it (a click).</summary>
-        internal virtual void Release(bool over) {}
+        protected internal virtual void Release(bool over) {}
+
+        /// <summary>The right mouse button went down on it (or a key standing in for it, see <see cref="UISystem.RightClickKeys"/>).</summary>
+        protected internal virtual void RightPress() {}
 
         /// <summary>Starts the visual scripts' <paramref name="name"/> event nodes on this object: On Clicked, On Value Changed.</summary>
         private protected void TellScripts(string name, params (string Port, object? Value)[] outputs)
@@ -118,9 +135,29 @@ namespace Vertex.UI
         }
     }
 
-    /// <summary>A coloured rectangle, with rounded corners and an outline if wanted: the backing of a menu or a bar.</summary>
+    /// <summary>Which way a <see cref="UIPanel"/>'s colour shades into another.</summary>
+    public enum UIGradient
+    {
+        /// <summary>One colour all over.</summary>
+        None,
+
+        /// <summary>From its colour at the top to <see cref="UIPanel.GradientColor"/> at the bottom.</summary>
+        Down,
+
+        /// <summary>From its colour on the left to <see cref="UIPanel.GradientColor"/> on the right.</summary>
+        Across,
+
+        /// <summary>Each corner its own colour, blending across: its colour top-left, then round clockwise.</summary>
+        Corners
+    }
+
+    /// <summary>
+    /// A coloured rectangle, with rounded corners, an outline, a soft shadow under it and a colour that shades across it if
+    /// wanted: the backing of a menu, a card or a bar.
+    /// </summary>
     public sealed class UIPanel : UIGraphic
     {
+        [Tooltip("Its colour; where it shades into another, the colour it starts from (the top, the left or the top-left corner)")]
         public Color Color { get; set; } = new(0.1f, 0.11f, 0.13f, 0.85f);
 
         [Range(0f, 64f)]
@@ -131,9 +168,57 @@ namespace Vertex.UI
         [Range(0f, 8f)]
         public float OutlineWidth { get; set; } = 1f;
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        [Header("Shading")]
+        [Tooltip("Shades its colour into another: down it, across it, or a colour at each corner")]
+        public UIGradient Gradient { get; set; }
+
+        [Tooltip("The colour it shades into: at the bottom, or on the right")]
+        [ShowWhen(nameof(Gradient), UIGradient.Down, UIGradient.Across)]
+        public Color GradientColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("The top-right corner's colour")]
+        [ShowWhen(nameof(Gradient), UIGradient.Corners)]
+        public Color TopRightColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("The bottom-right corner's colour")]
+        [ShowWhen(nameof(Gradient), UIGradient.Corners)]
+        public Color BottomRightColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("The bottom-left corner's colour")]
+        [ShowWhen(nameof(Gradient), UIGradient.Corners)]
+        public Color BottomLeftColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Header("Shadow")]
+        [Tooltip("A soft shadow under it, in this colour: see-through (the default) for none")]
+        public Color ShadowColor { get; set; } = new(0f, 0f, 0f, 0f);
+
+        [Tooltip("How far the shadow sits from it, in UI units: down a little looks lit from above")]
+        public Vector2 ShadowOffset { get; set; } = new(0f, 3f);
+
+        [Tooltip("How far the shadow fades out past its edges, in UI units")]
+        [Range(0f, 64f)]
+        public float ShadowBlur { get; set; } = 12f;
+
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
-            Canvas.DrawRect(position, size, Color, CornerRadius);
+            if (ShadowColor.A > 0f) Canvas.DrawShadow(position + ShadowOffset, size, ShadowColor, CornerRadius, ShadowBlur);
+
+            switch (Gradient)
+            {
+                case UIGradient.Down:
+                    Canvas.DrawGradient(position, size, Color, Color, GradientColor, GradientColor, CornerRadius);
+                    break;
+                case UIGradient.Across:
+                    Canvas.DrawGradient(position, size, Color, GradientColor, GradientColor, Color, CornerRadius);
+                    break;
+                case UIGradient.Corners:
+                    Canvas.DrawGradient(position, size, Color, TopRightColor, BottomRightColor, BottomLeftColor, CornerRadius);
+                    break;
+                default:
+                    Canvas.DrawRect(position, size, Color, CornerRadius);
+                    break;
+            }
+
             if (OutlineColor.A > 0f && OutlineWidth > 0f) Canvas.DrawRectOutline(position, size, OutlineColor, OutlineWidth, CornerRadius);
         }
     }
@@ -240,7 +325,7 @@ namespace Vertex.UI
         /// <summary>The size in pixels of the part of the texture shown.</summary>
         private Vector2 RegionPixels => Texture is { } texture ? Vector2.Abs(RegionMax - RegionMin) * new Vector2(texture.Width, texture.Height) : Vector2.Zero;
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             if (size.X <= 0f || size.Y <= 0f) return;
 
@@ -457,11 +542,62 @@ namespace Vertex.UI
         [Tooltip("Makes the text smaller, as far as it needs to, to fit in the rectangle")]
         public bool ShrinkToFit { get; set; }
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        [Tooltip("Cuts a line too long for the rectangle short with \"…\" (when it doesn't wrap)")]
+        public bool Ellipsis { get; set; }
+
+        [Header("Shadow")]
+        [Tooltip("The shadow's colour; how see-through it is goes with the text's own")]
+        [ShowWhen(nameof(Shadow), true)]
+        public Color ShadowColor { get; set; } = new(0f, 0f, 0f, 0.75f);
+
+        [Tooltip("How far the shadow sits from the text, in UI units. (0, 0) sets it by the text's size")]
+        [ShowWhen(nameof(Shadow), true)]
+        public Vector2 ShadowOffset { get; set; }
+
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             Font font = Font ?? UI.Font.Default;
             float fontSize = ShrinkToFit ? FittingSize(font, size) : FontSize;
-            DrawText(font, Text, fontSize, Color, Align, VerticalAlign, Wrap, Shadow, position, size, LineSpacing, OutlineWidth, OutlineColor);
+            string text = Ellipsis && !Wrap ? Shortened(font, Text, fontSize, size.X) : Text;
+            if (Shadow)
+            {
+                // Its shadow is the text again, under it and moved down and right a little.
+                Vector2 offset = ShadowOffset != Vector2.Zero ? ShadowOffset : new Vector2(MathF.Max(1f, fontSize * Canvas.Scale / 16f) / Canvas.Scale);
+                var shadow = new Color(ShadowColor.R, ShadowColor.G, ShadowColor.B, ShadowColor.A * Color.A);
+                DrawText(font, text, fontSize, shadow, Align, VerticalAlign, Wrap, false, position + offset, size, LineSpacing);
+            }
+
+            DrawText(font, text, fontSize, Color, Align, VerticalAlign, Wrap, false, position, size, LineSpacing, OutlineWidth, OutlineColor);
+        }
+
+        /// <summary>
+        /// The size it takes to show the text, in UI units: its width and height as <see cref="Canvas.MeasureText"/> measures
+        /// one line, or, over several lines (or wrapped at <paramref name="width"/> when it wraps), the widest line and the
+        /// lines' height together. What <see cref="UIContentFit"/> fits a rectangle to.
+        /// </summary>
+        public Vector2 PreferredSize(float width = float.PositiveInfinity)
+        {
+            Font font = Font ?? UI.Font.Default;
+            if (string.IsNullOrEmpty(Text)) return Vector2.Zero;
+
+            List<string> lines = Wrap && float.IsFinite(width) ? WrapLines(font, Text, FontSize, width) : SplitLines(Text);
+            if (lines.Count == 1) return Canvas.MeasureText(font, lines[0], FontSize);
+
+            float widest = lines.Max(line => Canvas.MeasureText(font, line, FontSize).X);
+            return new Vector2(widest, lines.Count * Canvas.LineHeight(font, FontSize) * LineSpacing);
+        }
+
+        /// <summary>The text cut short with "…" so it's no wider than <paramref name="width"/>; as it is if it fits.</summary>
+        internal static string Shortened(Font font, string text, float fontSize, float width)
+        {
+            if (string.IsNullOrEmpty(text) || Canvas.MeasureText(font, text, fontSize).X <= width) return text;
+            for (int length = text.Length - 1; length > 0; length--)
+            {
+                string cut = text[..length].TrimEnd() + "…";
+                if (Canvas.MeasureText(font, cut, fontSize).X <= width) return cut;
+            }
+
+            return "";
         }
 
         /// <summary>The largest size, no bigger than <see cref="FontSize"/>, at which the text fits in <paramref name="size"/>.</summary>
@@ -599,16 +735,16 @@ namespace Vertex.UI
             TellScripts("Clicked");
         }
 
-        internal override bool TakesMouse => Interactable;
+        protected internal override bool TakesMouse => Interactable;
 
-        internal override void Release(bool over)
+        protected internal override void Release(bool over)
         {
             if (over) Click();
         }
 
         internal static Color Faded(Color color) => new(color.R, color.G, color.B, color.A * 0.5f);
 
-        internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
+        protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             float target = Interactable && hovered ? 1f : 0f;
             _hover += (target - _hover) * (1f - MathF.Exp(-18f * Time.DeltaTime));

@@ -80,6 +80,15 @@ namespace Vertex.Editor.Gui
             [typeof(UIHorizontalLayout)] = Icons.Row,
             [typeof(UIGridLayout)] = Icons.GridLayout,
             [typeof(UIMask)] = Icons.Mask,
+            [typeof(UIShape)] = Icons.Shape,
+            [typeof(UIGroup)] = Icons.Group,
+            [typeof(UIClickable)] = Icons.Clickable,
+            [typeof(UITransition)] = Icons.Transition,
+            [typeof(UIContentFit)] = Icons.ContentFit,
+            [typeof(UIWorldAnchor)] = Icons.WorldAnchor,
+            [typeof(UIFollowMouse)] = Icons.FollowMouse,
+            [typeof(UIScrollView)] = Icons.ScrollView,
+            [typeof(UIList)] = Icons.List,
 
             [typeof(VisualScript)] = Icons.Graph,
 

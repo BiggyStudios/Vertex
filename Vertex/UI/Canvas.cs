@@ -168,6 +168,95 @@ namespace Vertex.UI
             return pixel.X >= clip.X && pixel.Y >= clip.Y && pixel.X < clip.Z && pixel.Y < clip.W;
         }
 
+        // How see-through everything drawn now is, the colour it's shaded towards and by how much, and the stacks of
+        // each pushed (see PushAlpha, PushTint and PushScale).
+        private static float _alpha = 1f;
+        private static Color _tint;
+        private static float _tintAmount;
+        private static readonly Stack<float> _alphas = new();
+        private static readonly Stack<(Color Tint, float Amount)> _tints = new();
+        private static readonly Stack<(float Scale, Vector2 Origin)> _scales = new();
+
+        /// <summary>How see-through everything drawn now is made, from 1 (as drawn) to 0 (not at all): see <see cref="PushAlpha"/>.</summary>
+        public static float Alpha => _alpha;
+
+        /// <summary>
+        /// Fades everything drawn from now until <see cref="PopAlpha"/> by <paramref name="alpha"/> (1 as drawn, 0 gone), on
+        /// top of any fade already pushed: a whole menu fading in, say.
+        /// </summary>
+        public static void PushAlpha(float alpha)
+        {
+            _alphas.Push(_alpha);
+            _alpha *= Math.Clamp(alpha, 0f, 1f);
+        }
+
+        /// <summary>Undoes the last <see cref="PushAlpha"/>.</summary>
+        public static void PopAlpha()
+        {
+            if (_alphas.Count > 0) _alpha = _alphas.Pop();
+        }
+
+        /// <summary>
+        /// Shades every colour drawn from now until <see cref="PopTint"/> towards <paramref name="tint"/>, by
+        /// <paramref name="amount"/> (0 not at all, 1 all the way, see-throughness too): a button's words lighting up as
+        /// the mouse comes over it.
+        /// </summary>
+        public static void PushTint(Color tint, float amount)
+        {
+            _tints.Push((_tint, _tintAmount));
+            amount = Math.Clamp(amount, 0f, 1f);
+            if (amount <= 0f) return;
+
+            // On top of a tint already pushed: what that one gives is shaded on towards this one, as one shading.
+            float total = 1f - (1f - _tintAmount) * (1f - amount);
+            float under = _tintAmount * (1f - amount) / total, over = amount / total;
+            _tint = new Color(_tint.R * under + tint.R * over, _tint.G * under + tint.G * over, _tint.B * under + tint.B * over, _tint.A * under + tint.A * over);
+            _tintAmount = total;
+        }
+
+        /// <summary>Undoes the last <see cref="PushTint"/>.</summary>
+        public static void PopTint()
+        {
+            if (_tints.Count > 0) (_tint, _tintAmount) = _tints.Pop();
+        }
+
+        /// <summary>
+        /// Draws everything from now until <see cref="PopScale"/> <paramref name="scale"/> times as big, about
+        /// <paramref name="pivot"/> (in UI units): a popup that pops in big and settles. Text is drawn at its real size, so
+        /// it stays sharp, and <see cref="MousePosition"/> is measured the same way inside it.
+        /// </summary>
+        public static void PushScale(Vector2 pivot, float scale)
+        {
+            scale = MathF.Max(scale, 0.001f);
+            PushTransform(pivot * (1f - scale), scale);
+        }
+
+        /// <summary>
+        /// Draws everything from now until <see cref="PopScale"/> with each point p (in UI units) put at
+        /// p × <paramref name="scale"/> + <paramref name="offset"/>.
+        /// </summary>
+        internal static void PushTransform(Vector2 offset, float scale)
+        {
+            _scales.Push((Scale, _origin));
+            _origin += offset * Scale;
+            Scale *= MathF.Max(scale, 0.001f);
+        }
+
+        /// <summary>Undoes the last <see cref="PushScale"/>.</summary>
+        public static void PopScale()
+        {
+            if (_scales.Count > 0) (Scale, _origin) = _scales.Pop();
+        }
+
+        private static void ResetLooks()
+        {
+            _alpha = 1f;
+            _tintAmount = 0f;
+            _alphas.Clear();
+            _tints.Clear();
+            _scales.Clear();
+        }
+
         public static void DrawRect(Vector2 position, Vector2 size, Color color) => DrawImage(null, position, size, color);
 
         /// <summary>A filled rectangle with corners rounded to <paramref name="radius"/> UI units, its edges smooth.</summary>
@@ -513,6 +602,7 @@ namespace Vertex.UI
             _clips.Clear();
             _views.Clear();
             _origin = Vector2.Zero;
+            ResetLooks();
         }
 
         internal static void EndFrame()
@@ -526,6 +616,11 @@ namespace Vertex.UI
         // being resized this keeps it from filling up with sizes a fraction apart.
         private static float PixelSize(float size) => MathF.Max(MathF.Round(size * Scale * 2f) / 2f, 1f);
 
-        private static Vector4 Premultiply(Color color) => new(color.R * color.A, color.G * color.A, color.B * color.A, color.A);
+        private static Vector4 Premultiply(Color color)
+        {
+            if (_tintAmount > 0f) color = Color.Lerp(color, _tint, _tintAmount);
+            float alpha = color.A * _alpha;
+            return new(color.R * alpha, color.G * alpha, color.B * alpha, alpha);
+        }
     }
 }

@@ -71,7 +71,7 @@ Tools for building levels, cutscenes, 2D games and menus without writing code fo
 - [ ] **Splines:** curves to edit in the scene view, for paths, roads, rails and moving platforms.
 - [ ] **Terrain trees, grass and wind:** painted foliage drawn in bulk, bending in the wind.
 - [ ] **2D toolkit:** tilemaps, a sprite atlas, 9-slice sprites, sprite animation, 2D lights, one-way platforms.
-- [ ] **UI extras:** scroll views, dropdowns, rich text, and sharp text at any size (SDF fonts, as TextMeshPro has).
+- [ ] **UI extras:** dropdowns, rich text, and sharp text at any size (SDF fonts, as TextMeshPro has). (Scroll views are in.)
 - [ ] **Localization:** string tables per language, swapped at runtime, with fonts that cover them.
 - [ ] **Audio mixer:** groups and buses with volume and effects, snapshots to blend between, reverb zones.
 - [ ] **Video player:** play a video onto the screen, a material or the UI.
