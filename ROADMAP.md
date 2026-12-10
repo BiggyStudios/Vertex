@@ -25,7 +25,7 @@ Small, self-contained pieces that Unity users reach for in their first week. Gam
   helper for a rebinding screen, as in Unity's Input System.
 - [ ] **Rumble everywhere:** pads rumble on Windows through XInput (Xbox pads) and on Linux through evdev; still to do:
   PlayStation and Switch pads on Windows (HID) and every pad on Mac (the GameController framework).
-- [ ] **Gizmos and debug drawing:** `OnDrawGizmos` and `OnDrawGizmosSelected` with wire spheres, boxes, lines and rays in
+- [x] **Gizmos and debug drawing:** `OnDrawGizmos` and `OnDrawGizmosSelected` with wire spheres, boxes, lines and rays in
   the scene view; `Debug.DrawLine` and `DrawRay` while playing and in debug builds.
 - [ ] **Line and trail renderers:** lasers, bullet tracers, ropes and sword trails, with width and colour along the line.
 - [ ] **`[SerializeField]`:** private fields shown in the inspector and saved. `[HideInInspector]`, `[NonSerialized]`,

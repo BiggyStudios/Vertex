@@ -94,6 +94,18 @@ namespace Vertex
         protected internal virtual void OnDestroy() {}
 
         /// <summary>
+        /// Called each time the editor's scene view is drawn, while editing and while playing, for lines that show what
+        /// the component does: draw them with <see cref="Gizmos"/>. Never called in a built game.
+        /// </summary>
+        protected internal virtual void OnDrawGizmos() {}
+
+        /// <summary>
+        /// Like <see cref="OnDrawGizmos"/>, but only while this object, or one it's under, is selected: for lines that
+        /// would clutter the view if every copy drew them (a hearing range, a patrol route).
+        /// </summary>
+        protected internal virtual void OnDrawGizmosSelected() {}
+
+        /// <summary>
         /// Called when a network event arrives about this component's object (or about no object in particular: then every
         /// component hears it). Sent with <see cref="Networking.NetworkScene.SendEvent"/>; the C# side of a visual script's
         /// On Network Event.

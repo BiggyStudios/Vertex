@@ -183,6 +183,7 @@ namespace Vertex.Editor.Editing
             InputRebinding.Current?.Cancel();
             // Keys the game made click its UI click nothing in the editor, and nothing stays pressed or typed in.
             UISystem.Reset();
+            Debug.Clear();
             foreach (Gamepad pad in Gamepad.All) pad.StopRumble();
             Gamepad.RumbleStrength = 1f;
             GameFocused = false;

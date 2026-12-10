@@ -3,6 +3,7 @@ using System.Numerics;
 using Vertex.Editor.Gui;
 using Vertex.Editor.SceneEditing;
 using Vertex.Rendering;
+using Vertex.UI;
 
 namespace Vertex.Editor.Tests
 {
@@ -331,6 +332,32 @@ namespace Vertex.Editor.Tests
             Assert.NotNull(line);
             Assert.True(float.IsFinite(line!.Value.From.X) && float.IsFinite(line.Value.To.X));
             Assert.Null(view.Clipped(eye - ahead * 2f, eye - ahead * 3f));
+        }
+
+        private sealed class Beacon : Component
+        {
+            public static readonly Color Shown = new(0.9f, 0.2f, 0.8f);
+
+            protected internal override void OnDrawGizmos()
+            {
+                Gizmos.Color = Shown;
+                Gizmos.DrawRay(Transform.Position, Vector3.UnitY);
+            }
+        }
+
+        [Fact]
+        public void The_scene_view_shows_the_gizmos_components_draw_until_they_are_turned_off()
+        {
+            var app = new EditorApp();
+            app.Context.Create("Beacon", g => g.AddComponent<Beacon>());
+            bool Shown() => Canvas.ReadyQuads.Any(quad => Vector4.Distance(quad.TopLeft.Color, new Vector4(0.9f, 0.2f, 0.8f, 1f)) < 0.01f);
+
+            Frame(app, 2);
+            Assert.True(Shown());
+
+            app.Context.Preferences.ShowGizmos = false;
+            Frame(app);
+            Assert.False(Shown());
         }
     }
 }

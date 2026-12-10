@@ -513,6 +513,17 @@ namespace Vertex.Editor.Panels
                 }
             }
 
+            // What the scene's own components draw to show what they do, and while playing, the game's Debug lines.
+            if (_context.Preferences.ShowGizmos)
+            {
+                foreach (WorldLine line in Gizmos.Collect(_context.Scene, _context.Selection.Objects, view.CameraPosition)) view.Line(line.From, line.To, line.Color, 1.25f);
+            }
+
+            if (_context.Play.Playing)
+            {
+                foreach (WorldLine line in Debug.Lines) view.Line(line.From, line.To, line.Color, 1.5f);
+            }
+
             // The others selected (not UI) are outlined too, and move with the main one's handles. What's under one of
             // them moves with it, so isn't moved again.
             List<Transform> others = [];
@@ -1223,8 +1234,8 @@ namespace Vertex.Editor.Panels
         private void DrawToolbar(Rect viewport)
         {
             // Move, turn and scale, world or local axes, snapping and the grid, floating in the corner.
-            // Wide enough for: the three tools, World/Local, the magnet and its arrow, grid, effects and colliders, and 2D.
-            var bar = new Rect(viewport.X + 10f, viewport.Y + 10f, 4f + 3f * 30f + 8f + 58f + 9f + 28f + 18f + 9f + 3f * 30f - 2f + 9f + 32f + 4f, 36f);
+            // Wide enough for: the three tools, World/Local, the magnet and its arrow, grid, effects, colliders and gizmos, and 2D.
+            var bar = new Rect(viewport.X + 10f, viewport.Y + 10f, 4f + 3f * 30f + 8f + 58f + 9f + 28f + 18f + 9f + 4f * 30f - 2f + 9f + 32f + 4f, 36f);
             Ui.Shadow(bar, 8f, 14f, 0.5f);
             Ui.Rect(bar, Theme.Panel.WithAlpha(0.92f), 8f);
             Ui.Outline(bar, Theme.Border, 8f);
@@ -1308,9 +1319,18 @@ namespace Vertex.Editor.Panels
                 _context.Preferences.ShowColliders = !showColliders;
             }
 
+            // The lines components draw in OnDrawGizmos and OnDrawGizmosSelected.
+            var gizmos = new Rect(colliders.Right + 2f, bar.Y + 4f, 28f, 28f);
+            bool showGizmos = _context.Preferences.ShowGizmos;
+            if (Widgets.IconButton(Ui.Id("sceneView.gizmos"), gizmos, Icons.Gizmos,
+                showGizmos ? "Hide the gizmos: the lines components draw to show what they do" : "Show the gizmos: the lines components draw to show what they do", selected: showGizmos))
+            {
+                _context.Preferences.ShowGizmos = !showGizmos;
+            }
+
             // 2D: looking flat on at the X-Y plane, without perspective, as a 2D game's camera does.
-            Ui.Rect(new Rect(colliders.Right + 4f, bar.Y + 9f, 1f, 18f), Theme.Border);
-            var flat = new Rect(colliders.Right + 9f, bar.Y + 4f, 32f, 28f);
+            Ui.Rect(new Rect(gizmos.Right + 4f, bar.Y + 9f, 1f, 18f), Theme.Border);
+            var flat = new Rect(gizmos.Right + 9f, bar.Y + 4f, 32f, 28f);
             bool is2D = Camera.Is2D;
             if (Widgets.IconButton(Ui.Id("sceneView.2d"), flat, (c, s, col) => Ui.Text(new Rect(c.X - 16f, c.Y - 10f, 32f, 20f), "2D", col, 0.5f, Theme.SmallTextSize, bold: true),
                 is2D ? "Back to 3D" : "2D: look flat on at the X-Y plane, for 2D games", selected: is2D))

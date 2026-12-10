@@ -64,6 +64,9 @@ namespace Vertex
         /// </summary>
         internal void Step()
         {
+            // Lines from Debug.DrawLine whose time is up go before this frame adds its own.
+            Debug.NewFrame();
+
             // The console goes first, so while it's open it takes the keyboard before the game sees it.
             DevConsole.Update();
 
@@ -91,6 +94,9 @@ namespace Vertex
 
             // The game may have switched scenes in its own Update: update whichever is active now.
             Scene.Active.Update();
+
+            // Debug lines over the picture, under the game's UI.
+            if (Rendering.Camera.Main is { } eye) Debug.DrawOver(eye, Canvas.Size);
 
             // The UI made of objects, over the game's own drawing.
             UISystem.Update(Scene.Active);

@@ -370,6 +370,23 @@ namespace Vertex.Editor.Gui
             }
         }
 
+        /// <summary>A wire ball with a ray leaving it: the lines components draw over the scene view, gizmos.</summary>
+        public static void Gizmos(Vector2 centre, float size, Color color)
+        {
+            Vector2 middle = centre + new Vector2(-size * 0.06f, size * 0.06f);
+            float r = size * 0.27f;
+            Span<Vector2> round = stackalloc Vector2[20];
+            Ellipse(round, middle, r, r);
+            for (int i = 0; i < round.Length; i++) Ui.Line(round[i], round[(i + 1) % round.Length], color, 1.3f);
+            Span<Vector2> equator = stackalloc Vector2[16];
+            Ellipse(equator, middle, r, r * 0.35f);
+            Dashed(equator, color, 1.1f, closed: true);
+            Vector2 tip = centre + new Vector2(size * 0.38f, -size * 0.38f);
+            Ui.Line(middle, tip, color, 1.4f);
+            Ui.Line(tip, tip + new Vector2(-size * 0.15f, 0f), color, 1.4f);
+            Ui.Line(tip, tip + new Vector2(0f, size * 0.15f), color, 1.4f);
+        }
+
         /// <summary>A frame with a small figure in it: a flat picture placed in the world, a sprite.</summary>
         public static void Sprite(Vector2 centre, float size, Color color)
         {

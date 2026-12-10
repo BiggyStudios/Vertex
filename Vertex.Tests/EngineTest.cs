@@ -18,6 +18,8 @@ namespace Vertex.Tests
             Camera.Main = null;
             InputSystem.Reset();
             UI.UISystem.Reset();
+            Debug.Clear();
+            Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();
@@ -40,6 +42,8 @@ namespace Vertex.Tests
             Camera.Main = null;
             InputSystem.Reset();
             UI.UISystem.Reset();
+            Debug.Clear();
+            Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();

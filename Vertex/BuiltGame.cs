@@ -142,6 +142,7 @@ namespace Vertex
             Application.Company = settings.Company;
             Application.Version = settings.Version;
             Application.IsDebugBuild = settings.DebugBuild;
+            Debug.ShowLines = settings.DebugBuild;
             Time.FixedDeltaTime = 1f / Math.Clamp(settings.PhysicsRate, 10, 240);
             Layers.Use(settings.TagsAndLayers);
         }

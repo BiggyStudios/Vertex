@@ -53,6 +53,10 @@ namespace Vertex.Editor.Editing
 
         /// <summary>Whether the scene view shows every collider, not just the selected objects'.</summary>
         [HideInInspector] public bool ShowColliders { get; set; }
+
+        /// <summary>Whether the scene view shows the lines components draw in OnDrawGizmos and OnDrawGizmosSelected.</summary>
+        [HideInInspector] public bool ShowGizmos { get; set; } = true;
+
         [HideInInspector] public float OutlinerWidth { get; set; } = 270f;
         [HideInInspector] public float InspectorWidth { get; set; } = 340f;
         [HideInInspector] public float AssetsHeight { get; set; } = 230f;
