@@ -302,6 +302,9 @@ namespace Vertex.Editor
             if (hasLeft) _dock.Draw(DockArea.Left, leftRect);
             if (hasRight) _dock.Draw(DockArea.Right, rightRect);
 
+            // Files dropped where no panel takes them: say where they go.
+            if (Context.TakeDroppedFiles() != null) Context.Notify(Context.Assets == null ? "Open a project to bring files into it" : "Drop files on the Assets panel to bring them into the project");
+
             float value;
             if (hasLeft)
             {

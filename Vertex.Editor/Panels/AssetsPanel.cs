@@ -134,6 +134,7 @@ namespace Vertex.Editor.Panels
             DrawBox(area);
             if (!Ui.MouseHeld()) _pressedAmong = null;
             HandleObjectDrop(area);
+            HandleFileDrop(rect);
             if (_focused && !Ui.KeyboardTaken && !Menu.IsAnyOpen && !Dialog.IsOpen) HandleKeys();
         }
 
@@ -492,6 +493,32 @@ namespace Vertex.Editor.Panels
         }
 
         // ---------------------------------------------------------------- Menus
+
+        /// <summary>
+        /// Files or folders dragged in from Explorer or Finder and let go over the panel: copied into the folder tile they
+        /// were let go on, else the folder shown, then picked out (see <see cref="FileImport"/>).
+        /// </summary>
+        private void HandleFileDrop(Rect panel)
+        {
+            if (_context.DroppedFiles == null || !panel.Contains(Ui.Mouse) || _context.Assets is not { } assets) return;
+
+            IReadOnlyList<string> paths = _context.TakeDroppedFiles()!;
+            string folder = _cells.FirstOrDefault(c => c.Entry.Kind == AssetKind.Folder && c.Cell.Contains(Ui.Mouse)).Entry?.Path ?? _folder ?? assets.Root;
+            var problems = new List<string>();
+            List<string> copied = FileImport.CopyInto(paths, folder, problems);
+
+            assets.Refresh();
+            if (copied.Count > 0)
+            {
+                _context.Selection.SelectAssets(copied.Select(path => new AssetEntry(path, Directory.Exists(path) ? AssetKind.Folder : AssetDatabase.KindOf(path))));
+                _anchor = copied[^1];
+            }
+
+            string where = folder == assets.Root ? "Assets" : Path.GetFileName(folder);
+            if (copied.Count == 1) _context.Notify($"Brought {Path.GetFileName(copied[0])} into {where}");
+            else if (copied.Count > 1) _context.Notify($"Brought {copied.Count} items into {where}");
+            if (problems.Count > 0) _context.Notify($"Couldn't bring in {string.Join("; ", problems)}");
+        }
 
         private List<MenuItem> EntryMenu(AssetEntry entry)
         {

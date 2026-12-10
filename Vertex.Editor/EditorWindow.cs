@@ -75,6 +75,8 @@ namespace Vertex.Editor
                 InputSystem.InBackground = !focused;
                 _app.Context.WindowFocused = focused;
             };
+            // Files dragged in from Explorer or Finder: GLFW puts the cursor where they were let go first.
+            _window.FileDrop += paths => _app.Context.DropFiles(paths);
             _window.Closing += OnClosing;
         }
 

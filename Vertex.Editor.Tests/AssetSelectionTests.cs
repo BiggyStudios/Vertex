@@ -274,5 +274,64 @@ namespace Vertex.Editor.Tests
             File.WriteAllText(file, "y");
             Assert.Equal(Path.Combine(bin, "files", "A b.2.txt"), Vertex.Editor.Platform.RecycleBin.MoveToTrash(file, bin));
         }
+        [Fact]
+        public void Files_and_folders_dropped_from_outside_are_copied_into_the_folder_shown_or_the_folder_they_land_on()
+        {
+            // Somewhere outside the project: a picture with its settings, a sound, and a folder of models.
+            string outside = Directory.CreateDirectory(Path.Combine(_folder, "Desktop")).FullName;
+            string picture = Path.Combine(outside, "Brick.png");
+            File.WriteAllBytes(picture, [1, 2, 3]);
+            File.WriteAllText(picture + Vertex.Rendering.TextureSettings.Extension, "{}");
+            string sound = Path.Combine(outside, "Hit.wav");
+            File.WriteAllBytes(sound, [4]);
+            string pack = Directory.CreateDirectory(Path.Combine(outside, "Pack", "Inner")).Parent!.FullName;
+            File.WriteAllText(Path.Combine(pack, "Inner", "Rock.txt"), "rock");
+            List<string> rocks = Materials("A");
+            File.WriteAllBytes(Path.Combine(_root, "Brick.png"), [9]);
+            _app.Context.Assets!.Refresh();
+            Frame(_app, 3);
+
+            var notes = new List<string>();
+            _app.Context.Notified += notes.Add;
+            InputSystem.MoveMouse(TileOf(rocks[0]));
+            Frame(_app, 2);
+            _app.Context.DropFiles([picture, picture + Vertex.Rendering.TextureSettings.Extension, sound, pack]);
+            Frame(_app, 2);
+
+            // Copied, not moved; a name that's taken numbered; the settings came with the picture and not on their own.
+            Assert.True(File.Exists(picture));
+            Assert.Equal([9], File.ReadAllBytes(Path.Combine(_root, "Brick.png")));
+            Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(_root, "Brick 2.png")));
+            Assert.True(File.Exists(Path.Combine(_root, "Brick 2.png" + Vertex.Rendering.TextureSettings.Extension)));
+            Assert.False(File.Exists(Path.Combine(_root, "Brick.png" + Vertex.Rendering.TextureSettings.Extension)));
+            Assert.True(File.Exists(Path.Combine(_root, "Hit.wav")));
+            Assert.Equal("rock", File.ReadAllText(Path.Combine(_root, "Pack", "Inner", "Rock.txt")));
+            Assert.Equal([Path.Combine(_root, "Brick 2.png"), Path.Combine(_root, "Hit.wav"), Path.Combine(_root, "Pack")], Selected);
+            Assert.Contains("Brought 3 items into Assets", notes);
+            Assert.Null(_app.Context.DroppedFiles);
+
+            // Let go on a folder's tile, into that folder.
+            InputSystem.MoveMouse(TileOf(Path.Combine(_root, "Pack")));
+            Frame(_app, 2);
+            _app.Context.DropFiles([sound]);
+            Frame(_app, 2);
+            Assert.True(File.Exists(Path.Combine(_root, "Pack", "Hit.wav")));
+            Assert.Contains("Brought Hit.wav into Pack", notes);
+
+            // A folder can't go inside itself.
+            var problems = new List<string>();
+            Assert.Empty(FileImport.CopyInto([Path.Combine(_root, "Pack")], Path.Combine(_root, "Pack", "Inner"), problems));
+            Assert.Single(problems);
+
+            // Let go anywhere else, nothing's copied and the note says where to drop them.
+            int files = Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length;
+            InputSystem.MoveMouse(new Vector2(ScreenWidth * 0.5f, 120f));
+            Frame(_app, 2);
+            _app.Context.DropFiles([sound]);
+            Frame(_app, 2);
+            Assert.Equal(files, Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length);
+            Assert.Contains("Drop files on the Assets panel to bring them into the project", notes);
+            Assert.Null(_app.Context.DroppedFiles);
+        }
     }
 }

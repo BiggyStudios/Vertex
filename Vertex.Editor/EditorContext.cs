@@ -258,6 +258,25 @@ namespace Vertex.Editor
         /// <summary>Raised when an object should be renamed in place (F2, or the Edit menu), for the outliner to do.</summary>
         public event Action<GameObject>? RenameRequested;
 
+        private List<string>? _droppedFiles;
+
+        /// <summary>
+        /// Files or folders dragged onto the window from Explorer or Finder, waiting for the panel under the mouse to take
+        /// them this frame (the Assets panel brings them into the project). The window calls it; tests can too.
+        /// </summary>
+        public void DropFiles(IEnumerable<string> paths) => _droppedFiles = [.. paths];
+
+        /// <summary>The files dropped on the window and not yet taken, or null.</summary>
+        internal IReadOnlyList<string>? DroppedFiles => _droppedFiles;
+
+        /// <summary>Takes the dropped files, so nothing else does anything with them.</summary>
+        internal IReadOnlyList<string>? TakeDroppedFiles()
+        {
+            List<string>? taken = _droppedFiles;
+            _droppedFiles = null;
+            return taken;
+        }
+
         /// <summary>Shows a short note. Ones about something that went wrong ("Couldn't ...") go in the Console too, to look at later.</summary>
         public void Notify(string message)
         {
