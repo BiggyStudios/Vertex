@@ -14,6 +14,12 @@ namespace Vertex.Rendering
         [Tooltip("What it says. New lines start new lines")]
         public string Text { get; set; } = "Text";
 
+        [Tooltip("Shows the text in the player's language: looked up in the string tables (see Localization) as it's shown")]
+        public bool Translate { get; set; }
+
+        /// <summary>The words as they're shown: <see cref="Text"/>, or (with <see cref="Translate"/> on) it in the player's language.</summary>
+        public string Shown => Translate ? Localization.Translate(Text) : Text ?? "";
+
         /// <summary>The font; with none, the engine's own.</summary>
         public Font? Font { get; set; }
 
@@ -40,7 +46,7 @@ namespace Vertex.Rendering
 
         // The letters laid out in the text's own plane (its object's units, before Size), kept until something changes.
         private readonly List<(Texture Texture, Vector2 TopLeft, Vector2 TopRight, Vector2 BottomRight, Vector2 BottomLeft, Vector2 UvMin, Vector2 UvMax)> _laidOut = new();
-        private (string Text, Font Font, TextAlign Align, TextVerticalAlign VerticalAlign, float LineSpacing)? _laidOutFor;
+        private (string Text, Font Font, TextAlign Align, TextVerticalAlign VerticalAlign, float LineSpacing, int Language)? _laidOutFor;
         private readonly List<Font.Glyph> _glyphs = new();
 
         /// <summary>How wide and tall it is, in world units, before its object's scale.</summary>
@@ -48,7 +54,7 @@ namespace Vertex.Rendering
         {
             Font font = Font ?? UI.Font.Default;
             float scale = Size / font.LineHeight(_pixelSize);
-            string[] lines = (Text ?? "").Replace("\r", "").Split('\n');
+            string[] lines = Shown.Replace("\r", "").Split('\n');
             float width = lines.Max(line => font.Measure(line, _pixelSize).X);
             return new Vector2(width, font.LineHeight(_pixelSize) * (lines.Length - 1) * LineSpacing + font.LineHeight(_pixelSize)) * scale;
         }
@@ -92,12 +98,14 @@ namespace Vertex.Rendering
         /// </summary>
         private void LayOut(Font font)
         {
-            var key = (Text, font, Align, VerticalAlign, LineSpacing);
+            // A new language can change the words and the fonts their letters come from.
+            string shown = Shown;
+            var key = (shown, font, Align, VerticalAlign, LineSpacing, Localization.Version);
             if (_laidOutFor == key) return;
             _laidOutFor = key;
             _laidOut.Clear();
 
-            string[] lines = Text.Replace("\r", "").Split('\n');
+            string[] lines = shown.Replace("\r", "").Split('\n');
             float lineHeight = font.LineHeight(_pixelSize);
             float step = lineHeight * LineSpacing;
             float height = step * (lines.Length - 1) + lineHeight;

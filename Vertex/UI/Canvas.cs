@@ -539,6 +539,93 @@ namespace Vertex.UI
         /// <summary>How far apart lines of text are, in UI units.</summary>
         public static float LineHeight(Font font, float size = 18f) => font.LineHeight(PixelSize(size)) / Scale;
 
+        /// <summary>
+        /// Breaks <paramref name="text"/> into lines no wider than <paramref name="width"/> (UI units) at <paramref name="size"/>:
+        /// at spaces, and between the characters of Chinese and Japanese (written without spaces), never putting a full stop
+        /// or closing bracket at a line's start. Its own line breaks are kept. A word wider than the line stays whole.
+        /// </summary>
+        public static List<string> WrapText(Font font, string text, float size, float width)
+        {
+            var lines = new List<string>();
+            foreach (string paragraph in text.Replace("\r", "").Split('\n'))
+            {
+                string line = "";
+                foreach ((string piece, bool spaced) in Pieces(paragraph))
+                {
+                    string candidate = line.Length == 0 ? piece : line + (spaced ? " " : "") + piece;
+                    if (line.Length > 0 && MeasureText(font, candidate, size).X > width)
+                    {
+                        lines.Add(line);
+                        line = piece;
+                    }
+                    else
+                    {
+                        line = candidate;
+                    }
+                }
+
+                lines.Add(line);
+            }
+
+            return lines;
+        }
+
+        /// <summary>
+        /// What a line can break between: words, and each Chinese or Japanese character with the marks that must follow it;
+        /// and whether a space came before each.
+        /// </summary>
+        internal static IEnumerable<(string Piece, bool Spaced)> Pieces(string paragraph)
+        {
+            var piece = new System.Text.StringBuilder();
+            bool spaced = false, pieceSpaced = false;
+            for (int i = 0; i < paragraph.Length; i++)
+            {
+                char c = paragraph[i];
+                if (c == ' ')
+                {
+                    if (piece.Length > 0)
+                    {
+                        yield return (piece.ToString(), pieceSpaced);
+                        piece.Clear();
+                    }
+
+                    spaced = true;
+                    continue;
+                }
+
+                if (BreaksAnywhere(c) && piece.Length > 0 && !NeverStartsLine(c) && !NeverEndsLine(piece[^1]))
+                {
+                    yield return (piece.ToString(), pieceSpaced);
+                    piece.Clear();
+                }
+                else if (piece.Length > 0 && BreaksAnywhere(piece[^1]) && !NeverStartsLine(c) && !NeverEndsLine(piece[^1]))
+                {
+                    yield return (piece.ToString(), pieceSpaced);
+                    piece.Clear();
+                }
+
+                if (piece.Length == 0)
+                {
+                    pieceSpaced = spaced;
+                    spaced = false;
+                }
+
+                piece.Append(c);
+            }
+
+            if (piece.Length > 0) yield return (piece.ToString(), pieceSpaced);
+        }
+
+        /// <summary>Chinese characters, kana and their full-width marks: lines can break before or after them.</summary>
+        private static bool BreaksAnywhere(char c) =>
+            c is >= '⺀' and <= '鿿' or >= '豈' and <= '﫿' or >= '＀' and <= '￯' or >= '　' and <= '〿';
+
+        /// <summary>Marks that belong at the end of what comes before them: a line never starts with one.</summary>
+        private static bool NeverStartsLine(char c) => "、。，．！？：；）」』】〉》〕｝〙〗ー…‥・々ゝゞヽヾぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ%),.!?:;]}".Contains(c);
+
+        /// <summary>Opening marks: a line never ends with one.</summary>
+        private static bool NeverEndsLine(char c) => "（「『【〈《〔｛〘〖([{".Contains(c);
+
         internal static void AddQuad(in CanvasQuad quad) => Add(quad);
 
         // Every quad goes through here: it takes the clip in force, and is left out if that hides all of it.

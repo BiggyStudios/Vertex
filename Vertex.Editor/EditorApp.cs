@@ -88,6 +88,7 @@ namespace Vertex.Editor
         private readonly AnimationPanel _animation;
         private readonly LightingPanel _lighting;
         private readonly NavigationPanel _navigation;
+        private readonly LocalizationPanel _localization;
         private readonly ProfilerPanel _profiler;
 
         /// <param name="renderer">For the title bar to say what's drawing; may be null in tests.</param>
@@ -105,6 +106,7 @@ namespace Vertex.Editor
             _animation = new AnimationPanel(Context);
             _lighting = new LightingPanel(Context);
             _navigation = new NavigationPanel(Context);
+            _localization = new LocalizationPanel(Context);
             _profiler = new ProfilerPanel(Context);
             _dock = new DockLayout(Context.Preferences);
             _dock.Add(_outliner, DockArea.Left);
@@ -114,6 +116,7 @@ namespace Vertex.Editor
             _dock.Add(_animation, DockArea.Bottom);
             _dock.Add(_lighting, DockArea.Right);
             _dock.Add(_navigation, DockArea.Right);
+            _dock.Add(_localization, DockArea.Right);
             _dock.Add(_profiler, DockArea.Bottom);
 
             // Lighting opens beside the Inspector the first time, so its baking can be found.
@@ -523,6 +526,7 @@ namespace Vertex.Editor
                         new MenuItem("Animation", () => _dock.Toggle("Animation")) { Checked = _dock.IsOpen("Animation") },
                         new MenuItem("Lighting", () => _dock.Toggle("Lighting")) { Checked = _dock.IsOpen("Lighting"), Icon = Icons.Light },
                         new MenuItem("Navigation", () => _dock.Toggle("Navigation")) { Checked = _dock.IsOpen("Navigation"), Icon = Icons.Route },
+                        new MenuItem("Localization", () => _dock.Toggle("Localization")) { Checked = _dock.IsOpen("Localization"), Icon = Icons.Letter },
                         new MenuItem("Profiler", () => _dock.Toggle("Profiler")) { Checked = _dock.IsOpen("Profiler"), Icon = Icons.Profiler },
                         MenuItem.Separator,
                         new MenuItem("Grid", () => Context.Preferences.ShowGrid = !Context.Preferences.ShowGrid) { Checked = Context.Preferences.ShowGrid },

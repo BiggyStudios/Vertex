@@ -84,11 +84,12 @@ namespace Vertex.Editor.Editing
             try
             {
                 _watcher = new FileSystemWatcher(Root) { IncludeSubdirectories = true, EnableRaisingEvents = true };
-                _watcher.Created += (_, _) => _changed = true;
-                _watcher.Deleted += (_, _) => _changed = true;
-                _watcher.Renamed += (_, _) => _changed = true;
+                _watcher.Created += (_, e) => Changed(e.FullPath);
+                _watcher.Deleted += (_, e) => Changed(e.FullPath);
+                _watcher.Renamed += (_, e) => Changed(e.FullPath);
                 _watcher.Changed += (_, e) =>
                 {
+                    if (IsStringTable(e.FullPath)) _tablesChanged = true;
                     AssetKind kind = KindOf(e.FullPath);
                     if (kind == AssetKind.Shader) _writtenShaders.Enqueue(e.FullPath);
                     if (kind is AssetKind.Texture or AssetKind.Material or AssetKind.Model) _writtenPictured.Enqueue(e.FullPath);
@@ -98,6 +99,27 @@ namespace Vertex.Editor.Editing
             {
                 // Without watching, Refresh still works.
             }
+        }
+
+        private void Changed(string path)
+        {
+            _changed = true;
+            if (IsStringTable(path)) _tablesChanged = true;
+        }
+
+        // A string table (a .csv in Assets/Localization) was written, added or taken away since last asked.
+        private volatile bool _tablesChanged;
+
+        private bool IsStringTable(string path) =>
+            path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) &&
+            Path.GetFullPath(path).StartsWith(Path.Combine(Root, Localization.Folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Whether a string table has changed since this was last asked: they're read again.</summary>
+        public bool TakeTablesChanged()
+        {
+            bool changed = _tablesChanged;
+            _tablesChanged = false;
+            return changed;
         }
 
         // Images, materials and models written since last asked (see TakeWrittenPictured): their thumbnails are made again.

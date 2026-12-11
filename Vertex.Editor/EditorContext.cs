@@ -567,6 +567,8 @@ namespace Vertex.Editor
             Assets?.Dispose();
             Assets = new AssetDatabase(project.AssetsDirectory);
             Application.BaseDirectory = project.Directory;
+            // Its own string tables, read when first wanted.
+            Localization.Clear();
             Application.Name = project.Name;
             Application.Company = project.Settings.Company;
             Application.Version = project.Settings.Version;
@@ -1134,6 +1136,7 @@ namespace Vertex.Editor
             }
 
             foreach (string path in Assets.TakeWrittenPictured()) Thumbnails.Forget(path);
+            if (Assets.TakeTablesChanged()) Localization.Reload();
         }
 
         private void CodeWasChanged() => Interlocked.Exchange(ref _codeChangedAt, Environment.TickCount64);

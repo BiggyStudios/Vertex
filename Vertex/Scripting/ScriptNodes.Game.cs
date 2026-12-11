@@ -371,6 +371,20 @@ namespace Vertex.Scripting
                 run => (Sound.Mixer.Find(run.In<string>("Group")) ?? throw new InvalidOperationException($"The mixer has no group called {run.In<string>("Group")}")).Fader = run.In<float>("Volume"),
                 "Turns one of the game's audio mixer's groups up or down, on top of the mix: for a music volume setting. Snapshots don't move it.",
                 "audio mixer group bus fader volume music settings");
+            // ---------------------------------------------------------------- Languages
+
+            Node("Localization", "Translate", [Text("Text", "", "A key of the string tables, or text in the game's own language; {0} slots are filled from Value"), In("Value", PortType.Any)],
+                [Out("Result", PortType.Text)],
+                run => run.Out("Result", Localization.Format(run.In<string>("Text"), run.In("Value"))),
+                "Text in the player's language, from the game's string tables (Assets/Localization): looked up by its key, with {0} filled in.",
+                "localization language string table localise localize i18n words");
+            Action("Localization", "Set Language", [Text("Language", "fr", "A language code the string tables have: en, fr, de, zh-Hans...")],
+                run => Localization.Language = run.In<string>("Language"),
+                "Changes the language the game is shown in: every translated text changes from the next frame.",
+                "localization language translate change locale");
+            Node("Localization", "Language", [], [Out("Language", PortType.Text)], run => run.Out("Language", Localization.Language),
+                "The code of the language the game is shown in now (en, fr...).", "localization locale current");
+
             Action("Effects", "Play Effect", [Target], run =>
                 {
                     GameObject target = run.In<GameObject>("Target");

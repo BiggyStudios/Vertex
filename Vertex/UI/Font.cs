@@ -10,39 +10,88 @@ namespace Vertex.UI
 {
     /// <summary>
     /// A TrueType or OpenType font for <see cref="Canvas.DrawText"/>, sharp at any size. Letters are drawn into a
-    /// texture the first time each one is used at each size, so any character the font has just works.
+    /// texture the first time each one is used at each size, so any character the font has just works. Characters it
+    /// hasn't got come from the fonts the <see cref="Localization"/> tables give the current language (and then the other
+    /// languages), the one nearest its weight first, and last from the engine's Noto Sans.
     /// </summary>
     public sealed class Font : IDisposable
     {
-        private readonly FontSystem _fonts;
+        // Its own files: the font, then any fallbacks it was loaded with.
+        private readonly byte[][] _files;
 
-        private Font(FontSystem fonts)
+        // Its letters' sets, one for each set of fallback fonts it's been drawn with (a language's), made when first needed.
+        private readonly Dictionary<string, FontSystem> _systems = new(StringComparer.Ordinal);
+        private FontSystem? _fonts;
+        private string? _fontsKey;
+
+        private Font(byte[][] files)
         {
-            _fonts = fonts;
+            _files = files;
+            Weight = WeightOf(files[0]);
         }
 
         /// <summary>
         /// Loads a .ttf or .otf file. Fallback files are used for characters the first one doesn't have,
         /// such as a Japanese font behind a Latin one.
         /// </summary>
-        public static Font Load(string path, params string[] fallbackPaths)
-        {
-            var fonts = new FontSystem();
-            fonts.AddFont(AssetFiles.ReadAllBytes(path));
-            foreach (string fallback in fallbackPaths) fonts.AddFont(AssetFiles.ReadAllBytes(fallback));
-            return new Font(fonts) { Source = Path.GetFullPath(path) };
-        }
+        public static Font Load(string path, params string[] fallbackPaths) =>
+            new([AssetFiles.ReadAllBytes(path), .. fallbackPaths.Select(AssetFiles.ReadAllBytes)]) { Source = Path.GetFullPath(path) };
 
         /// <summary>A font from the bytes of a .ttf or .otf file.</summary>
-        public static Font FromBytes(byte[] file)
-        {
-            var fonts = new FontSystem();
-            fonts.AddFont(file);
-            return new Font(fonts);
-        }
+        public static Font FromBytes(byte[] file) => new([file]);
 
         /// <summary>The file it was loaded from, if it was: how saved scenes refer to it.</summary>
         public string? Source { get; internal set; }
+
+        /// <summary>How heavy it is, as its file says: 400 regular, 700 bold.</summary>
+        public int Weight { get; }
+
+        /// <summary>A font file's weight (its OS/2 table's), 400 if it doesn't say.</summary>
+        internal static int WeightOf(byte[] file)
+        {
+            try
+            {
+                // The table directory: how many tables, then 16 bytes each (tag, checksum, offset, length). A collection's first font.
+                int start = file[0] == 't' && file[1] == 't' && file[2] == 'c' && file[3] == 'f' ? Big32(file, 12) : 0;
+                int tables = Big16(file, start + 4);
+                for (int i = 0; i < tables; i++)
+                {
+                    int entry = start + 12 + i * 16;
+                    if (file[entry] != 'O' || file[entry + 1] != 'S' || file[entry + 2] != '/' || file[entry + 3] != '2') continue;
+                    int weight = Big16(file, Big32(file, entry + 8) + 4);
+                    return weight is >= 100 and <= 1000 ? weight : 400;
+                }
+            }
+            catch (IndexOutOfRangeException)
+            {
+                // Not a font file that can be read into: taken as regular.
+            }
+
+            return 400;
+        }
+
+        private static int Big16(byte[] bytes, int at) => (bytes[at] << 8) | bytes[at + 1];
+        private static int Big32(byte[] bytes, int at) => (bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
+
+        /// <summary>Its letters' set for the language now: its own files, the languages' fonts, then Noto Sans.</summary>
+        private FontSystem Fonts
+        {
+            get
+            {
+                string key = Localization.FontsKey;
+                if (_fonts != null && key == _fontsKey) return _fonts;
+                _fontsKey = key;
+                if (_systems.TryGetValue(key, out FontSystem? made)) return _fonts = made;
+
+                var fonts = new FontSystem();
+                foreach (byte[] file in _files) fonts.AddFont(file);
+                foreach (byte[] file in Localization.FallbackFonts(Weight)) fonts.AddFont(file);
+                byte[] noto = NotoSans();
+                if (!_files.Contains(noto)) fonts.AddFont(noto);
+                _systems[key] = fonts;
+                return _fonts = fonts;
+            }
+        }
 
         private static Font? _default, _defaultBold;
 
@@ -50,30 +99,35 @@ namespace Vertex.UI
         /// Noto Sans, which comes with the engine: for text with no font of its own (a UI text that hasn't been given
         /// one), so there's always something to draw with. Under the SIL Open Font License (see UI/Fonts/OFL.txt).
         /// </summary>
-        public static Font Default => _default ??= Embedded("NotoSans-Regular.ttf");
+        public static Font Default => _default ??= FromBytes(NotoSans());
 
         /// <summary>The bold Noto Sans that comes with the engine.</summary>
-        public static Font DefaultBold => _defaultBold ??= Embedded("NotoSans-Bold.ttf");
+        public static Font DefaultBold => _defaultBold ??= FromBytes(EmbeddedFile("NotoSans-Bold.ttf"));
 
-        private static Font Embedded(string name)
+        private static byte[]? _notoSans;
+
+        /// <summary>The engine's Noto Sans file: the last fallback of every font.</summary>
+        private static byte[] NotoSans() => _notoSans ??= EmbeddedFile("NotoSans-Regular.ttf");
+
+        private static byte[] EmbeddedFile(string name)
         {
             using Stream stream = typeof(Font).Assembly.GetManifestResourceStream("Vertex.Fonts." + name)
                                   ?? throw new InvalidOperationException($"The engine's font {name} is missing.");
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            return FromBytes(memory.ToArray());
+            return memory.ToArray();
         }
 
         /// <summary>The width and height of <paramref name="text"/> at <paramref name="size"/> pixels.</summary>
-        public Vector2 Measure(string text, float size) => string.IsNullOrEmpty(text) ? Vector2.Zero : _fonts.GetFont(size).MeasureString(text);
+        public Vector2 Measure(string text, float size) => string.IsNullOrEmpty(text) ? Vector2.Zero : Fonts.GetFont(size).MeasureString(text);
 
         /// <summary>How far apart lines of text are at <paramref name="size"/> pixels.</summary>
-        public float LineHeight(float size) => _fonts.GetFont(size).LineHeight;
+        public float LineHeight(float size) => Fonts.GetFont(size).LineHeight;
 
         internal void Draw(string text, Vector2 position, Vector4 premultipliedColor, float size)
         {
             var color = new FSColor(premultipliedColor.X, premultipliedColor.Y, premultipliedColor.Z, premultipliedColor.W);
-            _fonts.GetFont(size).DrawText(FontRenderer.Instance, text, position, color);
+            Fonts.GetFont(size).DrawText(FontRenderer.Instance, text, position, color);
         }
 
         /// <summary>
@@ -91,11 +145,16 @@ namespace Vertex.UI
             if (string.IsNullOrEmpty(text)) return;
 
             GlyphCollector.Instance.Into = into;
-            _fonts.GetFont(size).DrawText(GlyphCollector.Instance, text, Vector2.Zero, FSColor.White);
+            Fonts.GetFont(size).DrawText(GlyphCollector.Instance, text, Vector2.Zero, FSColor.White);
             GlyphCollector.Instance.Into = null;
         }
 
-        public void Dispose() => _fonts.Dispose();
+        public void Dispose()
+        {
+            foreach (FontSystem fonts in _systems.Values) fonts.Dispose();
+            _systems.Clear();
+            _fonts = null;
+        }
 
         /// <summary>Takes the letters FontStashSharp lays out as glyphs, rather than canvas quads. Shares the canvas's textures.</summary>
         private sealed class GlyphCollector : IFontStashRenderer2

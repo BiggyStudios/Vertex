@@ -19,6 +19,7 @@ namespace Vertex.Tests
             InputSystem.Reset();
             UI.UISystem.Reset();
             Audio.Sound.ResetMixer();
+            Localization.Clear();
             Debug.Clear();
             Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;
@@ -49,6 +50,7 @@ namespace Vertex.Tests
             InputSystem.Reset();
             UI.UISystem.Reset();
             Audio.Sound.ResetMixer();
+            Localization.Clear();
             Debug.Clear();
             Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;

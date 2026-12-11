@@ -516,6 +516,12 @@ namespace Vertex.UI
     {
         public string Text { get; set; } = "Text";
 
+        [Tooltip("Shows the text in the player's language: looked up in the string tables (see Localization) as it's shown")]
+        public bool Translate { get; set; }
+
+        /// <summary>The words as they're shown: <see cref="Text"/>, or (with <see cref="Translate"/> on) it in the player's language.</summary>
+        public string Shown => Translate ? Localization.Translate(Text) : Text;
+
         /// <summary>The font; with none, the engine's own (<see cref="UI.Font.Default"/>).</summary>
         public Font? Font { get; set; }
 
@@ -565,7 +571,8 @@ namespace Vertex.UI
         {
             Font font = Font ?? UI.Font.Default;
             float fontSize = ShrinkToFit ? FittingSize(font, size) : FontSize;
-            string text = Ellipsis && !Wrap ? Shortened(font, Text, fontSize, size.X) : Text;
+            string shown = Shown;
+            string text = Ellipsis && !Wrap ? Shortened(font, shown, fontSize, size.X) : shown;
             if (Shadow)
             {
                 // Its shadow is the text again, under it and moved down and right a little.
@@ -587,9 +594,10 @@ namespace Vertex.UI
         public Vector2 Measure(float width = float.PositiveInfinity)
         {
             Font font = Font ?? UI.Font.Default;
-            if (string.IsNullOrEmpty(Text)) return Vector2.Zero;
+            string shown = Shown;
+            if (string.IsNullOrEmpty(shown)) return Vector2.Zero;
 
-            List<string> lines = Wrap && float.IsFinite(width) ? WrapLines(font, Text, FontSize, width) : SplitLines(Text);
+            List<string> lines = Wrap && float.IsFinite(width) ? WrapLines(font, shown, FontSize, width) : SplitLines(shown);
             if (lines.Count == 1) return Canvas.MeasureText(font, lines[0], FontSize);
 
             float widest = lines.Max(line => Canvas.MeasureText(font, line, FontSize).X);
@@ -614,14 +622,15 @@ namespace Vertex.UI
         /// <summary>The largest size, no bigger than <see cref="FontSize"/>, at which the text fits in <paramref name="size"/>.</summary>
         internal float FittingSize(Font font, Vector2 size)
         {
+            string shown = Shown;
             bool Fits(float fontSize)
             {
-                List<string> lines = Wrap ? WrapLines(font, Text, fontSize, size.X) : SplitLines(Text);
+                List<string> lines = Wrap ? WrapLines(font, shown, fontSize, size.X) : SplitLines(shown);
                 if (lines.Count * Canvas.LineHeight(font, fontSize) * LineSpacing > size.Y + 0.5f) return false;
                 return lines.All(line => Canvas.MeasureText(font, line, fontSize).X <= size.X + 0.5f);
             }
 
-            if (string.IsNullOrEmpty(Text) || Fits(FontSize)) return FontSize;
+            if (string.IsNullOrEmpty(shown) || Fits(FontSize)) return FontSize;
 
             // Halving the gap a few times is close enough to the size that just fits.
             float low = 4f, high = FontSize;
@@ -677,31 +686,7 @@ namespace Vertex.UI
 
         private static List<string> SplitLines(string text) => [.. text.Replace("\r", "").Split('\n')];
 
-        private static List<string> WrapLines(Font font, string text, float fontSize, float width)
-        {
-            var lines = new List<string>();
-            foreach (string paragraph in text.Replace("\r", "").Split('\n'))
-            {
-                string line = "";
-                foreach (string word in paragraph.Split(' '))
-                {
-                    string candidate = line.Length == 0 ? word : line + " " + word;
-                    if (line.Length > 0 && Canvas.MeasureText(font, candidate, fontSize).X > width)
-                    {
-                        lines.Add(line);
-                        line = word;
-                    }
-                    else
-                    {
-                        line = candidate;
-                    }
-                }
-
-                lines.Add(line);
-            }
-
-            return lines;
-        }
+        private static List<string> WrapLines(Font font, string text, float fontSize, float width) => Canvas.WrapText(font, text, fontSize, width);
     }
 
     /// <summary>
@@ -714,6 +699,9 @@ namespace Vertex.UI
     public sealed class UIButton : UIGraphic
     {
         public string Label { get; set; } = "Button";
+
+        [Tooltip("Shows the label in the player's language: looked up in the string tables (see Localization) as it's shown")]
+        public bool Translate { get; set; }
 
         /// <summary>The label's font; with none, the engine's own.</summary>
         public Font? Font { get; set; }
@@ -766,7 +754,7 @@ namespace Vertex.UI
             Canvas.DrawRect(position, size, color, CornerRadius);
 
             Color label = Interactable ? LabelColor : Faded(LabelColor);
-            UIText.DrawText(Font ?? UI.Font.Default, Label, FontSize, label, TextAlign.Centre, TextVerticalAlign.Middle, wrap: false, shadow: false, position, size);
+            UIText.DrawText(Font ?? UI.Font.Default, Translate ? Localization.Translate(Label) : Label, FontSize, label, TextAlign.Centre, TextVerticalAlign.Middle, wrap: false, shadow: false, position, size);
         }
     }
 }

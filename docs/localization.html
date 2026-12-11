@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Languages · Vertex docs</title>
+    <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="layout">
+<main class="content">
+    <span class="eyebrow">Guide</span>
+    <h1>Languages</h1>
+    <p class="lead">Show your game in other languages. <strong>String tables</strong> hold every piece of text in each language, the player picks one, and everything set to translate changes at once, in fonts that have the language's letters.</p>
+
+    <h2>String tables</h2>
+    <p>A string table is a <code>.csv</code> file in <code>Assets/Localization</code>, which spreadsheets open and save: a row for each piece of text and a column for each language, headed by its code. The first language is the one the game is written in, and a key can simply be its text in that language, so its own cell can stay empty:</p>
+    <pre>key,en,fr,ja
+@name,English,Français,日本語
+@font,,,Fonts/NotoSansJP-Medium.otf
+Play,,Jouer,プレイ
+"{0} left",,"Encore {0}",残り{0}
+"{0} kills",,"{0, plural, one {# élimination} other {# éliminations}}",{0}キル
+menu.quit,Quit,Quitter,終了</pre>
+    <table>
+        <tr><th>Row</th><th>Is</th></tr>
+        <tr><td><strong>@name</strong></td><td>What each language calls itself, for a language menu.</td></tr>
+        <tr><td><strong>@font</strong></td><td>Font files with the language's letters (paths under Assets, <code>;</code> between several). Any font missing a letter takes it from these, the one nearest its weight first. Chinese, Japanese and Korean need one; the engine's own Noto Sans covers Latin, Greek and Cyrillic.</td></tr>
+        <tr><td><strong>{0}</strong>, <strong>{1}</strong></td><td>Slots for numbers and names, in whatever order the language puts them.</td></tr>
+        <tr><td><strong>plural</strong></td><td>Forms for each kind of number, written ICU's way, as each language counts: Russian and Polish have one, few and many.</td></tr>
+        <tr><td><strong>#</strong></td><td>A comment row.</td></tr>
+    </table>
+    <p>Several tables are read together (one for menus, one for items...). Text missing from a language shows in the first language.</p>
+
+    <h2>Showing it</h2>
+    <ul>
+        <li><strong>UI Text</strong>, <strong>UI Button</strong> and <strong>World Text</strong> have <strong>Translate</strong>: on, their text is looked up as it's shown, whatever its case ("PLAY" finds "Play" and shows "JOUER"), and text that fits a row with slots is filled in ("12 left" fits "{0} left", and a name in a slot is translated too).</li>
+        <li><strong>From C#:</strong> <code>Localization.Text("Play")</code>, <code>Localization.Format("{0} left", count)</code>, or <code>Localization.Translate(shown)</code> for text made up as it's shown.</li>
+        <li><strong>The language:</strong> <code>Localization.Language = "fr"</code>; <code>Localization.Languages</code> lists them with their names, and <code>Localization.SystemLanguage</code> is the computer's (the nearest the tables have).</li>
+    </ul>
+    <p>Lines wrap between Chinese and Japanese characters as well as at spaces, and never start with a full stop or closing bracket.</p>
+
+    <h2>In the editor</h2>
+    <p><strong>View › Localization</strong> picks the language the scene and the game are shown in, shows how much of each language is translated, and lists every row to look through and translate a language at a time (changes are saved into the table). Text the game showed while playing that no table has is counted there, and <strong>Add to the Tables</strong> adds it all as rows to translate. Tables saved in a spreadsheet are read again at once.</p>
+
+    <h2>From visual scripts</h2>
+    <table>
+        <tr><th>Node</th><th>Does</th></tr>
+        <tr><td>Translate</td><td>Text in the player's language, with {0} filled in.</td></tr>
+        <tr><td>Set Language</td><td>Changes the language.</td></tr>
+        <tr><td>Language</td><td>The language shown now.</td></tr>
+    </table>
+    <p>The <a href="api.html#Vertex.Localization">Localization</a> page has the rest.</p>
+</main>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

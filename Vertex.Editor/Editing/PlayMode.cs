@@ -49,6 +49,9 @@ namespace Vertex.Editor.Editing
         /// <summary>A game with no code of its own: playing a scene just runs its components.</summary>
         private sealed class SceneOnlyGame : Game;
 
+        // The language shown before playing (the Localization panel's preview), put back on Stop.
+        private string _languageBefore = "";
+
         public void Start()
         {
             if (Playing || _context.Busy != null) return;
@@ -64,6 +67,7 @@ namespace Vertex.Editor.Editing
             List<GameObject> all = scene.GameObjects.ToList();
             _selectedIndices = _context.Selection.Objects.Select(o => all.IndexOf(o)).Where(i => i >= 0).ToList();
             _wasDirty = _context.Dirty;
+            _languageBefore = Localization.Language;
 
             // Graphs light up afresh as this run goes; what went wrong last time is forgotten. Not shader graphs, which
             // don't run: what's wrong with one is what's wrong with how it's made, until it's put right.
@@ -178,6 +182,8 @@ namespace Vertex.Editor.Editing
             Vertex.Audio.Sound.StopAll();
             // And its mixer: snapshots it moved to and volumes it set go back to the mixers' own.
             Vertex.Audio.Sound.ResetMixer();
+            // And the language it picked: the one the editor was showing.
+            Localization.Language = _languageBefore;
             InputSystem.CursorLocked = false;
             InputSystem.Muted = false;
             // Axes the game defined or changed are the defaults again, and a pad it was shaking stops.
