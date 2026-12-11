@@ -96,6 +96,23 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void Text_joined_by_a_separator_is_translated_a_side_at_a_time_with_its_spacing_kept()
+        {
+            Localization.AddTable(Table);
+            Localization.Language = "fr";
+
+            Assert.Equal("ZONE 3 SUR 8  ·  ENCORE 12", Localization.Translate("ZONE 3 OF 8  ·  12 LEFT"));
+            Assert.Equal("Jouer | Quitter | Encore 2", Localization.Translate("Play | Quit | 2 left"));
+            Assert.Equal("Lance-roquettes: Encore 4", Localization.Translate("Rocket Launcher: 4 left"));
+
+            // A side nothing fits stays as it was; neither side found is a miss, as before.
+            Assert.Equal("Jouer  ·  Sam", Localization.Translate("Play  ·  Sam"));
+            Assert.Equal("Nobody · knows", Localization.Translate("Nobody · knows"));
+            Assert.Contains("Nobody · knows", Localization.Missed);
+            Assert.DoesNotContain("Play  ·  Sam", Localization.Missed);
+        }
+
+        [Fact]
         public void Plurals_take_each_languages_own_forms()
         {
             Localization.AddTable(Table);

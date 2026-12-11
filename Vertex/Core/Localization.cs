@@ -182,7 +182,7 @@ namespace Vertex
             if (_rows.Count == 0) return shown;
             if (_shown.TryGetValue(shown, out string? known)) return known;
 
-            string translated = Find(shown, 0) ?? Lines(shown) ?? Miss(shown);
+            string translated = Find(shown, 0) ?? Lines(shown) ?? Parts(shown, 0) ?? Miss(shown);
             // Text that changes every frame (timers, counts) mustn't fill the memory: start again now and then.
             if (_shown.Count > 20000) _shown.Clear();
             _shown[shown] = translated;
@@ -452,6 +452,41 @@ namespace Vertex
             return any ? string.Join('\n', lines) : null;
         }
 
+        /// <summary>
+        /// Marks that join two pieces of text into one line ("ZONE 3  ·  ROUND 2", "Rare: does more"): text no key or pattern
+        /// fits is split at the first of these it has and each side translated on its own. A colon only splits once. A key's
+        /// slot doesn't reach past one unless the key has it too, so set these before the tables are read.
+        /// </summary>
+        public static List<string> Separators { get; } = ["·", "|", ": "];
+
+        /// <summary>The two sides of the first separator in <paramref name="shown"/>, each translated; null if neither is found.</summary>
+        private static string? Parts(string shown, int depth)
+        {
+            if (depth > 4) return null;
+            foreach (string separator in Separators)
+            {
+                int at = shown.IndexOf(separator, StringComparison.Ordinal);
+                if (at <= 0 || at + separator.Length >= shown.Length) continue;
+                string before = shown[..at], after = shown[(at + separator.Length)..];
+                string? left = Piece(before, depth), right = Piece(after, depth);
+                if (left == null && right == null) continue;
+                return (left ?? before) + separator + (right ?? after);
+            }
+
+            return null;
+        }
+
+        /// <summary>One side of a separator, its spaces kept: translated whole, by pattern, or split again; null if none of it is found.</summary>
+        private static string? Piece(string piece, int depth)
+        {
+            string trimmed = piece.Trim();
+            if (trimmed.Length == 0 || !HasLetter(trimmed)) return null;
+            string? found = Find(trimmed, 0) ?? Parts(trimmed, depth + 1);
+            if (found == null) return null;
+            int lead = piece.Length - piece.TrimStart().Length, trail = piece.Length - piece.TrimEnd().Length;
+            return piece[..lead] + found + piece[(piece.Length - trail)..];
+        }
+
         private static string Miss(string shown)
         {
             if (HasLetter(shown) && _missed.Count < 5000) _missed.Add(shown);
@@ -646,6 +681,10 @@ namespace Vertex
                 MatchCollection slots = _slot.Matches(key);
                 if (slots.Count == 0) return null;
 
+                // A slot doesn't reach across lines, or past a separator ("·", ": "), unless the key itself has one: such
+                // text is split at the separator instead (see Parts).
+                string[] blocked = Separators.Append("\n").Where(s => s.Length > 0 && !key.Contains(s, StringComparison.Ordinal)).ToArray();
+                string slotRegex = blocked.Length == 0 ? @"([\s\S]+?)" : "((?:(?!" + string.Join('|', blocked.Select(Regex.Escape)) + @")[\s\S])+?)";
                 var regex = new StringBuilder("^");
                 var pieces = new List<string>();
                 var order = new List<int>();
@@ -654,7 +693,7 @@ namespace Vertex
                 {
                     string piece = key[at..slot.Index];
                     pieces.Add(piece);
-                    regex.Append(Regex.Escape(piece)).Append("(.+?)");
+                    regex.Append(Regex.Escape(piece)).Append(slotRegex);
                     order.Add(int.Parse(slot.Groups[1].Value, CultureInfo.InvariantCulture));
                     at = slot.Index + slot.Length;
                 }
@@ -668,8 +707,7 @@ namespace Vertex
                 return new Pattern
                 {
                     Key = key,
-                    // A slot doesn't reach across lines unless the key itself has more than one.
-                    Regex = new Regex(regex.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | (key.Contains('\n') ? RegexOptions.Singleline : RegexOptions.None)),
+                    Regex = new Regex(regex.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
                     Slots = order.ToArray(),
                     Pieces = pieces.Where(p => p.Length > 0).ToArray(),
                     Literal = literal

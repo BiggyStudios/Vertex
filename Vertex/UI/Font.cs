@@ -12,7 +12,7 @@ namespace Vertex.UI
     /// A TrueType or OpenType font for <see cref="Canvas.DrawText"/>, sharp at any size. Letters are drawn into a
     /// texture the first time each one is used at each size, so any character the font has just works. Characters it
     /// hasn't got come from the fonts the <see cref="Localization"/> tables give the current language (and then the other
-    /// languages), the one nearest its weight first, and last from the engine's Noto Sans.
+    /// languages), the one nearest its weight first, and last from the engine's Noto Sans (bold behind a bold font).
     /// </summary>
     public sealed class Font : IDisposable
     {
@@ -86,7 +86,8 @@ namespace Vertex.UI
                 var fonts = new FontSystem();
                 foreach (byte[] file in _files) fonts.AddFont(file);
                 foreach (byte[] file in Localization.FallbackFonts(Weight)) fonts.AddFont(file);
-                byte[] noto = NotoSans();
+                // The engine's Noto Sans last, bold behind a heavy font, so Greek and Cyrillic keep their weight.
+                byte[] noto = Weight >= 600 ? NotoSansBold() : NotoSans();
                 if (!_files.Contains(noto)) fonts.AddFont(noto);
                 _systems[key] = fonts;
                 return _fonts = fonts;
@@ -102,9 +103,11 @@ namespace Vertex.UI
         public static Font Default => _default ??= FromBytes(NotoSans());
 
         /// <summary>The bold Noto Sans that comes with the engine.</summary>
-        public static Font DefaultBold => _defaultBold ??= FromBytes(EmbeddedFile("NotoSans-Bold.ttf"));
+        public static Font DefaultBold => _defaultBold ??= FromBytes(NotoSansBold());
 
-        private static byte[]? _notoSans;
+        private static byte[]? _notoSans, _notoSansBold;
+
+        private static byte[] NotoSansBold() => _notoSansBold ??= EmbeddedFile("NotoSans-Bold.ttf");
 
         /// <summary>The engine's Noto Sans file: the last fallback of every font.</summary>
         private static byte[] NotoSans() => _notoSans ??= EmbeddedFile("NotoSans-Regular.ttf");
