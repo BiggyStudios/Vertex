@@ -7,7 +7,7 @@ namespace Vertex.Audio
 {
     /// <summary>
     /// An audio graph (or a single clip) being played: started by an <see cref="AudioSource"/> or by
-    /// <see cref="Sound.Play(Graph, float, float)"/>. It works the graph out from its Output back as it plays: a Random
+    /// <see cref="Sound.Play(Graph, float, float, MixerGroup?)"/>. It works the graph out from its Output back as it plays: a Random
     /// node chooses as it starts, a Sequence starts its next sound when the one before finishes, a Loop chooses again
     /// each time round. Its <see cref="Volume"/>, <see cref="Pitch"/> and <see cref="Position"/> can change while it plays.
     /// </summary>

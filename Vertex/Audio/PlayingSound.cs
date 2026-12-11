@@ -1,8 +1,8 @@
 namespace Vertex.Audio
 {
     /// <summary>
-    /// A sound that was started with <see cref="Sound.Play(AudioClip, float, float)"/> or
-    /// <see cref="Sound.PlayAt(AudioClip, System.Numerics.Vector3, float, float, float)"/>: to stop it early, or see how far
+    /// A sound that was started with <see cref="Sound.Play(AudioClip, float, float, MixerGroup?)"/> or
+    /// <see cref="Sound.PlayAt(AudioClip, System.Numerics.Vector3, float, float, float, MixerGroup?)"/>: to stop it early, or see how far
     /// it's got. Once it's finished (or its voice has been taken for another sound) it does nothing and reads as stopped.
     /// The default one is no sound at all.
     /// </summary>

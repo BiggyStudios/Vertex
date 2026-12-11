@@ -5,7 +5,7 @@ namespace Vertex.Audio
 {
     /// <summary>
     /// A sound: 16-bit samples, mono or stereo. Pure data: the audio system makes its own copy the first time it's played.
-    /// Only mono clips can be placed in 3D with <see cref="Sound.PlayAt(AudioClip, System.Numerics.Vector3, float, float, float)"/>;
+    /// Only mono clips can be placed in 3D with <see cref="Sound.PlayAt(AudioClip, System.Numerics.Vector3, float, float, float, MixerGroup?)"/>;
     /// stereo clips sound the same from anywhere.
     /// </summary>
     public class AudioClip : IDisposable

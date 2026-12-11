@@ -8,7 +8,7 @@ namespace Vertex.Audio
 {
     /// <summary>
     /// Plays sounds. You hear from the scene's <see cref="AudioListener"/>, or <see cref="Camera.Main"/> if there's none:
-    /// sounds placed with <see cref="PlayAt(AudioClip, Vector3, float, float, float)"/> get quieter with distance and come
+    /// sounds placed with <see cref="PlayAt(AudioClip, Vector3, float, float, float, MixerGroup?)"/> get quieter with distance and come
     /// from their direction as the listener turns. If the computer has no audio device, nothing plays.
     /// <para>
     /// Besides single clips, it plays audio graphs (.audiograph files, made in the editor): a random one of several sounds
@@ -78,7 +78,7 @@ namespace Vertex.Audio
         public static AudioPlayback Play(Graph audioGraph, float volume = 1f, float pitch = 1f, MixerGroup? group = null) =>
             Start(new AudioPlayback(audioGraph) { Volume = volume, Pitch = pitch, Group = group });
 
-        /// <summary>Plays an audio graph at a point in the world, as <see cref="PlayAt(AudioClip, Vector3, float, float, float)"/> plays a clip.</summary>
+        /// <summary>Plays an audio graph at a point in the world, as <see cref="PlayAt(AudioClip, Vector3, float, float, float, MixerGroup?)"/> plays a clip.</summary>
         public static AudioPlayback PlayAt(Graph audioGraph, Vector3 position, float volume = 1f, float pitch = 1f, float fullVolumeDistance = 3f, MixerGroup? group = null) =>
             PlayAt(audioGraph, position, SpatialSettings.Within(fullVolumeDistance), volume, pitch, group);
 

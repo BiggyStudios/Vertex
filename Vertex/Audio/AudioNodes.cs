@@ -27,7 +27,7 @@ namespace Vertex.Audio
     /// together, Loop plays again and again. What reaches the Output is heard.
     /// <para>
     /// Each time the graph's played, it's worked out again from the Output back: a different random sound, a different
-    /// pitch. An <see cref="AudioSource"/> plays one on an object; <see cref="Sound.Play(Graph, float, float)"/> plays one
+    /// pitch. An <see cref="AudioSource"/> plays one on an object; <see cref="Sound.Play(Graph, float, float, MixerGroup?)"/> plays one
     /// from code.
     /// </para>
     /// </summary>

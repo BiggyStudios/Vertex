@@ -18,7 +18,7 @@ namespace Vertex.Audio
     /// <summary>
     /// How a sound placed in the world is heard: how it fades with distance, whether it's louder in front of where it
     /// faces, and how much its pitch shifts as it races past (the Doppler effect). An <see cref="AudioSource"/> has these
-    /// as settings; <see cref="Sound.PlayAt(AudioClip, Vector3, SpatialSettings, float, float)"/> takes them for a one-off sound.
+    /// as settings; <see cref="Sound.PlayAt(AudioClip, Vector3, SpatialSettings, float, float, MixerGroup?)"/> takes them for a one-off sound.
     /// </summary>
     public readonly record struct SpatialSettings
     {
