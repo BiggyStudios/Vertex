@@ -99,6 +99,7 @@ namespace Vertex.Networking
         private readonly Callback<GameRichPresenceJoinRequested_t> _presenceJoinRequested;
         private readonly Callback<SteamNetworkingMessagesSessionRequest_t> _sessionRequested;
         private readonly Callback<GameOverlayActivated_t> _overlayActivated;
+        private readonly Callback<LobbyInvite_t> _invited;
         private readonly CallResult<LobbyCreated_t> _lobbyCreated;
         private readonly CallResult<LobbyMatchList_t> _lobbyListReceived;
 
@@ -141,6 +142,16 @@ namespace Vertex.Networking
         /// </summary>
         public event Action<ulong>? JoinRequested;
 
+        /// <summary>
+        /// Raised when a Steam friend invites the player into their room while the game's running, so the game can show the
+        /// invite and join without Steam's overlay (<see cref="JoinLobby"/>). Steam still shows its own notice too.
+        /// Invites into the lobby we're in, or the one we're joining, aren't passed on.
+        /// </summary>
+        public event Action<SteamInvite>? Invited;
+
+        // Invites that came inside Steam's callbacks, passed on at the end of Update (see AskedToJoin).
+        private readonly List<SteamInvite> _invites = new();
+
         private PeerId Owner => new(SteamMatchmaking.GetLobbyOwner(_lobby).m_SteamID);
         private double Now => _clock.Elapsed.TotalSeconds;
 
@@ -158,6 +169,7 @@ namespace Vertex.Networking
             });
             _sessionRequested = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequested);
             _overlayActivated = Callback<GameOverlayActivated_t>.Create(OnOverlayActivated);
+            _invited = Callback<LobbyInvite_t>.Create(OnInvited);
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
             _lobbyListReceived = CallResult<LobbyMatchList_t>.Create(OnLobbyListReceived);
 
@@ -282,6 +294,17 @@ namespace Vertex.Networking
         // it, which closes this transport: done there, that pulled Steam's callbacks out from under it and crashed. So it's
         // kept for the end of Update.
         private void AskedToJoin(ulong lobby) => _askedToJoin = lobby;
+
+        // Steam says this for invites to any game on the same app ID, so only this one's count (Spacewar's 480 is shared).
+        private void OnInvited(LobbyInvite_t invite)
+        {
+            if (invite.m_ulGameID != 0 && (uint)(invite.m_ulGameID & 0xFFFFFF) != SteamUtils.GetAppID().m_AppId) return;
+            if (invite.m_ulSteamIDLobby == 0 || invite.m_ulSteamIDLobby == _lobby.m_SteamID || invite.m_ulSteamIDLobby == _expectedLobby) return;
+
+            string name = Clean(SteamFriends.GetFriendPersonaName(new CSteamID(invite.m_ulSteamIDUser)));
+            Log.Info($"{name} invited us into their room.");
+            _invites.Add(new SteamInvite(invite.m_ulSteamIDUser, name.Length > 0 ? name : "A friend", invite.m_ulSteamIDLobby, Time.UnscaledTotalTime));
+        }
 
         /// <summary>
         /// Opens Steam's overlay on the list of friends to invite into the lobby we're in. Returns false, opening nothing,
@@ -507,6 +530,13 @@ namespace Vertex.Networking
             }
 
             // Last, as whoever's listening may close this transport to go and join.
+            while (_invites.Count > 0 && !_disposed)
+            {
+                SteamInvite invite = _invites[0];
+                _invites.RemoveAt(0);
+                Invited?.Invoke(invite);
+            }
+
             if (_askedToJoin != 0 && !_disposed)
             {
                 ulong lobby = _askedToJoin;
@@ -953,6 +983,7 @@ namespace Vertex.Networking
             _presenceJoinRequested.Dispose();
             _sessionRequested.Dispose();
             _overlayActivated.Dispose();
+            _invited.Dispose();
             _lobbyCreated.Dispose();
             _lobbyListReceived.Dispose();
         }

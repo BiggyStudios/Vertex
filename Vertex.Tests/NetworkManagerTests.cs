@@ -64,6 +64,37 @@ namespace Vertex.Tests
             Assert.Equal("On the island", Assert.Single(Search(), room => room.Name == "Kitchen").Details);
         }
 
+        [Fact]
+        public void Steam_invites_are_kept_one_per_friend_newest_first_and_accepting_one_asks_the_game_to_join_its_room()
+        {
+            var manager = new GameObject("Network").AddComponent<NetworkManager>();
+            var shown = new List<SteamInvite>();
+            var joins = new List<ulong>();
+            manager.InviteReceived += shown.Add;
+            manager.JoinRequested += joins.Add;
+
+            manager.ReceiveInvite(new SteamInvite(1, "Sam", 100, 0f));
+            manager.ReceiveInvite(new SteamInvite(2, "Alex", 200, 1f));
+            Assert.Equal(["Alex", "Sam"], manager.Invites.Select(i => i.FromName));
+            Assert.Equal(2, shown.Count);
+
+            // Sam asking again (into a new room) replaces their first invite.
+            manager.ReceiveInvite(new SteamInvite(1, "Sam", 300, 2f));
+            Assert.Equal([300UL, 200UL], manager.Invites.Select(i => i.LobbyId));
+
+            // Declining forgets it; accepting asks the game to join, and forgets it too.
+            manager.DeclineInvite(manager.Invites[1]);
+            SteamInvite sam = Assert.Single(manager.Invites);
+            manager.AcceptInvite(sam);
+            Assert.Equal([300UL], joins);
+            Assert.Empty(manager.Invites);
+
+            // Only the newest few are kept.
+            for (ulong i = 0; i < NetworkManager.MostInvites + 3; i++) manager.ReceiveInvite(new SteamInvite(10 + i, "Friend", 1000 + i, 0f));
+            Assert.Equal(NetworkManager.MostInvites, manager.Invites.Count);
+            Assert.Equal(1000UL + NetworkManager.MostInvites + 2, manager.Invites[0].LobbyId);
+        }
+
         /// <summary>Searches the local network while the host answers as it updates, as a game's frames would.</summary>
         private static IReadOnlyList<RoomInfo> Search()
         {

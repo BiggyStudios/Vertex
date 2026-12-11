@@ -30,6 +30,17 @@ namespace Vertex.Networking
     /// </summary>
     public readonly record struct SteamFriend(ulong Id, string Name, bool Online, bool InThisGame);
 
+    /// <summary>
+    /// A Steam friend's invite into their room (<see cref="NetworkManager.Invites"/>), sent while the game was running: from
+    /// the game's own invite list, Steam's overlay or Steam's chat. Answer it with <see cref="NetworkManager.AcceptInvite"/>
+    /// or <see cref="NetworkManager.DeclineInvite"/>.
+    /// </summary>
+    /// <param name="From">The friend's Steam ID.</param>
+    /// <param name="FromName">The friend's Steam name.</param>
+    /// <param name="LobbyId">Their room's Steam lobby.</param>
+    /// <param name="ReceivedAt">When it came, in <see cref="Time.UnscaledTotalTime"/>.</param>
+    public readonly record struct SteamInvite(ulong From, string FromName, ulong LobbyId, float ReceivedAt);
+
     /// <summary>A room someone is hosting, as a room search found it. Join it with the transport it came from.</summary>
     public sealed record RoomInfo(string Name, int Players, int MaxPlayers, bool HasPassword)
     {

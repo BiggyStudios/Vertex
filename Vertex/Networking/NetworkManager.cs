@@ -85,6 +85,24 @@ namespace Vertex.Networking
         /// </summary>
         public event Action<ulong>? JoinRequested;
 
+        /// <summary>
+        /// Raised when a Steam friend invites the player into their room while the game's running (it's added to
+        /// <see cref="Invites"/> first): for showing it in the game, with a way to <see cref="AcceptInvite"/>, so the player
+        /// needn't open Steam's overlay or leave the game.
+        /// </summary>
+        public event Action<SteamInvite>? InviteReceived;
+
+        /// <summary>
+        /// Steam invites not answered yet, newest first: one per friend (a friend inviting again replaces their last), at
+        /// most <see cref="MostInvites"/>. Joining a room takes away any invite into it.
+        /// </summary>
+        public IReadOnlyList<SteamInvite> Invites => _invites;
+
+        /// <summary>How many unanswered invites <see cref="Invites"/> keeps: the oldest go.</summary>
+        public const int MostInvites = 8;
+
+        private readonly List<SteamInvite> _invites = new();
+
         /// <summary>The network manager in the scene, if there is one.</summary>
         public static NetworkManager? Instance { get; private set; }
 
@@ -409,15 +427,46 @@ namespace Vertex.Networking
             }
 
             _steam.JoinRequested += OnJoinRequested;
+            _steam.Invited += ReceiveInvite;
             Network.Start(_steam);
             return _steam;
         }
 
         private void OnJoinRequested(ulong lobby)
         {
+            ForgetInvitesTo(lobby);
             if (JoinRequested != null) JoinRequested(lobby);
             else JoinLobby(lobby);
         }
+
+        /// <summary>
+        /// Joins the room <paramref name="invite"/> is into, as accepting it in Steam would: <see cref="JoinRequested"/> is
+        /// raised first if a game listens (to open another scene, say), else it joins straight away.
+        /// </summary>
+        public void AcceptInvite(SteamInvite invite)
+        {
+            Log.Info($"Accepted {invite.FromName}'s invite.");
+            OnJoinRequested(invite.LobbyId);
+        }
+
+        /// <summary>Takes <paramref name="invite"/> off <see cref="Invites"/>. Steam has no way to tell the friend.</summary>
+        public void DeclineInvite(SteamInvite invite) => _invites.Remove(invite);
+
+        /// <summary>
+        /// A friend's invite: kept in <see cref="Invites"/> and passed on (<see cref="InviteReceived"/>). Steam's are handed
+        /// in here; a game can hand in its own to try how it shows them without a friend to send one.
+        /// </summary>
+        public void ReceiveInvite(SteamInvite invite)
+        {
+            if (invite.LobbyId == 0 || (_steam is { } steam && invite.LobbyId == steam.LobbyId)) return;
+
+            _invites.RemoveAll(i => i.From == invite.From || i.LobbyId == invite.LobbyId);
+            _invites.Insert(0, invite);
+            if (_invites.Count > MostInvites) _invites.RemoveRange(MostInvites, _invites.Count - MostInvites);
+            InviteReceived?.Invoke(invite);
+        }
+
+        private void ForgetInvitesTo(ulong lobby) => _invites.RemoveAll(i => i.LobbyId == lobby);
 
         private void OnSteamRooms(IReadOnlyList<RoomInfo> rooms)
         {
@@ -442,6 +491,9 @@ namespace Vertex.Networking
 
         private void OnSessionStarted()
         {
+            if (_steam != null && Network.Transport == _steam) ForgetInvitesTo(_steam.LobbyId);
+
+
             // The player made for playing alone is swapped for one everyone can see.
             if (LocalPlayer != null && !LocalPlayer.IsDestroyed)
             {
