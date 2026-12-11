@@ -362,6 +362,15 @@ namespace Vertex.Scripting
                 },
                 "Sets one of the properties of an Audio Source's audio graph: which kind of ground a footstep's on, how fast an engine's going.",
                 "audio graph variable parameter");
+            Action("Sound", "Mixer Snapshot", [Text("Snapshot", "", "The name of one of the game's mixer's snapshots; empty goes back to the groups' own settings"),
+                    Number("Seconds", 0.5f, "How long the mix takes to get there")],
+                run => Sound.Mixer.TransitionTo(run.In<string>("Snapshot"), run.In<float>("Seconds")),
+                "Moves the game's audio mixer to one of its snapshots over a few seconds: muffle the world while paused, bring the music up for a fight.",
+                "audio mixer snapshot transition mix bus muffle pause");
+            Action("Sound", "Set Group Volume", [Text("Group", "Music", "The name of one of the game's mixer's groups"), Number("Volume", 1f, "0 silent, 1 as it's set in the mixer")],
+                run => (Sound.Mixer.Find(run.In<string>("Group")) ?? throw new InvalidOperationException($"The mixer has no group called {run.In<string>("Group")}")).Fader = run.In<float>("Volume"),
+                "Turns one of the game's audio mixer's groups up or down, on top of the mix: for a music volume setting. Snapshots don't move it.",
+                "audio mixer group bus fader volume music settings");
             Action("Effects", "Play Effect", [Target], run =>
                 {
                     GameObject target = run.In<GameObject>("Target");

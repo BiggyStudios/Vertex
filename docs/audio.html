@@ -72,6 +72,24 @@
     </ul>
     <p>A change is used from the next choice on: the next footstep, the next time round a loop.</p>
 
+    <h2>The mixer</h2>
+    <p>An <strong>Audio Mixer</strong> (Create › Data Asset › Audio Mixer) sorts sounds into <strong>groups</strong>, so the music, the gunfire and the menus can be turned up, muffled or given an echo apart. Each group goes into another (its <strong>Parent</strong>, or Master), and what a group does is done to everything in the groups under it: turn down Effects and Weapons under it goes down too.</p>
+    <table>
+        <tr><th>Setting</th><th>Does</th></tr>
+        <tr><td><strong>Volume</strong>, <strong>Pitch</strong></td><td>How loud and how high its sounds are, on top of the groups it goes into. A low pitch is slow motion.</td></tr>
+        <tr><td><strong>Mute</strong>, <strong>Solo</strong></td><td>Silence it, or every group but the soloed ones, to hear them alone.</td></tr>
+        <tr><td><strong>Muffle</strong>, <strong>Thin</strong></td><td>Take off the high sound (through a wall, under water) or the low (over a radio).</td></tr>
+        <tr><td><strong>Reverb</strong> and <strong>Room</strong></td><td>How much rings round a room, and what kind of room: a hall, a cave, a sewer, a forest.</td></tr>
+        <tr><td><strong>Echo</strong></td><td>How much repeats back, how far apart and how long the trail is.</td></tr>
+        <tr><td><strong>Distortion</strong></td><td>Crunches the sound up, as through a broken speaker.</td></tr>
+        <tr><td><strong>Reverb Zones</strong></td><td>Whether reverb zones in the world touch its sounds (off for music and menus).</td></tr>
+    </table>
+    <p>An Audio Source picks its group in the inspector (and its mixer, or the game's); code passes one to <code>Sound.Play</code>. The game's mixer is <code>Sound.Mixer</code>.</p>
+    <p><strong>Snapshots</strong> are saved settings for some of the groups ("Paused": the world muffled, the music down). The game moves the mix to one over a few seconds, and groups the snapshot doesn't list go back to their own settings; <code>Blend</code> mixes several by weight. A group's <strong>Fader</strong> is a volume on top that no snapshot moves and that isn't saved: for a game's volume settings.</p>
+
+    <h2>Reverb zones</h2>
+    <p>A <strong>Reverb Zone</strong> makes sounds ring as in a room of its kind while the listener is near it: full within its radius, fading out beyond. Where zones meet, their rooms blend. Put one in a cave, a cathedral, a tunnel.</p>
+
     <h2>From C#</h2>
     <pre class="cs">// An object's Audio Source: play it (again), or stop it.
 var steps = GetComponent&lt;AudioSource&gt;()!;
@@ -84,7 +102,13 @@ Sound.Play(clickClip);
 
 // An audio graph, without a component. What it returns can be stopped, or moved as it plays.
 AudioPlayback explosion = Sound.PlayAt(Assets.LoadGraph(Application.AssetPath("Audio", "Explosion.audiograph")), position);
-    <p>The <a href="api.html#Vertex.Audio.AudioSource">AudioSource</a>, <a href="api.html#Vertex.Audio.Sound">Sound</a> and <a href="api.html#Vertex.Audio.AudioPlayback">AudioPlayback</a> pages have the rest.</p>
+
+// The mixer: a file made in the editor, or groups made in code.
+Sound.Mixer = Assets.LoadData&lt;AudioMixer&gt;(Application.AssetPath("Audio", "Game.asset"));
+Sound.Play(clickClip, group: Sound.Mixer["Menus"]);
+Sound.Mixer["Music"].Fader = settings.MusicVolume;   // the player's volume setting
+Sound.Mixer.TransitionTo("Paused", seconds: 0.4f);    // and back with TransitionTo(null)</pre>
+    <p>The <a href="api.html#Vertex.Audio.AudioSource">AudioSource</a>, <a href="api.html#Vertex.Audio.Sound">Sound</a> and <a href="api.html#Vertex.Audio.AudioPlayback">AudioPlayback</a>, <a href="api.html#Vertex.Audio.AudioMixer">AudioMixer</a> and <a href="api.html#Vertex.Audio.ReverbZone">ReverbZone</a> pages have the rest.</p>
 
     <h2>From visual scripts</h2>
     <table>
@@ -93,6 +117,8 @@ AudioPlayback explosion = Sound.PlayAt(Assets.LoadGraph(Application.AssetPath("A
         <tr><td>Stop Audio</td><td>Stops it, and its looping.</td></tr>
         <tr><td>Set Audio Property</td><td>Sets one of its audio graph's properties.</td></tr>
         <tr><td>Play Sound</td><td>Plays a sound file once, without a component.</td></tr>
+        <tr><td>Mixer Snapshot</td><td>Moves the game's mixer to a snapshot over some seconds.</td></tr>
+        <tr><td>Set Group Volume</td><td>Turns one of the mixer's groups up or down, on top of the mix.</td></tr>
     </table>
 </main>
 </div>

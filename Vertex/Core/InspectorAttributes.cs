@@ -45,4 +45,15 @@ namespace Vertex
     {
         public string Text { get; } = text;
     }
+
+    /// <summary>
+    /// Has a text property picked from a list in the editor's inspector rather than typed: <see cref="Member"/> names a
+    /// method of the same class, taking nothing, that gives the choices (an audio source's mixer group, from its mixer).
+    /// A value not among them is still shown, and kept.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+    public sealed class ChoicesAttribute(string member) : Attribute
+    {
+        public string Member { get; } = member;
+    }
 }

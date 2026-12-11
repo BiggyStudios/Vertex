@@ -33,6 +33,26 @@ namespace Vertex.Audio
         [Range(0.1f, 3f)]
         public float Pitch { get; set; } = 1f;
 
+        [Tooltip("The mixer whose group it plays through. Empty: the game's (Sound.Mixer)")]
+        public AudioMixer? Mixer { get; set; }
+
+        [Tooltip("The mixer group it plays through: Music, Effects... Empty or not found: Master")]
+        [Choices(nameof(GroupNames))]
+        public string Group { get; set; } = "";
+
+        /// <summary>The names of its mixer's groups, for the inspector to pick from.</summary>
+        public IEnumerable<string> GroupNames() => (Mixer ?? Audio.Sound.Mixer).Groups.Select(g => g.Name).Prepend("");
+
+        /// <summary>The mixer group it plays through now: <see cref="Group"/> in <see cref="Mixer"/> (or the game's mixer), else Master.</summary>
+        public MixerGroup OutputGroup
+        {
+            get
+            {
+                AudioMixer mixer = Mixer ?? Audio.Sound.Mixer;
+                return mixer.Find(Group) ?? mixer.Master;
+            }
+        }
+
         [Tooltip("Plays as soon as the game starts")]
         public bool PlayOnStart { get; set; } = true;
 
@@ -159,6 +179,7 @@ namespace Vertex.Audio
             playback.Velocity = _velocity;
             playback.Forward = Transform.Forward;
             playback.Pan = Pan;
+            playback.Group = OutputGroup;
         }
 
         protected internal override void Update()

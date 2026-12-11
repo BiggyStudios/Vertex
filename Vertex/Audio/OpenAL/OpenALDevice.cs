@@ -26,6 +26,105 @@ namespace Vertex.Audio.OpenAL
         // OpenAL copies of clips. Weak keys, so dropping a clip doesn't keep it alive here.
         private readonly ConditionalWeakTable<AudioClip, ClipBuffer> _buffers = new();
 
+        // ---------------------------------------------------------------- The mixer
+
+        // Each voice's group, and its own volume and pitch before the group's; and which of the group's settings it has.
+        private readonly VoiceMix[] _mixes = Enumerable.Range(0, _voiceCount).Select(_ => new VoiceMix()).ToArray();
+
+        // Filters and effects, if the device has them. Without, groups still set volume and pitch.
+        private readonly OpenALEffects? _effects;
+
+        // Each group's own effects: reverb, echo, distortion. And the one reverb the reverb zones share.
+        private readonly Dictionary<(MixerGroup Group, int Kind), OpenALEffects.Slot> _slots = new();
+        private OpenALEffects.Slot? _zoneSlot;
+        private float _zoneLevel;
+        private int _zoneVersion;
+
+        /// <summary>A voice's group (null: the game's mixer's Master) and its own volume and pitch, and what of the group's it took last.</summary>
+        internal sealed class VoiceMix
+        {
+            public MixerGroup? Group;
+            public float Volume = 1f, Pitch = 1f;
+            public MixerGroup? AppliedGroup;
+            public int AppliedVersion = -1, AppliedZones = -1;
+        }
+
+        /// <summary>
+        /// Puts the reverb zones' reverb (as heard where the listener is) into effect, and each playing voice's group's
+        /// settings where they've changed since it last took them. Called once a frame.
+        /// </summary>
+        public void Remix(ReverbShape zones, float level)
+        {
+            if (_effects != null)
+            {
+                _zoneSlot ??= _effects.NewReverb();
+                _effects.SetReverb(_zoneSlot, zones);
+            }
+
+            if (MathF.Abs(level - _zoneLevel) > 0.001f || (level == 0f) != (_zoneLevel == 0f))
+            {
+                _zoneLevel = level;
+                _zoneVersion++;
+            }
+
+            for (int i = 0; i < _voices.Length; i++)
+            {
+                _al.GetSourceProperty(_voices[i], GetSourceInteger.SourceState, out int state);
+                if (state == (int)SourceState.Playing) Mix(_voices[i], _mixes[i], onlyIfChanged: true);
+            }
+
+            foreach (StreamVoice stream in _streams) Mix(stream.Source, stream.Mix, onlyIfChanged: true);
+        }
+
+        /// <summary>Gives a voice its group's volume, pitch, filtering and effects, on top of its own volume and pitch.</summary>
+        private void Mix(uint voice, VoiceMix mix, bool onlyIfChanged = false)
+        {
+            MixerGroup group = mix.Group ?? Sound.Mixer.Master;
+            GroupMix heard = group.Heard;
+            if (onlyIfChanged && group == mix.AppliedGroup && group.Version == mix.AppliedVersion && (!heard.ReverbZones || mix.AppliedZones == _zoneVersion)) return;
+            mix.AppliedGroup = group;
+            mix.AppliedVersion = group.Version;
+            mix.AppliedZones = _zoneVersion;
+
+            _al.SetSourceProperty(voice, SourceFloat.Gain, MathF.Max(mix.Volume * heard.Volume, 0f));
+            _al.SetSourceProperty(voice, SourceFloat.Pitch, Math.Clamp(mix.Pitch * heard.Pitch, 0.1f, 4f));
+            if (_effects == null) return;
+
+            // Distortion is put in the way of the sound, not beside it: the clean sound gives way to it.
+            _effects.SetDirect(voice, 1f - 0.7f * heard.Distortion, heard.KeepLow, heard.KeepHigh);
+            _effects.SetSend(voice, 0, heard.ReverbZones ? _zoneSlot : null, _zoneLevel, heard.KeepHigh);
+            _effects.SetSend(voice, 1, heard.ReverbFrom is { } reverbs ? Reverb(reverbs, heard.Room) : null, heard.Reverb, heard.KeepHigh);
+            _effects.SetSend(voice, 2, heard.EchoFrom is { } echoes ? Echo(echoes, heard.EchoDelay, heard.EchoFeedback) : null, heard.Echo, heard.KeepHigh);
+            _effects.SetSend(voice, 3, heard.DistortionFrom is { } distorts ? Distortion(distorts, heard.Distortion) : null, heard.Distortion, 1f);
+        }
+
+        private OpenALEffects.Slot SlotOf(MixerGroup group, int kind, Func<OpenALEffects.Slot> make)
+        {
+            if (!_slots.TryGetValue((group, kind), out OpenALEffects.Slot? slot)) _slots[(group, kind)] = slot = make();
+            return slot;
+        }
+
+        private OpenALEffects.Slot Reverb(MixerGroup group, ReverbRoom room)
+        {
+            OpenALEffects.Slot slot = SlotOf(group, 0, _effects!.NewReverb);
+            _effects.SetReverb(slot, ReverbShape.Of(room));
+            return slot;
+        }
+
+        private OpenALEffects.Slot Echo(MixerGroup group, float delay, float feedback)
+        {
+            OpenALEffects.Slot slot = SlotOf(group, 1, _effects!.NewEcho);
+            _effects.SetEcho(slot, delay, feedback);
+            return slot;
+        }
+
+        private OpenALEffects.Slot Distortion(MixerGroup group, float amount)
+        {
+            OpenALEffects.Slot slot = SlotOf(group, 2, _effects!.NewDistortion);
+            _effects.SetDistortion(slot, amount);
+            return slot;
+        }
+
         public OpenALDevice()
         {
             _alc = ALContext.GetApi(soft: true);
@@ -35,8 +134,15 @@ namespace Vertex.Audio.OpenAL
             _device = _alc.OpenDevice("");
             if (_device == null) throw new InvalidOperationException("Couldn't open an audio device.");
 
-            _context = _alc.CreateContext(_device, null);
+            // Room for four effects on each voice (reverb zones, a group's reverb, echo, distortion).
+            int* attributes = stackalloc int[] { OpenALEffects.MaxSendsAttribute, 4, 0 };
+            _context = _alc.CreateContext(_device, attributes);
+            if (_context == null) _context = _alc.CreateContext(_device, null);
             _alc.MakeContextCurrent(_context);
+
+            int sends = 0;
+            _alc.GetContextProperty(_device, (GetContextInteger)OpenALEffects.MaxSendsAttribute, 1, &sends);
+            _effects = OpenALEffects.Open(_alc, _al, _device, sends);
 
             // Gain = reference distance / distance, so loudness halves each time the distance doubles. OpenAL Soft also lets
             // each voice have a model of its own, for sounds that fade evenly to silence instead (Rolloff.Linear).
@@ -58,8 +164,8 @@ namespace Vertex.Audio.OpenAL
             _al.SourceStop(voice);
             _al.SetSourceProperty(voice, SourceInteger.Buffer, buffer);
             _al.SetSourceProperty(voice, SourceBoolean.Looping, loop);
-            _al.SetSourceProperty(voice, SourceFloat.Gain, MathF.Max(volume, 0f));
-            _al.SetSourceProperty(voice, SourceFloat.Pitch, Math.Clamp(pitch, 0.1f, 4f));
+            _mixes[index] = new VoiceMix { Group = placement.Group, Volume = volume, Pitch = pitch };
+            Mix(voice, _mixes[index]);
             Place(voice, placement);
 
             _al.SourcePlay(voice);
@@ -142,8 +248,11 @@ namespace Vertex.Audio.OpenAL
         {
             if (index < 0 || index >= _voices.Length || _generations[index] != generation) return;
             uint voice = _voices[index];
-            _al.SetSourceProperty(voice, SourceFloat.Gain, MathF.Max(volume, 0f));
-            _al.SetSourceProperty(voice, SourceFloat.Pitch, Math.Clamp(pitch, 0.1f, 4f));
+            VoiceMix mix = _mixes[index];
+            mix.Group = placement.Group;
+            mix.Volume = volume;
+            mix.Pitch = pitch;
+            Mix(voice, mix);
             Place(voice, placement);
         }
 
@@ -310,7 +419,9 @@ namespace Vertex.Audio.OpenAL
         /// <summary>Changes a stream's volume, and where and how it's heard.</summary>
         public void Set(StreamVoice stream, in SoundPlacement placement, float volume)
         {
-            _al.SetSourceProperty(stream.Source, SourceFloat.Gain, MathF.Max(volume, 0f));
+            stream.Mix.Group = placement.Group;
+            stream.Mix.Volume = volume;
+            Mix(stream.Source, stream.Mix);
             Place(stream.Source, placement);
         }
 
@@ -336,6 +447,7 @@ namespace Vertex.Audio.OpenAL
             public uint Source { get; } = source;
             public Queue<(uint Buffer, int Samples)> Queued { get; } = new();
             public Stack<uint> Free { get; } = new();
+            public VoiceMix Mix { get; } = new();
         }
 
 
@@ -352,6 +464,7 @@ namespace Vertex.Audio.OpenAL
 
             foreach (KeyValuePair<AudioClip, ClipBuffer> entry in _buffers) _al.DeleteBuffer(entry.Value.Id);
             _buffers.Clear();
+            _effects?.Dispose();
 
             _alc.MakeContextCurrent(null);
             _alc.DestroyContext(_context);

@@ -38,6 +38,9 @@ namespace Vertex.Audio
         /// <summary>How loud, 1 as written.</summary>
         public float Volume { get; set; } = 1f;
 
+        /// <summary>The mixer group it plays through (see <see cref="AudioMixer"/>); null for the game's mixer's Master.</summary>
+        public MixerGroup? Group { get; set; }
+
         /// <summary>Seconds that must be waiting before it starts, and starts again after running dry.</summary>
         public float StartAfter { get; set; } = 0.06f;
 
@@ -80,7 +83,7 @@ namespace Vertex.Audio
         {
             if (IsDisposed || _voice == null || _device == null) return;
 
-            SoundPlacement placement = Position is { } at ? SoundPlacement.At(at, Spatial) : SoundPlacement.Everywhere;
+            SoundPlacement placement = (Position is { } at ? SoundPlacement.At(at, Spatial) : SoundPlacement.Everywhere) with { Group = Sound.Using(Group) };
             _device.Set(_voice, placement, Volume);
 
             if (!_device.IsPlaying(_voice) && Waiting >= StartAfter) _device.Play(_voice);

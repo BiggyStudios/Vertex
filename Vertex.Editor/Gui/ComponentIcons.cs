@@ -60,6 +60,7 @@ namespace Vertex.Editor.Gui
 
             [typeof(AudioSource)] = Icons.Speaker,
             [typeof(AudioListener)] = Icons.Headphones,
+            [typeof(ReverbZone)] = Icons.Speaker,
 
             [typeof(NetworkManager)] = Icons.Network,
             [typeof(NetworkObject)] = Icons.NetworkObject,

@@ -90,6 +90,9 @@ namespace Vertex.Audio
     /// </summary>
     internal readonly record struct SoundPlacement(Vector3? Position, SpatialSettings Spatial, Vector3 Velocity, Vector3 Forward, float Pan)
     {
+        /// <summary>The mixer group it plays through; null for the game's mixer's Master.</summary>
+        public MixerGroup? Group { get; init; }
+
         /// <summary>The same in both ears, at the middle.</summary>
         public static SoundPlacement Everywhere => new(null, new SpatialSettings(), Vector3.Zero, Vector3.Zero, 0f);
 

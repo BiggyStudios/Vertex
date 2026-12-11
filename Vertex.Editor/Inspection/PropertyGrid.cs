@@ -335,6 +335,18 @@ namespace Vertex.Editor.Inspection
                     break;
                 }
 
+                case MemberKind.Text when member.Member.GetCustomAttribute<ChoicesAttribute>() is { } choices && ChoicesOf(target, choices) is { } options:
+                {
+                    // Picked from a list the object gives; a value that isn't among them is shown first, so it isn't lost.
+                    string current = (string?)value ?? "";
+                    List<string> shown = options.ToList();
+                    if (!shown.Contains(current)) shown.Insert(0, current);
+                    int selected = mixed != 0 ? -1 : shown.IndexOf(current);
+                    string[] labels = shown.Select(s => s.Length > 0 ? s : "(None)").ToArray();
+                    if (Widgets.Dropdown(id, field, labels, selected) is int picked && picked != selected) Set(target, member, shown[picked], others);
+                    break;
+                }
+
                 case MemberKind.Text:
                 {
                     // Changes as it's typed, so the scene (a UI text in the game view) shows it at once; one undo for the lot.
@@ -546,6 +558,20 @@ namespace Vertex.Editor.Inspection
             string path => path,
             _ => null
         };
+
+        /// <summary>The choices a <see cref="ChoicesAttribute"/> names, from the object's own method; null if it has none or it fails.</summary>
+        private static IEnumerable<string>? ChoicesOf(object target, ChoicesAttribute choices)
+        {
+            try
+            {
+                MethodInfo? method = target.GetType().GetMethod(choices.Member, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static, Type.EmptyTypes);
+                return method?.Invoke(method.IsStatic ? null : target, null) as IEnumerable<string>;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
 
         private void AssetMember(int id, Rect field, object target, InspectedMember member, object? value, IReadOnlyList<object>? others, bool mixed)
         {

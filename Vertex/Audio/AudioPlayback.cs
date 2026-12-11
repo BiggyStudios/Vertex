@@ -47,7 +47,10 @@ namespace Vertex.Audio
         /// <summary>For a sound that isn't in the world: -1 in the left ear only, 1 the right, 0 both alike. Mono sounds only.</summary>
         public float Pan { get; set; }
 
-        internal SoundPlacement Placement => new(Position, Spatial, Velocity, Forward, Pan);
+        /// <summary>The mixer group it plays through (see <see cref="AudioMixer"/>); null for the game's mixer's Master. Can change while it plays.</summary>
+        public MixerGroup? Group { get; set; }
+
+        internal SoundPlacement Placement => new(Position, Spatial, Velocity, Forward, Pan) { Group = Group };
 
         /// <summary>Plays a single clip over and over (for an <see cref="AudioSource"/> set to loop with no graph).</summary>
         internal bool LoopClip { get; init; }

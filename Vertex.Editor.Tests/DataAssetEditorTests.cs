@@ -69,6 +69,37 @@ namespace Vertex.Editor.Tests
         }
 
         [Fact]
+        public void An_audio_mixer_is_made_as_a_data_asset_and_its_groups_and_snapshots_are_edited_and_saved()
+        {
+            Assert.Contains(typeof(Audio.AudioMixer), ComponentCatalog.DataTypes);
+            string path = _app.Context.CreateData(_root, typeof(Audio.AudioMixer));
+            var mixer = Assets.LoadData<Audio.AudioMixer>(path);
+            Assert.Equal(["Master"], mixer.Groups.Select(g => g.Name));
+
+            _app.Context.Selection.SelectAsset(new AssetEntry(path, AssetKind.Data));
+            Frame(_app, 3);
+
+            mixer.Add("Music");
+            mixer.Snapshots.Add(new Audio.MixerSnapshot { Name = "Paused", Groups = { new Audio.MixerSnapshotGroup { Group = "Music", Volume = 0.3f } } });
+            SetValue.Apply(_app.Context.History, "Set Volume", mixer["Music"], typeof(Audio.MixerGroup).GetProperty(nameof(Audio.MixerGroup.Volume))!, 0.5f);
+            Frame(_app, 3);
+
+            var saved = Assert.IsType<Audio.AudioMixer>(SceneFile.LoadData(File.ReadAllText(path)));
+            Assert.Equal(0.5f, saved["Music"].Volume);
+            Assert.Equal(0.3f, saved.Snapshot("Paused")!.Groups[0].Volume);
+
+            // An audio source using it is drawn too, its group a choice of the mixer's.
+            var radio = new GameObject("Radio");
+            var source = radio.AddComponent<Audio.AudioSource>();
+            source.Mixer = mixer;
+            source.Group = "Music";
+            Scene.Active.ApplyChanges();
+            _app.Context.Selection.Select(radio);
+            Frame(_app, 3);
+            Assert.Same(mixer["Music"], source.OutputGroup);
+        }
+
+        [Fact]
         public void A_slot_offers_only_files_of_its_type_and_types_made_from_it()
         {
             string grunt = _app.Context.CreateData(_root, typeof(EnemyData));

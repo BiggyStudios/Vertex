@@ -176,6 +176,8 @@ namespace Vertex.Editor.Editing
 
             // What the game was playing stops with it: a looping sound would otherwise go on in the editor.
             Vertex.Audio.Sound.StopAll();
+            // And its mixer: snapshots it moved to and volumes it set go back to the mixers' own.
+            Vertex.Audio.Sound.ResetMixer();
             InputSystem.CursorLocked = false;
             InputSystem.Muted = false;
             // Axes the game defined or changed are the defaults again, and a pad it was shaking stops.

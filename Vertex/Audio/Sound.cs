@@ -54,39 +54,42 @@ namespace Vertex.Audio
         private static Vector3 _listenerVelocity;
 
         /// <summary>Plays a clip once, the same in both ears: for menus, or the player's own gun.</summary>
-        public static PlayingSound Play(AudioClip clip, float volume = 1f, float pitch = 1f) => Voices.Start(clip, SoundPlacement.Everywhere, volume, pitch, loop: false);
+        public static PlayingSound Play(AudioClip clip, float volume = 1f, float pitch = 1f, MixerGroup? group = null) =>
+            Voices.Start(clip, SoundPlacement.Everywhere with { Group = Using(group) }, volume, pitch, loop: false);
 
         /// <summary>
         /// Plays a mono clip once at a point in the world. Within <paramref name="fullVolumeDistance"/> it plays at full
         /// volume; beyond that it halves in loudness each time the distance doubles, like sound in open air.
         /// </summary>
-        public static PlayingSound PlayAt(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 1f, float fullVolumeDistance = 3f) =>
-            PlayAt(clip, position, SpatialSettings.Within(fullVolumeDistance), volume, pitch);
+        public static PlayingSound PlayAt(AudioClip clip, Vector3 position, float volume = 1f, float pitch = 1f, float fullVolumeDistance = 3f, MixerGroup? group = null) =>
+            PlayAt(clip, position, SpatialSettings.Within(fullVolumeDistance), volume, pitch, group);
 
         /// <summary>
         /// Plays a mono clip once at a point in the world, heard as <paramref name="spatial"/> says: how it fades with distance,
         /// how much it Doppler-shifts.
         /// </summary>
-        public static PlayingSound PlayAt(AudioClip clip, Vector3 position, SpatialSettings spatial, float volume = 1f, float pitch = 1f) =>
-            Voices.Start(clip, SoundPlacement.At(position, spatial), volume, pitch, loop: false);
+        public static PlayingSound PlayAt(AudioClip clip, Vector3 position, SpatialSettings spatial, float volume = 1f, float pitch = 1f, MixerGroup? group = null) =>
+            Voices.Start(clip, SoundPlacement.At(position, spatial) with { Group = Using(group) }, volume, pitch, loop: false);
 
         /// <summary>
         /// Plays an audio graph (a .audiograph file, loaded with <see cref="Assets.LoadGraph"/>), the same in both ears.
         /// Each time it's played its nodes choose again: a different random sound, a different pitch.
         /// </summary>
-        public static AudioPlayback Play(Graph audioGraph, float volume = 1f, float pitch = 1f) => Start(new AudioPlayback(audioGraph) { Volume = volume, Pitch = pitch });
+        public static AudioPlayback Play(Graph audioGraph, float volume = 1f, float pitch = 1f, MixerGroup? group = null) =>
+            Start(new AudioPlayback(audioGraph) { Volume = volume, Pitch = pitch, Group = group });
 
         /// <summary>Plays an audio graph at a point in the world, as <see cref="PlayAt(AudioClip, Vector3, float, float, float)"/> plays a clip.</summary>
-        public static AudioPlayback PlayAt(Graph audioGraph, Vector3 position, float volume = 1f, float pitch = 1f, float fullVolumeDistance = 3f) =>
-            PlayAt(audioGraph, position, SpatialSettings.Within(fullVolumeDistance), volume, pitch);
+        public static AudioPlayback PlayAt(Graph audioGraph, Vector3 position, float volume = 1f, float pitch = 1f, float fullVolumeDistance = 3f, MixerGroup? group = null) =>
+            PlayAt(audioGraph, position, SpatialSettings.Within(fullVolumeDistance), volume, pitch, group);
 
         /// <summary>Plays an audio graph at a point in the world, heard as <paramref name="spatial"/> says.</summary>
-        public static AudioPlayback PlayAt(Graph audioGraph, Vector3 position, SpatialSettings spatial, float volume = 1f, float pitch = 1f) =>
-            Start(new AudioPlayback(audioGraph) { Position = position, Volume = volume, Pitch = pitch, Spatial = spatial });
+        public static AudioPlayback PlayAt(Graph audioGraph, Vector3 position, SpatialSettings spatial, float volume = 1f, float pitch = 1f, MixerGroup? group = null) =>
+            Start(new AudioPlayback(audioGraph) { Position = position, Volume = volume, Pitch = pitch, Spatial = spatial, Group = group });
 
         /// <summary>Starts a playback and keeps it going (it's moved on each frame) until it's done or stopped.</summary>
         internal static AudioPlayback Start(AudioPlayback playback)
         {
+            Using(playback.Group);
             playback.Begin();
             if (playback.IsPlaying) _playbacks.Add(playback);
             return playback;
@@ -115,10 +118,55 @@ namespace Vertex.Audio
             }
         }
 
+        private static AudioMixer _mixer = new();
+
+        // Every mixer a sound has been played through lately (besides the game's), so their snapshots move on too.
+        private static readonly HashSet<AudioMixer> _mixers = new();
+
+        /// <summary>
+        /// The game's mixer: sounds played with no group of their own go through its Master, and audio sources with no mixer
+        /// of their own pick their group from it. Starts as a mixer with only Master; set it to one made in the editor
+        /// (<c>Sound.Mixer = Assets.LoadData&lt;AudioMixer&gt;("Audio/Game.asset")</c>) or fill it in code.
+        /// </summary>
+        public static AudioMixer Mixer
+        {
+            get => _mixer;
+            set => _mixer = value ?? new AudioMixer();
+        }
+
+        /// <summary>Notes that a group's mixer is in use, so its snapshots move on each frame. Returns the group.</summary>
+        internal static MixerGroup? Using(MixerGroup? group)
+        {
+            if (group?.Mixer is { } mixer) _mixers.Add(mixer);
+            return group;
+        }
+
+        internal static void Using(AudioMixer mixer) => _mixers.Add(mixer);
+
+        /// <summary>Back to a mixer with only Master, every mixer used put back as loaded. Play mode's Stop and tests do this.</summary>
+        public static void ResetMixer()
+        {
+            foreach (AudioMixer mixer in _mixers) mixer.Restart();
+            _mixer.Restart();
+            _mixers.Clear();
+            _mixer = new AudioMixer();
+        }
+
+        /// <summary>Moves snapshots on and works out what each group does to its sounds, in every mixer in use.</summary>
+        internal static void StepMixers(float deltaTime)
+        {
+            _mixer.Step(deltaTime);
+            foreach (AudioMixer mixer in _mixers)
+            {
+                if (mixer != _mixer) mixer.Step(deltaTime);
+            }
+        }
+
         /// <summary>Moves the listener to the camera, and audio graphs on. Called once per frame.</summary>
         internal static void Update()
         {
             UpdatePlaybacks(Time.DeltaTime);
+            StepMixers(Time.UnscaledDeltaTime);
             if (_device == null) return;
             foreach (AudioStream stream in _streams) stream.Update();
 
@@ -127,6 +175,7 @@ namespace Vertex.Audio
             if (Listener is not { } listener)
             {
                 _lastListenerPosition = null;
+                _device.Remix(ReverbShape.Of(ReverbRoom.Room), 0f);
                 return;
             }
 
@@ -135,6 +184,8 @@ namespace Vertex.Audio
             _listenerVelocity = _lastListenerPosition is { } last && deltaTime > 0f ? (position - last) / deltaTime : Vector3.Zero;
             _lastListenerPosition = position;
             _device.SetListener(position, listener.Forward, listener.Up, _listenerVelocity);
+            (ReverbShape zones, float level) = ReverbZone.Around(Scene.Active, position);
+            _device.Remix(zones, level);
         }
 
         /// <summary>
