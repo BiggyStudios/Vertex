@@ -140,13 +140,16 @@ namespace Vertex.Tests
             BitConverter.TryWriteBytes(theirs.AsSpan(1), 4321u);
             BitConverter.TryWriteBytes(theirs.AsSpan(5), 2ul);
             transport.Receive(new PeerId(2), theirs);
-            var moved = new byte[33];
-            moved[0] = 0xE2;
-            BitConverter.TryWriteBytes(moved.AsSpan(1), 4321u);
+            var moved = new byte[11 + 32];
+            moved[0] = 0xE8;
+            BitConverter.TryWriteBytes(moved.AsSpan(9), (ushort)1);
+            BitConverter.TryWriteBytes(moved.AsSpan(11), 4321u);
             float[] place = [mine.Transform.Position.X, 0f, mine.Transform.Position.Z + 5f, 0f, 0f, 0f, 1f];
-            for (int i = 0; i < place.Length; i++) BitConverter.TryWriteBytes(moved.AsSpan(5 + i * 4), place[i]);
+            for (int i = 0; i < place.Length; i++) BitConverter.TryWriteBytes(moved.AsSpan(15 + i * 4), place[i]);
             for (int i = 0; i < 30; i++)
             {
+                // Each stamped with the time on their clock, a frame on from the last.
+                BitConverter.TryWriteBytes(moved.AsSpan(1), 100.0 + i / 60.0);
                 transport.Receive(new PeerId(2), moved);
                 RunFrames(loop, 1);
             }

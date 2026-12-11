@@ -17,7 +17,7 @@
     <ul>
         <li><strong>One machine hosts</strong> a game (a room), and the others join it.</li>
         <li><strong>Every machine has every shared object.</strong> An object with a <strong>Network Object</strong> component that one machine makes is made on all the others too, and destroying it destroys it everywhere.</li>
-        <li><strong>Each shared object has an owner</strong>: the machine that made it. A player's own machine owns their player. The owner moves it and decides about it; a <strong>Network Transform</strong> sends its moves to everyone else, who see it glide there.</li>
+        <li><strong>Each shared object has an owner</strong>: the machine that made it. A player's own machine owns their player. The owner moves it and decides about it; a <strong>Network Transform</strong> sends its moves to everyone else, who play them back a moment behind, smoothly, however unevenly they arrive.</li>
         <li><strong>Is Mine</strong> says whether this machine owns an object. Scripts run on every machine's copy, so anything that reads the keyboard or moves the object checks it first. Playing alone, everything is yours.</li>
         <li><strong>Network events</strong> carry everything else: a name and up to three values, sent to everyone, to everyone else, to an object's owner, or to the host.</li>
     </ul>
@@ -83,15 +83,60 @@ NetworkScene.EventReceived += e =&gt; Log.Info($"{e.Name} from {e.From}");</pre>
     <p><strong>Send Network Event</strong> has the name, the <em>Target</em> it's about (empty means this object), <em>To</em>, and values <em>A</em>, <em>B</em> and <em>C</em>; tick <em>Every Script</em> to send it about no object. <strong>On Network Event</strong> starts when one with its name arrives, with <em>From</em> (who sent it) and <em>A</em> to <em>C</em>.</p>
     <p>C# components and visual scripts get the same events, so they can be mixed.</p>
 
+    <h2 id="rpcs">RPCs</h2>
+    <p>In C#, a component's method marked <code>[Rpc]</code> can be called on other machines: the same component, on the same object, runs it on each machine it's sent to. The values are checked against the method's parameters, so there are no names to mistype or values to unpack.</p>
+    <pre class="cs">public class Door : Component
+{
+    public void Slam() =&gt; Rpc(nameof(Close), NetworkTarget.Everyone, 2.5f, Transform.Position);
+
+    [Rpc]
+    private void Close(float speed, Vector3 from)
+    {
+        // Runs on every machine. NetworkScene.RpcSender says who called it.
+    }
+}</pre>
+    <p>Parameters can be numbers, true/false, text, vectors, rotations, colours, enums, bytes, players (<code>PeerId</code>) and shared objects or components on them. The object needs a Network Object (on it or above it). Only methods marked <code>[Rpc]</code> can be called from another machine. Calls are reliable; <code>[Rpc(Mode = SendMode.Unreliable)]</code> makes them quicker but droppable, for calls made many times a second.</p>
+
+    <h2 id="synced">Synced variables</h2>
+    <p>A property or field marked <code>[Synced]</code> is kept the same on every machine: its owner sets it, and everyone else's copy follows. Changes go out up to 20 times a second (<code>NetworkScene.SyncRate</code>), only when there are any, and someone joining gets them all.</p>
+    <pre class="cs">public class Crate : Component
+{
+    [Synced(Changed = nameof(Cracked))]
+    public float Health { get; set; } = 100f;
+
+    // On other machines, when the owner's word changes it (with what it was before).
+    private void Cracked(float before) =&gt; Log.Info($"Cracked from {before} to {Health}");
+}</pre>
+    <p>Another machine can set it too, as a <strong>guess</strong>: a player who shot the crate can lower its health at once rather than wait for the owner. The guess shows straight away; the owner's next word replaces it, and if none comes within a round trip and a little more, it goes back to what the owner last said. That's client prediction for values: what you do shows at once, and is put right if the owner disagrees.</p>
+
+    <h2 id="lag">Lag and lag compensation</h2>
+    <p>Every machine sees the others' things a little in the past: messages take time to arrive, and a Network Transform plays moves back a moment behind (about one update's gap, plus room for how unevenly that player's messages come) so they stay smooth. When updates stop coming for a moment, a copy carries on the way it was going for up to a quarter of a second, and glides back if that guess was wrong. Your own things never wait on the network: your machine owns them.</p>
+    <ul>
+        <li><code>Network.Ping(peer)</code>: the round trip to another player, in milliseconds, measured every second.</li>
+        <li><code>LagCompensation.Rewind(peer)</code>: while it lasts, puts the physics bodies of everything this machine owns where that player saw them, so a host checking a player's shot checks it against what was on their screen.</li>
+        <li><code>LagCompensation.SeenBy(networkTransform, peer)</code>: where one of your things was on another player's screen, for checks done by hand.</li>
+    </ul>
+    <pre class="cs">[Rpc]
+private void Fire(Vector3 from, Vector3 direction)
+{
+    if (!Network.IsHost) return;
+    using (LagCompensation.Rewind(NetworkScene.RpcSender))
+    {
+        if (Scene.Physics.Raycast(from, direction, 100f, out RaycastHit hit)) ...
+    }
+}</pre>
+    <p>Things are put back at most <code>LagCompensation.MostRewind</code> seconds (0.4), so a player on a very slow line can't hit what's long gone from everyone else's screen.</p>
+
     <h2>Who decides what</h2>
-    <p>Vertex trusts each machine about what it owns: the shooter's machine decides it hit, and the hit player's machine takes the damage. That keeps things simple and responsive, and suits games among friends. Things that belong to nobody (a round timer, a shared pickup) are best decided by the host: send a request to the <em>Host</em>, and let the host tell <em>Everyone</em> the result.</p>
-    <div class="note warn"><p>There's no lag compensation or server-side checking: a player with a modified game could cheat. Fine for playing with friends; worth knowing before a public release.</p></div>
+    <p>Vertex trusts each machine about what it owns: the shooter's machine decides it hit, and the hit player's machine takes the damage. That keeps things simple and responsive, and suits games among friends. Things that belong to nobody (a round timer, a shared pickup) are best decided by the host: send a request to the <em>Host</em>, and let the host tell <em>Everyone</em> the result, using lag compensation where it's about where things were.</p>
+    <div class="note warn"><p>Nothing checks what a player's machine says about what it owns: a player with a modified game could cheat. Fine for playing with friends; worth knowing before a public release.</p></div>
 
     <h2>Useful nodes and members</h2>
     <ul>
         <li><strong>Respawn Point</strong> / <code>SpawnPoint.FurthestFromOthers(player)</code>: the spawn point furthest from the other players.</li>
         <li><strong>Owner Name</strong> / <code>networkObject.OwnerName</code>: whose an object is, to credit a kill.</li>
         <li><code>NetworkScene.Players</code>: every player's object; <code>NetworkScene.Objects</code>: every shared object.</li>
+        <li><code>Network.Ping(peer)</code>: a player's ping, for a scoreboard.</li>
     </ul>
 
     <h2>Testing</h2>

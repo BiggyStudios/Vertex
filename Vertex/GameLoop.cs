@@ -80,7 +80,11 @@ namespace Vertex
             }
 
             // Receive first, so this frame's game code sees the latest messages.
-            using (Profiler.Sample("Network", ProfilerCategory.Other)) Network.Update();
+            using (Profiler.Sample("Network", ProfilerCategory.Other))
+            {
+                NetworkScene.BeginFrame();
+                Network.Update();
+            }
 
             Scene scene = Scene.Active;
             using (Profiler.Sample("Fixed Steps", ProfilerCategory.Physics))
@@ -102,6 +106,9 @@ namespace Vertex
 
             // The game may have switched scenes in its own Update: update whichever is active now.
             Scene.Active.Update();
+
+            // Once everything has moved: where this machine's things are, and synced variables that changed.
+            using (Profiler.Sample("Network Send", ProfilerCategory.Other)) NetworkScene.EndFrame();
 
             // Debug lines over the picture, under the game's UI.
             if (Rendering.Camera.Main is { } eye) Debug.DrawOver(eye, Canvas.Size);

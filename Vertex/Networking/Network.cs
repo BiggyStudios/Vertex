@@ -128,6 +128,12 @@ namespace Vertex.Networking
 
         public static string GetName(PeerId peer) => Transport?.GetName(peer) ?? peer.ToString();
 
+        /// <summary>
+        /// The round trip to <paramref name="peer"/> and back, in milliseconds (their ping), measured every second; null
+        /// before it's known, and for this machine. Needs a <see cref="NetworkManager"/> (or <see cref="NetworkScene.Listen"/>).
+        /// </summary>
+        public static int? Ping(PeerId peer) => NetworkScene.RoundTrip(peer) is { } seconds ? (int)Math.Round(seconds * 1000) : null;
+
         internal static void Update() => Transport?.Update();
 
         private static void OnPeerJoined(PeerId peer) => PeerJoined?.Invoke(peer);

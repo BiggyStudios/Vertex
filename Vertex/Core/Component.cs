@@ -117,6 +117,14 @@ namespace Vertex
         public bool IsMine => GameObject.IsMine;
 
         /// <summary>
+        /// Calls this component's <paramref name="method"/> (marked <see cref="Networking.RpcAttribute"/>) with
+        /// <paramref name="args"/> on the machines it's <paramref name="to"/>, the same component on each:
+        /// <c>Rpc(nameof(Explode), NetworkTarget.Everyone, where)</c>. The object needs a
+        /// <see cref="Networking.NetworkObject"/> (or one above it). See <see cref="Networking.NetworkScene.Rpc"/>.
+        /// </summary>
+        protected void Rpc(string method, Networking.NetworkTarget to, params object?[] args) => Networking.NetworkScene.Rpc(this, method, to, args);
+
+        /// <summary>
         /// Starts a coroutine: a method that pauses at each <c>yield return</c> and carries on later, so something that
         /// takes time reads as one method rather than state kept between Updates.
         /// <code>

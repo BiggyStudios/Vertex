@@ -42,13 +42,18 @@ namespace Vertex.Networking
     /// start with smaller ones, and each ignores the other's.
     /// </para>
     /// </summary>
-    public static class NetworkScene
+    public static partial class NetworkScene
     {
         internal const byte FirstMessage = 0xE0;
         private const byte SpawnMessage = 0xE0;
         private const byte DespawnMessage = 0xE1;
-        private const byte TransformMessage = 0xE2;
+        // 0xE2 was one object's move, before they went together with the time they were sent (TransformsMessage).
         private const byte EventMessage = 0xE3;
+        private const byte PingMessage = 0xE4;
+        private const byte PongMessage = 0xE5;
+        private const byte RpcMessage = 0xE6;
+        private const byte SyncMessage = 0xE7;
+        private const byte TransformsMessage = 0xE8;
 
         private static readonly Dictionary<uint, NetworkObject> _objects = new();
         private static bool _listening;
@@ -143,22 +148,6 @@ namespace Vertex.Networking
             Network.Broadcast(message, SendMode.Reliable);
         }
 
-        /// <summary>Sends where an object of this machine's is, for <see cref="NetworkTransform"/>.</summary>
-        internal static void SendTransform(NetworkObject networked, Vector3 position, Quaternion rotation)
-        {
-            if (!Network.InSession) return;
-            Span<byte> message = stackalloc byte[1 + 4 + 12 + 16];
-            message[0] = TransformMessage;
-            BitConverter.TryWriteBytes(message[1..], networked.NetworkId);
-            WriteFloats(message[5..], position.X, position.Y, position.Z, rotation.X, rotation.Y, rotation.Z, rotation.W);
-            Network.Broadcast(message, SendMode.Unreliable);
-        }
-
-        private static void WriteFloats(Span<byte> into, params float[] values)
-        {
-            for (int i = 0; i < values.Length; i++) BitConverter.TryWriteBytes(into[(i * 4)..], values[i]);
-        }
-
         // ---------------------------------------------------------------- Events
 
         /// <summary>
@@ -177,6 +166,16 @@ namespace Vertex.Networking
         {
             NetworkObject? networked = target?.GetComponent<NetworkObject>();
             bool online = Network.InSession;
+            bool here = Route(to, networked, () => EventBytes(name, networked?.NetworkId ?? 0, values), SendMode.Reliable);
+            if (here) Deliver(new NetworkEvent(name, target, LocalName, values) { Sender = Network.LocalPeer });
+        }
+
+        /// <summary>
+        /// Sends a message <paramref name="to"/> whoever it's for, about <paramref name="networked"/> (or nothing), and says
+        /// whether it's for this machine too. Offline, everything but <see cref="NetworkTarget.Others"/> is for this machine.
+        /// </summary>
+        private static bool Route(NetworkTarget to, NetworkObject? networked, Func<byte[]> message, SendMode mode)
+        {
             bool here = to switch
             {
                 NetworkTarget.Everyone => true,
@@ -185,24 +184,22 @@ namespace Vertex.Networking
                 _ => Network.IsHost
             };
 
-            if (online && (to != NetworkTarget.Owner || !here) && (to != NetworkTarget.Host || !here))
+            if (!Network.InSession || to is NetworkTarget.Owner or NetworkTarget.Host && here) return here;
+
+            switch (to)
             {
-                byte[] message = EventBytes(name, networked?.NetworkId ?? 0, values);
-                switch (to)
-                {
-                    case NetworkTarget.Owner:
-                        Network.Send(networked!.Owner == default ? Network.HostPeer : networked.Owner, message, SendMode.Reliable);
-                        break;
-                    case NetworkTarget.Host:
-                        Network.Send(Network.HostPeer, message, SendMode.Reliable);
-                        break;
-                    default:
-                        Network.Broadcast(message, SendMode.Reliable);
-                        break;
-                }
+                case NetworkTarget.Owner:
+                    Network.Send(networked!.OwnerPeer, message(), mode);
+                    break;
+                case NetworkTarget.Host:
+                    Network.Send(Network.HostPeer, message(), mode);
+                    break;
+                default:
+                    Network.Broadcast(message(), mode);
+                    break;
             }
 
-            if (here) Deliver(new NetworkEvent(name, target, LocalName, values) { Sender = Network.LocalPeer });
+            return here;
         }
 
         private static byte[] EventBytes(string name, uint target, object?[] values)
@@ -287,16 +284,12 @@ namespace Vertex.Networking
                         }
 
                         break;
-                    case TransformMessage:
-                        if (data.Length >= 33 && Find(BitConverter.ToUInt32(data[1..])) is { } moved && !moved.IsMine)
-                        {
-                            Span<float> f = stackalloc float[7];
-                            for (int i = 0; i < 7; i++) f[i] = BitConverter.ToSingle(data[(5 + i * 4)..]);
-                            moved.GetComponent<NetworkTransform>()?.Receive(new Vector3(f[0], f[1], f[2]), new Quaternion(f[3], f[4], f[5], f[6]));
-                        }
-
-                        break;
+                    case TransformsMessage: ReceiveTransforms(from, data); break;
                     case EventMessage: ReceiveEvent(from, data.ToArray()); break;
+                    case PingMessage: ReceivePing(from, data); break;
+                    case PongMessage: ReceivePong(from, data); break;
+                    case RpcMessage: ReceiveRpc(from, data.ToArray()); break;
+                    case SyncMessage: ReceiveSync(from, data.ToArray(), true); break;
                 }
             }
             catch (Exception exception) when (exception is EndOfStreamException or ArgumentException or IOException)
@@ -368,6 +361,10 @@ namespace Vertex.Networking
                 Network.Send(peer, SpawnBytes(networked, transform.WorldPosition, transform.WorldRotation), SendMode.Reliable);
             }
 
+            // And every synced variable of the things it's in charge of, after them.
+            SendAllSynced(peer);
+            Ping(peer);
+
             FireAll("Player Joined", ("Player", Network.GetName(peer)));
         }
 
@@ -379,13 +376,20 @@ namespace Vertex.Networking
                 networked.GameObject.Destroy();
             }
 
+            _clocks.Remove(peer);
             FireAll("Player Left", ("Player", Network.GetName(peer)));
         }
 
-        private static void OnSessionStarted() => FireAll("Connected");
+        private static void OnSessionStarted()
+        {
+            ForgetTimings();
+            FireAll("Connected");
+        }
 
         private static void OnSessionEnded()
         {
+            ForgetTimings();
+
             // What others made goes with them.
             foreach (NetworkObject networked in Objects.Where(o => o.SpawnedFrom != null && o.Owner != Network.LocalPeer).ToList())
             {

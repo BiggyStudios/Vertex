@@ -74,7 +74,7 @@ namespace Vertex.Tests
                 Assert.Equal([new PeerId(1)], listener.Senders);
 
                 // The same, arriving from the other player: theirs, whatever name it carries.
-                byte[] sent = Assert.Single(transport.Sent).Data;
+                byte[] sent = Assert.Single(transport.Sent, s => s.Data[0] == 0xE3).Data;
                 transport.Receive(new PeerId(2), sent);
                 Assert.Equal([new PeerId(1), new PeerId(2)], listener.Senders);
             }

@@ -344,10 +344,10 @@ namespace Vertex.Tests
             transport.Receive(new PeerId(2), HitEvent(mine.GetComponent<NetworkObject>()!.NetworkId, 25f));
             Assert.Equal(75f, mine.GetComponent<VisualScript>()!.Instance!.Variables["Health"]);
 
-            // Its moves are sent, unreliably.
+            // Its moves are sent, unreliably, stamped with the time.
             mine.Transform.Position = new Vector3(5f, 0f, 1f);
             RunFrames(loop, 6);
-            Assert.Contains(transport.Sent, s => s.Data[0] == 0xE2 && s.Mode == SendMode.Unreliable);
+            Assert.Contains(transport.Sent, s => s.Data[0] == 0xE8 && s.Mode == SendMode.Unreliable);
 
             // They leave: theirs goes.
             transport.Leave(new PeerId(2));
@@ -395,7 +395,8 @@ namespace Vertex.Tests
             transport.Sent.Clear();
             transport.Join(new PeerId(7));
 
-            (PeerId to, byte[] data, SendMode mode) = Assert.Single(transport.Sent);
+            // (Besides a ping, to start measuring the round trip.)
+            (PeerId to, byte[] data, SendMode mode) = Assert.Single(transport.Sent, s => s.Data[0] != 0xE4);
             Assert.Equal(new PeerId(7), to);
             Assert.Equal(0xE0, data[0]);
             Assert.Equal(SendMode.Reliable, mode);

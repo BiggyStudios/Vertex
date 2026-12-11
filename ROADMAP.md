@@ -90,7 +90,7 @@ Deeper features that bigger or more realistic games need.
 - [ ] **More post effects:** temporal anti-aliasing, depth of field, motion blur and screen-space reflections, beside the
   bloom, ambient occlusion and FXAA already there.
 - [ ] **Particle extras:** collisions with the world, sub-emitters (sparks on impact) and particle trails.
-- [ ] **Networking extras:** RPCs, synced variables, client prediction and lag compensation. Today it's synced
+- [x] **Networking extras:** RPCs, synced variables, client prediction and lag compensation. Today it's synced
   transforms plus hand-written messages.
 
 ## Platforms and pipeline

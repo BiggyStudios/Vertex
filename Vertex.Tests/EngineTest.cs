@@ -26,6 +26,8 @@ namespace Vertex.Tests
             Profiler.Enabled = false;
             Profiler.Clear();
             Profiler.FramesKept = 600;
+            Networking.Network.Stop();
+            Networking.NetworkScene.Reset();
         }
 
         /// <summary>Runs <paramref name="frames"/> frames of <paramref name="game"/>, each <paramref name="deltaTime"/> seconds long.</summary>

@@ -331,6 +331,57 @@ namespace Vertex.Physics
             }
         }
 
+        // ---- Moving bodies for a moment ----------------------------------------------------------------------------
+
+        /// <summary>Where a body was before <see cref="ShiftForQueries"/> moved it, to put it back.</summary>
+        internal readonly record struct Shifted(BodyID Id, Vector3 Position, Quaternion Rotation);
+
+        /// <summary>
+        /// Moves the bodies of <paramref name="root"/> and everything under it as if the object had been at
+        /// <paramref name="toPosition"/>, <paramref name="toRotation"/> instead of <paramref name="fromPosition"/>,
+        /// <paramref name="fromRotation"/>, straight there, for queries only (lag compensation): their Transforms aren't
+        /// touched, and <see cref="PutBack"/> undoes it before anything steps.
+        /// </summary>
+        internal void ShiftForQueries(GameObject root, Vector3 fromPosition, Quaternion fromRotation, Vector3 toPosition, Quaternion toRotation, List<Shifted> shifted)
+        {
+            Quaternion turn = toRotation * Quaternion.Inverse(fromRotation);
+            Shift(root);
+
+            void Shift(GameObject gameObject)
+            {
+                foreach (Component component in gameObject.Components)
+                {
+                    BodyID? id = component switch
+                    {
+                        Collider collider when _bodies.TryGetValue(collider, out Body? body) => body.Id,
+                        CharacterController controller when _characters.TryGetValue(controller, out Character? character) => character.Id,
+                        _ => null
+                    };
+                    if (id is not { } bodyId) continue;
+
+                    Vector3 position = _bodyInterface.GetPosition(bodyId);
+                    Quaternion rotation = _bodyInterface.GetRotation(bodyId);
+                    shifted.Add(new Shifted(bodyId, position, rotation));
+                    _bodyInterface.SetPositionAndRotation(bodyId, toPosition + Vector3.Transform(position - fromPosition, turn),
+                        Quaternion.Normalize(turn * rotation), Activation.DontActivate);
+                }
+
+                foreach (Transform child in gameObject.Transform.Children) Shift(child.GameObject);
+            }
+        }
+
+        /// <summary>Puts bodies moved by <see cref="ShiftForQueries"/> back where they were.</summary>
+        internal void PutBack(List<Shifted> shifted)
+        {
+            for (int i = shifted.Count - 1; i >= 0; i--)
+            {
+                Shifted body = shifted[i];
+                _bodyInterface.SetPositionAndRotation(body.Id, body.Position, body.Rotation, Activation.DontActivate);
+            }
+
+            shifted.Clear();
+        }
+
         // ---- Bodies ------------------------------------------------------------------------------------------------
 
         /// <summary>Makes Jolt's bodies match the scene: adds new colliders, rebuilds changed ones, removes gone ones.</summary>
