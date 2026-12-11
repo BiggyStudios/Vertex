@@ -41,7 +41,7 @@ animation.
 - [ ] **Prefab overrides:** change a value on one instance, see it marked as overridden, then apply it to the prefab or
   revert it. Editing the prefab updates every instance but keeps their overrides.
 - [ ] **Prefab variants:** a prefab based on another (a fast zombie from the zombie) that follows the base's changes.
-- [ ] **Profiler:** a per-frame timeline in the editor: scripts, physics, animation, rendering and GPU time, with spikes
+- [x] **Profiler:** a per-frame timeline in the editor: scripts, physics, animation, rendering and GPU time, with spikes
   to click into. Today there's only `Renderer.Stats` and `r_showstats`.
 - [ ] **Blend trees:** blend clips by one or two values (speed, direction) inside an animator state: walk to run,
   strafing.

@@ -379,6 +379,18 @@ namespace Vertex.Editor.Gui
         /// <summary>A round dot: recording.</summary>
         public static void Record(Vector2 centre, float size, Color color) => Ui.Circle(centre, size * 0.26f, color);
 
+        /// <summary>A line with a spike in it, as a heartbeat: where frames' time goes.</summary>
+        public static void Profiler(Vector2 centre, float size, Color color)
+        {
+            float s = size * 0.38f;
+            Span<Vector2> points =
+            [
+                centre + new Vector2(-s, s * 0.25f), centre + new Vector2(-s * 0.45f, s * 0.25f), centre + new Vector2(-s * 0.15f, -s),
+                centre + new Vector2(s * 0.2f, s * 0.85f), centre + new Vector2(s * 0.5f, -s * 0.05f), centre + new Vector2(s, -s * 0.05f)
+            ];
+            for (int i = 0; i + 1 < points.Length; i++) Ui.Line(points[i], points[i + 1], color, 1.3f);
+        }
+
         /// <summary>A closed box with a band round it: a game built to hand to players.</summary>
         public static void Package(Vector2 centre, float size, Color color)
         {

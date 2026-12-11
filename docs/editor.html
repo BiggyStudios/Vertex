@@ -23,6 +23,7 @@
         <tr><td><strong>Inspector</strong></td><td>What's selected: its name, transform and components, with all their settings. Add components here.</td></tr>
         <tr><td><strong>Assets</strong></td><td>The project's <code>Assets</code> folder: scenes, prefabs, materials, textures, models, sounds, fonts, scripts, visual scripts, VFX graphs and audio graphs.</td></tr>
         <tr><td><strong>Console</strong></td><td>Messages from the editor and the game: <code>Log.Info</code>, warnings, errors, and build errors in your C# code. Double-click an error to open the code at its line.</td></tr>
+        <tr><td><strong>Profiler</strong></td><td>Where each frame's time goes, while the game plays or the editor runs, with the slow frames standing out. See <a href="#profiler">Finding what's slow</a>.</td></tr>
     </table>
     <p>Panels can be dragged to rearrange them and shown or hidden from the <strong>View</strong> menu; <strong>View › Reset Layout</strong> puts them back. <strong>View › Bigger Interface</strong> (<kbd>Ctrl</kbd>+<kbd>=</kbd>) scales the whole editor.</p>
 
@@ -188,6 +189,16 @@
 
     <h2>Navigation</h2>
     <p>The <strong>Navigation</strong> panel (<strong>View › Navigation</strong>) bakes the scene's navmesh, where characters can walk, from its scenery's colliders and static meshes, for the size of character set there. While it's open, the navmesh is drawn over the scene view. <a href="ai.html">Navigation and AI</a> has the rest: agents, and behaviour trees to decide what characters do.</p>
+
+    <h2 id="profiler">Finding what's slow: the Profiler</h2>
+    <p>The <strong>Profiler</strong> (<strong>View › Profiler</strong>) times every frame while it's shown, the game's while it plays and the editor's own. Its chart has a bar for each of the last 600 frames, as tall as the frame was long, coloured by what the time went on: scripts (components' <code>Start</code>, <code>Update</code>, <code>FixedUpdate</code> and <code>LateUpdate</code>, coroutines), physics, animation, rendering, the UI, the editor itself, and waiting (for the GPU, or for the screen with vsync on). Frames that did a lot more work than usual are marked in red at the top.</p>
+    <p>Click a frame, or press <strong>Slowest Frame</strong>, to stop recording and look into it; <strong>Record</strong> carries on. The timeline under the chart shows that frame from start to end, each piece inside the one it was called from. Each kind of component is one piece, all its calls added up (pointing at it says how many). The GPU's parts are along the bottom: they're measured a frame or two after the CPU's, as the GPU finishes later. Scroll over the timeline to zoom, drag to move along it, and double-click a piece to fit it (double-click empty space for the whole frame again). The list beside it has the frame's biggest pieces by their own time, not counting what's inside them; click one to find it in the timeline.</p>
+    <p>Time your own code by wrapping it in a sample, which shows inside whatever called it:</p>
+    <pre><code>using (Profiler.Sample("Find a path"))
+{
+    path = navMesh.FindPath(from, to);
+}</code></pre>
+    <p>A sample can be given a category, like <code>Profiler.Sample("Aim", ProfilerCategory.Physics)</code>, to count in that colour. Only the main thread's samples are kept. With the Profiler closed, frames aren't timed and samples cost next to nothing.</p>
 </main>
 </div>
 <script src="assets/site.js"></script>

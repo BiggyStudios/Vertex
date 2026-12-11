@@ -720,6 +720,9 @@ namespace Vertex.Rendering.Vulkan
         {
             if (_width <= 0 || _height <= 0) return false;
 
+            // The profiler shows this as waiting: with vsync, a frame done early spends the rest of its time here.
+            using ProfilerScope waiting = Profiler.Sample("Waiting for the GPU", ProfilerCategory.Waiting);
+
             if (_swapchainOutOfDate || _swapchain.RequestedWidth != _width || _swapchain.RequestedHeight != _height)
             {
                 _swapchain.Recreate(_width, _height);
@@ -1145,12 +1148,15 @@ namespace Vertex.Rendering.Vulkan
                 PSignalSemaphoreInfos = &signal
             };
 
-            Fence done = _frame.Done;
-            _context.Vk.ResetFences(_context.Device, 1, &done);
-            VkContext.Check(_context.Vk.QueueSubmit2(_context.Queue, 1, &submit, done), "submit the frame");
+            using (Profiler.Sample("Submit and Present", ProfilerCategory.Rendering))
+            {
+                Fence done = _frame.Done;
+                _context.Vk.ResetFences(_context.Device, 1, &done);
+                VkContext.Check(_context.Vk.QueueSubmit2(_context.Queue, 1, &submit, done), "submit the frame");
 
-            ulong presentId = _context.PresentWait != null ? ++_lastPresentId : 0;
-            if (!_swapchain.Present(_imageIndex, presentId)) _swapchainOutOfDate = true;
+                ulong presentId = _context.PresentWait != null ? ++_lastPresentId : 0;
+                if (!_swapchain.Present(_imageIndex, presentId)) _swapchainOutOfDate = true;
+            }
 
             _frameStarted = false;
             _frameNumber++;

@@ -129,6 +129,8 @@ namespace Vertex.Editor
                 InputSystem.ReleaseButton(MouseButton.Left);
             }
 
+            // The profiler's frames start here, as a game's do in its loop.
+            Profiler.NextFrame();
             Time.Advance(deltaTime);
             InputSystem.Poll();
             Canvas.BeginFrame(_renderer.Width, _renderer.Height, _window.Size.Y);
@@ -138,7 +140,7 @@ namespace Vertex.Editor
             int edges = _resizeEdges != 0 ? _resizeEdges : _moving ? 0 : EdgesUnderCursor();
             _app.InputBlocked = resizing;
             _app.CursorOverride = edges != 0 ? CursorFor(edges) : null;
-            _app.Update((float)deltaTime);
+            using (Profiler.Sample("Editor", ProfilerCategory.Editor)) _app.Update((float)deltaTime);
             UpdateMove();
 
             Canvas.EndFrame();

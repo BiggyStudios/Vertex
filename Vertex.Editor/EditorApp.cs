@@ -78,6 +78,7 @@ namespace Vertex.Editor
         public InspectorPanel Inspector => _inspector;
         internal AnimationPanel Animation => _animation;
         internal AssetsPanel AssetsPanel => _assets;
+        internal ProfilerPanel ProfilerPanel => _profiler;
 
         /// <summary>Where the panels are docked, as tabs round the scene view.</summary>
         public DockLayout Dock => _dock;
@@ -87,6 +88,7 @@ namespace Vertex.Editor
         private readonly AnimationPanel _animation;
         private readonly LightingPanel _lighting;
         private readonly NavigationPanel _navigation;
+        private readonly ProfilerPanel _profiler;
 
         /// <param name="renderer">For the title bar to say what's drawing; may be null in tests.</param>
         /// <param name="window">The window's controls, for the title bar's buttons; may be null in tests.</param>
@@ -103,6 +105,7 @@ namespace Vertex.Editor
             _animation = new AnimationPanel(Context);
             _lighting = new LightingPanel(Context);
             _navigation = new NavigationPanel(Context);
+            _profiler = new ProfilerPanel(Context);
             _dock = new DockLayout(Context.Preferences);
             _dock.Add(_outliner, DockArea.Left);
             _dock.Add(_inspector, DockArea.Right);
@@ -111,6 +114,7 @@ namespace Vertex.Editor
             _dock.Add(_animation, DockArea.Bottom);
             _dock.Add(_lighting, DockArea.Right);
             _dock.Add(_navigation, DockArea.Right);
+            _dock.Add(_profiler, DockArea.Bottom);
 
             // Lighting opens beside the Inspector the first time, so its baking can be found.
             if (!Context.Preferences.LightingShown)
@@ -301,6 +305,9 @@ namespace Vertex.Editor
             if (hasBottom) _dock.Draw(DockArea.Bottom, bottomRect);
             if (hasLeft) _dock.Draw(DockArea.Left, leftRect);
             if (hasRight) _dock.Draw(DockArea.Right, rightRect);
+
+            // Frames are only timed while the Profiler shows them.
+            if (_profiler.ShownFrame != Ui.Frame) Profiler.Enabled = false;
 
             // Files dropped where no panel takes them: say where they go.
             if (Context.TakeDroppedFiles() != null) Context.Notify(Context.Assets == null ? "Open a project to bring files into it" : "Drop files on the Assets panel to bring them into the project");
@@ -516,6 +523,7 @@ namespace Vertex.Editor
                         new MenuItem("Animation", () => _dock.Toggle("Animation")) { Checked = _dock.IsOpen("Animation") },
                         new MenuItem("Lighting", () => _dock.Toggle("Lighting")) { Checked = _dock.IsOpen("Lighting"), Icon = Icons.Light },
                         new MenuItem("Navigation", () => _dock.Toggle("Navigation")) { Checked = _dock.IsOpen("Navigation"), Icon = Icons.Route },
+                        new MenuItem("Profiler", () => _dock.Toggle("Profiler")) { Checked = _dock.IsOpen("Profiler"), Icon = Icons.Profiler },
                         MenuItem.Separator,
                         new MenuItem("Grid", () => Context.Preferences.ShowGrid = !Context.Preferences.ShowGrid) { Checked = Context.Preferences.ShowGrid },
                         new MenuItem("Post Effects", () => Context.Preferences.ShowEffects = !Context.Preferences.ShowEffects) { Checked = Context.Preferences.ShowEffects },

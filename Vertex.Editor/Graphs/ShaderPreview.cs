@@ -105,7 +105,7 @@ namespace Vertex.Editor.Graphs
             eye.Position = surface ? new Vector3(0f, 0f, -3f) : new Vector3(0f, 1.1f, -4.2f);
             eye.EulerAngles = surface ? Vector3.Zero : new Vector3(14f, 0f, 0f);
             _scene.ApplyChanges();
-            return new RenderView(_camera, _texture, Scene: _scene);
+            return new RenderView(_camera, _texture, Scene: _scene, Name: "Shader Preview");
         }
 
         /// <summary>The picture, in <paramref name="rect"/>: dragging over it turns the shape round.</summary>

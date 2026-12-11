@@ -227,23 +227,77 @@ namespace Vertex
         /// <summary>Runs FixedUpdate on every started object, then steps the physics simulation.</summary>
         internal void FixedUpdate(float deltaTime)
         {
-            foreach (GameObject gameObject in Live())
+            // While the profiler records, each call is timed, added up by kind of component.
+            bool timing = Profiler.Recording;
+            using (Profiler.Sample("FixedUpdate"))
             {
-                if (!gameObject.Started || gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
-
-                for (int c = 0; c < gameObject.Components.Count; c++)
+                foreach (GameObject gameObject in Live())
                 {
-                    Component component = gameObject.Components[c];
-                    if (component.Enabled && component.Started) component.FixedUpdate();
-                }
+                    if (!gameObject.Started || gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
 
-                gameObject.FixedUpdate();
+                    for (int c = 0; c < gameObject.Components.Count; c++)
+                    {
+                        Component component = gameObject.Components[c];
+                        if (!component.Enabled || !component.Started) continue;
+                        if (timing) Timed(component, Call.FixedUpdate);
+                        else component.FixedUpdate();
+                    }
+
+                    if (timing) Timed(gameObject, Call.FixedUpdate);
+                    else gameObject.FixedUpdate();
+                }
             }
 
             // Don't start Jolt for scenes that never use physics.
-            if (_physics != null || FindComponent<Collider>() != null) Physics.Step(deltaTime);
+            if (_physics != null || FindComponent<Collider>() != null)
+            {
+                using (Profiler.Sample("Physics", ProfilerCategory.Physics)) Physics.Step(deltaTime);
+            }
 
-            Coroutines.Run(CoroutinePhase.FixedUpdate);
+            using (Profiler.Sample("Coroutines")) Coroutines.Run(CoroutinePhase.FixedUpdate);
+        }
+
+        private enum Call { Start, Update, LateUpdate, FixedUpdate }
+
+        /// <summary>Calls one of a component's own steps, timed for the profiler.</summary>
+        private static void Timed(Component component, Call call)
+        {
+            Type type = component.GetType();
+            int depth = Hooks.Own(type, call) ? Profiler.BeginCall(type, call == Call.Start) : 0;
+            try
+            {
+                switch (call)
+                {
+                    case Call.Start: component.Start(); break;
+                    case Call.Update: component.Update(); break;
+                    case Call.FixedUpdate: component.FixedUpdate(); break;
+                    default: component.LateUpdate(); break;
+                }
+            }
+            finally
+            {
+                Profiler.EndTo(depth);
+            }
+        }
+
+        /// <summary>The same for a game object's own steps: only timed for a kind of game object with its own code.</summary>
+        private static void Timed(GameObject gameObject, Call call)
+        {
+            Type type = gameObject.GetType();
+            int depth = type != typeof(GameObject) && Hooks.Own(type, call) ? Profiler.BeginCall(type, call == Call.Start) : 0;
+            try
+            {
+                switch (call)
+                {
+                    case Call.Start: gameObject.Start(); break;
+                    case Call.Update: gameObject.Update(); break;
+                    default: gameObject.FixedUpdate(); break;
+                }
+            }
+            finally
+            {
+                Profiler.EndTo(depth);
+            }
         }
 
         /// <summary>Called before a frame's fixed steps: undoes interpolation, so they start from the real simulated positions.</summary>
@@ -435,58 +489,73 @@ namespace Vertex
             _toWake.Clear();
             Coroutines.BeginFrame();
 
+            // While the profiler records, each call is timed, added up by kind of component.
+            bool timing = Profiler.Recording;
+
             // Objects created during this loop are picked up next frame.
             List<GameObject> live = Live();
             int count = live.Count;
-            for (int i = 0; i < count; i++)
+            using (Profiler.Sample("Update"))
             {
-                GameObject gameObject = live[i];
-                if (gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
-
-                if (!gameObject.Started)
+                for (int i = 0; i < count; i++)
                 {
-                    gameObject.Started = true;
-                    gameObject.Start();
-                }
+                    GameObject gameObject = live[i];
+                    if (gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
 
-                for (int c = 0; c < gameObject.Components.Count; c++)
-                {
-                    Component component = gameObject.Components[c];
-                    if (!component.Enabled) continue;
-
-                    if (!component.Started)
+                    if (!gameObject.Started)
                     {
-                        component.Started = true;
-                        component.Start();
+                        gameObject.Started = true;
+                        if (timing) Timed(gameObject, Call.Start);
+                        else gameObject.Start();
                     }
 
-                    component.Update();
-                }
+                    for (int c = 0; c < gameObject.Components.Count; c++)
+                    {
+                        Component component = gameObject.Components[c];
+                        if (!component.Enabled) continue;
 
-                gameObject.Update();
+                        if (!component.Started)
+                        {
+                            component.Started = true;
+                            if (timing) Timed(component, Call.Start);
+                            else component.Start();
+                        }
+
+                        if (timing) Timed(component, Call.Update);
+                        else component.Update();
+                    }
+
+                    if (timing) Timed(gameObject, Call.Update);
+                    else gameObject.Update();
+                }
             }
 
             // Coroutines carry on after every Update, so they see this frame's changes, and before animation.
-            Coroutines.Run(CoroutinePhase.Frame);
+            using (Profiler.Sample("Coroutines")) Coroutines.Run(CoroutinePhase.Frame);
 
             // Animators pose their objects after everything's Update, so what the game set this frame is seen this frame.
-            Animation.Animator.AnimateAll(this, Time.DeltaTime);
+            using (Profiler.Sample("Animation", ProfilerCategory.Animation)) Animation.Animator.AnimateAll(this, Time.DeltaTime);
 
-            for (int i = 0; i < count; i++)
+            using (Profiler.Sample("LateUpdate"))
             {
-                GameObject gameObject = live[i];
-                if (gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
-
-                List<Component> components = gameObject.ComponentList;
-                for (int c = 0; c < components.Count; c++)
+                for (int i = 0; i < count; i++)
                 {
-                    Component component = components[c];
-                    if (component.Enabled && component.Started) component.LateUpdate();
+                    GameObject gameObject = live[i];
+                    if (gameObject.IsDestroyed || !gameObject.ActiveInHierarchy) continue;
+
+                    List<Component> components = gameObject.ComponentList;
+                    for (int c = 0; c < components.Count; c++)
+                    {
+                        Component component = components[c];
+                        if (!component.Enabled || !component.Started) continue;
+                        if (timing) Timed(component, Call.LateUpdate);
+                        else component.LateUpdate();
+                    }
                 }
             }
 
-            Coroutines.Run(CoroutinePhase.EndOfFrame);
-            DestroyPending();
+            using (Profiler.Sample("Coroutines")) Coroutines.Run(CoroutinePhase.EndOfFrame);
+            using (Profiler.Sample("Destroying")) DestroyPending();
         }
 
         /// <summary>
@@ -752,6 +821,26 @@ namespace Vertex
 
                 return false;
             });
+
+            private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, int> _own = new();
+
+            /// <summary>
+            /// Which of Start, Update, LateUpdate and FixedUpdate (bits 0 to 3, as <see cref="Call"/>) <paramref name="type"/> has its own
+            /// code for, beyond <see cref="Component"/> or <see cref="GameObject"/>: only those are timed for the profiler.
+            /// </summary>
+            public static bool Own(Type type, Call call) => (_own.GetOrAdd(type, static type =>
+            {
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                Type root = typeof(Component).IsAssignableFrom(type) ? typeof(Component) : typeof(GameObject);
+                int own = 0;
+                foreach (Call each in Enum.GetValues<Call>())
+                {
+                    Type? declaring = type.GetMethod(each.ToString(), flags, Type.EmptyTypes)?.DeclaringType;
+                    if (declaring != null && declaring != root) own |= 1 << (int)each;
+                }
+
+                return own;
+            }) & 1 << (int)call) != 0;
 
             private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> _listens = new();
 

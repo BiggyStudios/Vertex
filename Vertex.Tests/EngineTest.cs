@@ -23,6 +23,9 @@ namespace Vertex.Tests
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();
+            Profiler.Enabled = false;
+            Profiler.Clear();
+            Profiler.FramesKept = 600;
         }
 
         /// <summary>Runs <paramref name="frames"/> frames of <paramref name="game"/>, each <paramref name="deltaTime"/> seconds long.</summary>
@@ -47,6 +50,9 @@ namespace Vertex.Tests
             Time.FixedDeltaTime = 1f / 60f;
             Time.Scale = 1f;
             ProductKeys.Reset();
+            Profiler.Enabled = false;
+            Profiler.Clear();
+            Profiler.FramesKept = 600;
         }
     }
 

@@ -50,6 +50,8 @@ namespace Vertex
         /// </summary>
         public void Update(double deltaTime, int width, int height, int windowHeight)
         {
+            // The profiler's frames start here, so each runs from one frame's start to the next one's.
+            Profiler.NextFrame();
             Time.Advance(deltaTime);
             InputSystem.Poll();
             Canvas.BeginFrame(width, height, windowHeight);
@@ -71,26 +73,32 @@ namespace Vertex
             DevConsole.Update();
 
             // A scene asked for last frame opens before anything else runs.
-            Scene.LoadPending();
-            SceneLoad.FinishReady();
-
-            // Receive first, so this frame's game code sees the latest messages.
-            Network.Update();
-
-            Scene scene = Scene.Active;
-            _fixedTimeAccumulator = Math.Min(_fixedTimeAccumulator + Time.DeltaTime, _maxFixedTimePerFrame);
-            if (_fixedTimeAccumulator >= Time.FixedDeltaTime) scene.BeginFixedSteps();
-
-            while (_fixedTimeAccumulator >= Time.FixedDeltaTime)
+            using (Profiler.Sample("Loading", ProfilerCategory.Other))
             {
-                scene.FixedUpdate(Time.FixedDeltaTime);
-                _fixedTimeAccumulator -= Time.FixedDeltaTime;
+                Scene.LoadPending();
+                SceneLoad.FinishReady();
             }
 
-            // The time left over is how far this frame is between the last physics step and the next one.
-            scene.InterpolatePhysics(_fixedTimeAccumulator / Time.FixedDeltaTime);
+            // Receive first, so this frame's game code sees the latest messages.
+            using (Profiler.Sample("Network", ProfilerCategory.Other)) Network.Update();
 
-            _game.Update();
+            Scene scene = Scene.Active;
+            using (Profiler.Sample("Fixed Steps", ProfilerCategory.Physics))
+            {
+                _fixedTimeAccumulator = Math.Min(_fixedTimeAccumulator + Time.DeltaTime, _maxFixedTimePerFrame);
+                if (_fixedTimeAccumulator >= Time.FixedDeltaTime) scene.BeginFixedSteps();
+
+                while (_fixedTimeAccumulator >= Time.FixedDeltaTime)
+                {
+                    scene.FixedUpdate(Time.FixedDeltaTime);
+                    _fixedTimeAccumulator -= Time.FixedDeltaTime;
+                }
+
+                // The time left over is how far this frame is between the last physics step and the next one.
+                scene.InterpolatePhysics(_fixedTimeAccumulator / Time.FixedDeltaTime);
+            }
+
+            using (Profiler.Sample("Game Update")) _game.Update();
 
             // The game may have switched scenes in its own Update: update whichever is active now.
             Scene.Active.Update();
@@ -99,14 +107,14 @@ namespace Vertex
             if (Rendering.Camera.Main is { } eye) Debug.DrawOver(eye, Canvas.Size);
 
             // The UI made of objects, over the game's own drawing.
-            UISystem.Update(Scene.Active);
+            using (Profiler.Sample("UI", ProfilerCategory.UI)) UISystem.Update(Scene.Active);
 
             // Over the top of the game's own UI.
             DrawingOverlays?.Invoke();
             DevConsole.Draw();
 
             // After everything has moved, so sounds come from where things are drawn.
-            Sound.Update();
+            using (Profiler.Sample("Sound", ProfilerCategory.Other)) Sound.Update();
         }
 
         /// <summary>Leaves any network session and unloads the active scene. Call once, when the game stops.</summary>

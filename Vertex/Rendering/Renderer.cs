@@ -28,9 +28,10 @@ namespace Vertex.Rendering
     /// <paramref name="Overlay"/> is drawn over the scene in this view only, see-through and behind what's in front of it, like
     /// sprites: an editor's picture of where characters can walk.
     /// </para>
+    /// <para><paramref name="Name"/> is what the profiler calls its drawing ("View" if not given).</para>
     /// </summary>
     public readonly record struct RenderView(Camera Camera, RenderTexture Target, bool Grid = false, bool Grid2D = false, Camera? EffectsFrom = null,
-        Scene? Scene = null, bool Transparent = false, Action<byte[]>? ReadBack = null, IReadOnlyList<WorldQuad>? Overlay = null);
+        Scene? Scene = null, bool Transparent = false, Action<byte[]>? ReadBack = null, IReadOnlyList<WorldQuad>? Overlay = null, string? Name = null);
 
     public sealed class Renderer : IDisposable
     {
@@ -242,7 +243,11 @@ namespace Vertex.Rendering
         public bool MeasureGpuTime
         {
             get => Backend.MeasureGpuTime;
-            set => Backend.MeasureGpuTime = value;
+            set
+            {
+                Backend.MeasureGpuTime = value;
+                _measuringForProfiler = false;
+            }
         }
 
         /// <summary>Whether frames wait for the screen's refresh: see <see cref="Screen.VSync"/>, which a game's window follows.</summary>
@@ -317,6 +322,8 @@ namespace Vertex.Rendering
         /// </summary>
         public void Render(Scene scene, Camera? screenCamera, ReadOnlySpan<RenderView> views)
         {
+            using ProfilerScope rendering = Profiler.Sample("Render", ProfilerCategory.Rendering);
+            MeasureForProfiler();
             Backend.BeginFrame();
             _localShadows.NextFrame();
 
@@ -332,6 +339,7 @@ namespace Vertex.Rendering
 
             // GPU particles move once a frame, whatever number of views draw them: on the GPU if the backend can,
             // otherwise here, and then they're handed over with the other particles.
+            Profiler.BeginSample("Particles", ProfilerCategory.Rendering);
             GpuParticleUpdate particles = _gpuParticles.Gather(scene, Time.PreciseTotalTime);
             _cpuParticles = null;
             if (Backend.SupportsGpuParticles)
@@ -343,13 +351,20 @@ namespace Vertex.Rendering
                 _cpuParticles = _cpuParticlePool ??= new CpuParticlePool();
                 _cpuParticles.Apply(particles);
             }
+            Profiler.EndSample();
 
             // Reflection probes' pictures, which every view after reflects: those new or out of date, from where they are.
             Stats.ReflectionProbesDrawn = 0;
             Camera? eye = screenCamera ?? (views.Length > 0 ? views[0].Camera : null);
             _probesFor = scene;
             _probes.Plan(scene, eye?.Transform.WorldPosition ?? Vector3.Zero, _probesToDraw);
-            foreach ((ReflectionProbe probe, int slot) in _probesToDraw) DrawProbe(scene, probe, slot);
+            if (_probesToDraw.Count > 0)
+            {
+                using (Profiler.Sample("Reflection Probes", ProfilerCategory.Rendering))
+                {
+                    foreach ((ReflectionProbe probe, int slot) in _probesToDraw) DrawProbe(scene, probe, slot);
+                }
+            }
 
             // Gathered first, so the scene isn't being searched while the backend draws.
             foreach (Camera camera in scene.FindComponents<Camera>())
@@ -360,15 +375,17 @@ namespace Vertex.Rendering
             foreach (Camera camera in _targetCameras)
             {
                 RenderTexture target = camera.Target!;
-                Collect(scene, camera, target.Width, target.Height, target);
-                Backend.Render(_frame);
+                using ProfilerScope view = Profiler.Sample(camera.GameObject.Name, ProfilerCategory.Rendering);
+                Gather(scene, camera, target.Width, target.Height, target);
+                Record();
             }
 
             _targetCameras.Clear();
 
             foreach (RenderView view in views)
             {
-                Collect(view.Scene ?? scene, view.Camera, view.Target.Width, view.Target.Height, view.Target, view.EffectsFrom);
+                using ProfilerScope viewSample = Profiler.Sample(view.Name ?? "View", ProfilerCategory.Rendering);
+                Gather(view.Scene ?? scene, view.Camera, view.Target.Width, view.Target.Height, view.Target, view.EffectsFrom);
                 _frame.Grid = view.Grid;
                 _frame.Grid2D = view.Grid2D;
                 if (view.Overlay != null) _frame.WorldQuadList.AddRange(view.Overlay);
@@ -381,17 +398,55 @@ namespace Vertex.Rendering
                     _frame.PostEffectList.Clear();
                 }
 
-                Backend.Render(_frame);
+                Record();
                 if (view.ReadBack != null) Backend.ReadBack(view.Target, view.ReadBack);
             }
 
-            Collect(scene, screenCamera, Width, Height, target: null);
-            Backend.Render(_frame);
+            using (Profiler.Sample("Screen", ProfilerCategory.Rendering))
+            {
+                Gather(scene, screenCamera, Width, Height, target: null);
+                Record();
+            }
+
             Stats.CpuMilliseconds = _cpuTime.Elapsed.TotalMilliseconds;
 
             Backend.EndFrame();
-            if (Backend.MeasureGpuTime) Backend.ReadGpuTimes(Stats.GpuPassList);
+            if (Backend.MeasureGpuTime)
+            {
+                Backend.ReadGpuTimes(Stats.GpuPassList);
+                Profiler.GpuTimes(Stats.GpuPassList);
+            }
             else Stats.GpuPassList.Clear();
+        }
+
+        // Whether the GPU's being timed because the profiler is recording, rather than because the game asked.
+        private bool _measuringForProfiler;
+
+        /// <summary>Times the GPU while the profiler records, and stops once it doesn't, unless something else asked for it since.</summary>
+        private void MeasureForProfiler()
+        {
+            if (Profiler.Enabled && !Backend.MeasureGpuTime)
+            {
+                Backend.MeasureGpuTime = true;
+                _measuringForProfiler = true;
+            }
+            else if (!Profiler.Enabled && _measuringForProfiler)
+            {
+                Backend.MeasureGpuTime = false;
+                _measuringForProfiler = false;
+            }
+        }
+
+        /// <summary>Gathers a view's frame (see <see cref="Collect"/>), timed for the profiler.</summary>
+        private void Gather(Scene scene, Camera? camera, int width, int height, RenderTexture? target, Camera? effectsFrom = null)
+        {
+            using (Profiler.Sample("Gather", ProfilerCategory.Rendering)) Collect(scene, camera, width, height, target, effectsFrom);
+        }
+
+        /// <summary>Hands the gathered frame to the backend to record its drawing, timed for the profiler.</summary>
+        private void Record()
+        {
+            using (Profiler.Sample("Record", ProfilerCategory.Rendering)) Backend.Render(_frame);
         }
 
         // The scene's baked light, while it's being gathered.

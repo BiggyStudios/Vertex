@@ -146,7 +146,7 @@ namespace Vertex.Editor.Editing
 
             try
             {
-                _loop.Step();
+                using (Profiler.Sample("Game")) _loop.Step();
             }
             catch (Exception exception)
             {

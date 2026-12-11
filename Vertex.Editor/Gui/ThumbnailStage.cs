@@ -60,7 +60,7 @@ namespace Vertex.Editor.Gui
                     int settings = request.Kind == AssetKind.Material ? ShowMaterial(request.Path) : ShowModel(request.Path);
                     int width = _target.Width, height = _target.Height;
                     return new RenderView(_camera, _target, Scene: _scene, Transparent: true,
-                        ReadBack: pixels => Thumbnails.Drawn(request, pixels, width, height, settings));
+                        ReadBack: pixels => Thumbnails.Drawn(request, pixels, width, height, settings), Name: "Thumbnail");
                 }
                 catch (Exception)
                 {

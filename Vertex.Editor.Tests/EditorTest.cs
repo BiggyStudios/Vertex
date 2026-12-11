@@ -29,6 +29,8 @@ namespace Vertex.Editor.Tests
             Popup.Close();
             Dialog.Close();
             Thumbnails.Reset();
+            Profiler.Enabled = false;
+            Profiler.Clear();
             Thumbnails.CacheFolder = Path.Combine(Path.GetTempPath(), "VertexEditorTests", "Thumbnails");
 
             // Deleted files go to a bin of the tests' own, not the real one.
@@ -65,6 +67,8 @@ namespace Vertex.Editor.Tests
         public virtual void Dispose()
         {
             Scene.Active.Unload();
+            Profiler.Enabled = false;
+            Profiler.Clear();
             InputSystem.Reset();
             Canvas.FixedScale = 0f;
             Layers.Reset();
