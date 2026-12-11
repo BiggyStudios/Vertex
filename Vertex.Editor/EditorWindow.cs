@@ -84,9 +84,10 @@ namespace Vertex.Editor
 
         private void OnLoad()
         {
+            // The icon first: the taskbar shows the window from now on, and starting the renderer takes a while.
+            SetIcon();
             _renderer.Initialise(_window);
             AllowResizing();
-            SetIcon();
             if (OperatingSystem.IsWindows() && _window.Native?.Win32 is { } win32) WindowsFrame.Install(win32.Hwnd);
             _ = new SilkInput(_window);
             Sound.Initialise();
@@ -241,7 +242,7 @@ namespace Vertex.Editor
                 using Stream stream = typeof(EditorWindow).Assembly.GetManifestResourceStream("Vertex.Editor.Icon.png")!;
                 StbImageSharp.ImageResult image = StbImageSharp.ImageResult.FromStream(stream, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
                 var icon = new Silk.NET.Core.RawImage(image.Width, image.Height, image.Data);
-                _window.SetWindowIcon(ref icon);
+                WindowIcon.Set(_window, icon);
             }
             catch (Exception exception)
             {

@@ -80,8 +80,9 @@ namespace Vertex
 
         private void OnLoad()
         {
-            Renderer.Initialise(_window);
+            // The icon first: the taskbar shows the window from now on, and starting the renderer takes a while.
             SetIcon();
+            Renderer.Initialise(_window);
             Screen.Initialise(_window);
             _ = new SilkInput(_window);
             Sound.Initialise();
@@ -125,7 +126,7 @@ namespace Vertex
                 using Stream stream = AssetFiles.OpenRead(path);
                 StbImageSharp.ImageResult image = StbImageSharp.ImageResult.FromStream(stream, StbImageSharp.ColorComponents.RedGreenBlueAlpha);
                 var icon = new Silk.NET.Core.RawImage(image.Width, image.Height, image.Data);
-                _window.SetWindowIcon(ref icon);
+                WindowIcon.Set(_window, icon);
             }
             catch (Exception exception)
             {
