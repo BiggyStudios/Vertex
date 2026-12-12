@@ -4,9 +4,13 @@ Each version of Vertex, newest first: what was added, then what was fixed. The d
 GitHub release's notes are made from this file, so add to the top version as things change (one line each, saying what
 changed for whoever makes games with Vertex).
 
-## Pre-alpha 0.4
+## Pre-alpha 0.5
 
 Not released yet.
+
+## Pre-alpha 0.4
+
+Released 2026-12-12.
 
 ### Added
 
