@@ -74,6 +74,12 @@ namespace Vertex.Rendering
         public MeshVertex[] Vertices { get; }
         public uint[] Indices { get; }
 
+        /// <summary>
+        /// Made by a component that makes it again whenever it's needed (a <see cref="Splines.SplineExtrude"/>'s road), so
+        /// scene files leave it out rather than keeping a copy.
+        /// </summary>
+        public bool Generated { get; init; }
+
         /// <summary>How it bends with a skeleton, if it does (a character from a model file): see <see cref="SkinnedMeshRenderer"/>.</summary>
         public MeshSkin? Skin { get; init; }
 

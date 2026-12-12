@@ -1093,8 +1093,13 @@ namespace Vertex.Editor
             if (InputSystem.GetKeyDown(Key.R)) (Context.Tool, Context.TerrainTools.Tool, Context.TilemapTools.Tool) = (TransformTool.Scale, SceneEditing.TerrainTool.None, SceneEditing.TilemapTool.None);
             if (InputSystem.GetKeyDown(Key.F)) _sceneView.FrameSelection();
             if (InputSystem.GetKeyDown(Key.F2) && selected != null) Context.Rename(selected);
-            if ((InputSystem.GetKeyDown(Key.Delete) || InputSystem.GetKeyDown(Key.Backspace)) && selected != null) Context.DeleteSelected();
-            if (InputSystem.GetKeyDown(Key.Escape)) Context.Selection.Clear();
+            // A picked spline knot goes first: Delete takes it away, Escape puts it down.
+            if ((InputSystem.GetKeyDown(Key.Delete) || InputSystem.GetKeyDown(Key.Backspace)) && selected != null && !Context.SplineTools.DeletePicked(selected, Context.History)) Context.DeleteSelected();
+            if (InputSystem.GetKeyDown(Key.Escape))
+            {
+                if (Context.SplineTools.PickedOn(selected)) Context.SplineTools.Drop();
+                else Context.Selection.Clear();
+            }
         }
 
         /// <summary>Short notes along the bottom ("Undo Move Cube"), which rise in and fade away.</summary>

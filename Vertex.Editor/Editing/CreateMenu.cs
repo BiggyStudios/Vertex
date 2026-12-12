@@ -125,6 +125,27 @@ namespace Vertex.Editor.Editing
                         })) { Icon = Icons.Light2D }
                     ]
                 },
+                new MenuItem("Spline")
+                {
+                    Icon = Icons.Spline,
+                    Children =
+                    [
+                        new MenuItem("Spline", () => Make("Spline", gameObject => AddSpline(gameObject))) { Icon = Icons.Spline },
+                        new MenuItem("Road", () => Make("Road", gameObject =>
+                        {
+                            AddSpline(gameObject);
+                            gameObject.AddComponent<MeshRenderer>();
+                            gameObject.AddComponent<Vertex.Physics.MeshCollider>();
+                            gameObject.AddComponent<Vertex.Splines.SplineExtrude>().Width = 4f;
+                        })) { Icon = Icons.SplineExtrude },
+                        new MenuItem("Pipe", () => Make("Pipe", gameObject =>
+                        {
+                            AddSpline(gameObject);
+                            gameObject.AddComponent<MeshRenderer>();
+                            gameObject.AddComponent<Vertex.Splines.SplineExtrude>().Profile = Vertex.Splines.SplineProfile.Tube;
+                        })) { Icon = Icons.SplineExtrude }
+                    ]
+                },
                 new MenuItem("UI")
 
                 {
@@ -159,6 +180,15 @@ namespace Vertex.Editor.Editing
                 MenuItem.Separator,
                 new MenuItem("Camera", () => Make("Camera", gameObject => gameObject.AddComponent<Camera>())) { Icon = Icons.Camera }
             ];
+        }
+
+        /// <summary>A spline of three knots, a gentle bend along the ground, to drag into shape.</summary>
+        private static void AddSpline(GameObject gameObject)
+        {
+            var spline = gameObject.AddComponent<Vertex.Splines.Spline>();
+            spline.Knots.Add(new Vertex.Splines.SplineKnot(new Vector3(-6f, 0f, 0f)));
+            spline.Knots.Add(new Vertex.Splines.SplineKnot(new Vector3(0f, 0f, 4f)));
+            spline.Knots.Add(new Vertex.Splines.SplineKnot(new Vector3(6f, 0f, 0f)));
         }
 
         /// <summary>Raised when a piece of UI is made, so the view can show the game's screen, where UI is arranged.</summary>

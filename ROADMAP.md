@@ -69,7 +69,7 @@ Tools for building levels, cutscenes, 2D games and menus without writing code fo
   in the editor.
 - [ ] **Camera rigs:** follow and orbit cameras, blends between cameras and camera shake, as Cinemachine does. The spring
   arm is a start.
-- [ ] **Splines:** curves to edit in the scene view, for paths, roads, rails and moving platforms.
+- [x] **Splines:** curves to edit in the scene view, for paths, roads, rails and moving platforms.
 - [ ] **Terrain trees, grass and wind:** painted foliage drawn in bulk, bending in the wind.
 - [x] **2D toolkit:** tilemaps, a sprite atlas, 9-slice sprites, sprite animation, 2D lights, one-way platforms.
 - [ ] **UI extras:** dropdowns, rich text, and sharp text at any size (SDF fonts, as TextMeshPro has). (Scroll views are in.)

@@ -39,6 +39,9 @@ namespace Vertex.Editor.Gui
             [typeof(ReflectionProbe)] = Icons.ReflectionProbe,
             [typeof(Decal)] = Icons.Decal,
             [typeof(Terrain)] = Icons.Terrain,
+            [typeof(Vertex.Splines.Spline)] = Icons.Spline,
+            [typeof(Vertex.Splines.SplineFollower)] = Icons.SplineFollower,
+            [typeof(Vertex.Splines.SplineExtrude)] = Icons.SplineExtrude,
             [typeof(PostEffect)] = Icons.ScreenEffect,
 
             [typeof(Rigidbody)] = Icons.Rigidbody,

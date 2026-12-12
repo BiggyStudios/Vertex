@@ -902,6 +902,7 @@ namespace Vertex.Editor.Panels
                 Vertex.Animation.Animator animator => AnimatorBody(animator, x, y, width),
                 Terrain terrain => TerrainBody(terrain, x, y, width),
                 Tilemap tilemap => TilemapBody(tilemap, x, y, width),
+                Vertex.Splines.Spline spline => SplineBody(spline, x, y, width),
                 Vertex.AI.BehaviorTree tree => GraphValues(tree, tree.Tree, nameof(Vertex.AI.BehaviorTree.Variables), tree.Variables, "Variables", "tree",
                     x, GraphButtons(component, tree.Tree, nameof(Vertex.AI.BehaviorTree.Tree), "Edit Behavior Tree", "New Behavior Tree", "AI",
                         (folder, name) => _context.CreateBehaviorTree(folder, name), "behaviour trees", x, y, width), width),

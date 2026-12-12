@@ -572,10 +572,25 @@ namespace Vertex.Editor.Panels
 
             sculpting |= painting;
 
-            bool handleTookPress = !sculpting && selected != null && _handles.Draw(selected.Transform, _context.Tool, view, _context.History, _context.Snap, mouseFree, others);
+            // A selected spline shows its knots: one clicked is picked, and its handles show instead of the object's.
+            SplineTools splineTools = _context.SplineTools;
+            bool splineTook = false;
+            if (!sculpting && selected?.GetComponent<Vertex.Splines.Spline>() is { Enabled: true } spline && _context.Selection.Count == 1)
+            {
+                splineTook = splineTools.Draw(spline, view, _context.History, mouseFree && !_boxSelecting);
+                if (splineTools.Dragging) Ui.ActiveId = id;
+            }
+            else
+            {
+                splineTools.Drop();
+            }
+
+            bool knotPicked = splineTools.PickedOn(selected);
+
+            bool handleTookPress = !sculpting && !knotPicked && !splineTook && selected != null && _handles.Draw(selected.Transform, _context.Tool, view, _context.History, _context.Snap, mouseFree, others);
 
             // A click (pressed and let go without dragging) selects what's under it.
-            if (mouseFree && Ui.MousePressed() && !handleTookPress && !sculpting)
+            if (mouseFree && Ui.MousePressed() && !handleTookPress && !sculpting && !splineTook)
             {
                 _pickPending = true;
                 _pressedAt = Ui.Mouse;

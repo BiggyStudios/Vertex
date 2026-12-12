@@ -855,6 +855,7 @@ namespace Vertex.Editor
             ReloadWrittenShaders();
             SaveChangedGraphs();
             SaveChangedTerrains();
+            RefreshSplineMeshes();
             if (!InputSystem.GetMouseButton(MouseButton.Left)) SaveOpenPrefab();
             RebuildIfCodeChanged();
             FinishGameBuild();

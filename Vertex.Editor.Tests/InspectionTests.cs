@@ -59,6 +59,8 @@ namespace Vertex.Editor.Tests
         [InlineData("_speed", "Speed")]
         [InlineData("Layer2Mask", "Layer 2 Mask")]
         [InlineData("fieldOfView", "Field Of View")]
+        [InlineData("BoxCollider2D", "Box Collider 2D")]
+        [InlineData("Physics2DSettings", "Physics 2D Settings")]
         public void Names_from_code_read_as_words(string name, string words)
         {
             Assert.Equal(words, ComponentCatalog.SplitWords(name));

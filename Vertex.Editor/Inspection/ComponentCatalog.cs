@@ -92,6 +92,7 @@ namespace Vertex.Editor.Inspection
             "Vertex.Audio" => "Audio",
             "Vertex.Animation" => "Animation",
             "Vertex.AI" => "AI",
+            "Vertex.Splines" => "Splines",
             "Vertex.Networking" => "Networking",
             "Vertex.UI" => "UI",
             _ => "Scripts"
@@ -113,7 +114,9 @@ namespace Vertex.Editor.Inspection
                 }
 
                 bool startsWord = i > 0 && words.Length > 0 && words[^1] != ' ' && (
-                    char.IsUpper(c) && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]) || i + 1 < name.Length && char.IsLower(name[i + 1]) && char.IsUpper(name[i - 1])) ||
+                    // A capital after a number starts a word only if a small letter follows: "Layer 2 Mask", but "Collider 2D".
+                    char.IsUpper(c) && (char.IsLower(name[i - 1]) || char.IsDigit(name[i - 1]) && i + 1 < name.Length && char.IsLower(name[i + 1]) ||
+                        i + 1 < name.Length && char.IsLower(name[i + 1]) && char.IsUpper(name[i - 1])) ||
                     char.IsDigit(c) && !char.IsDigit(name[i - 1]));
                 if (startsWord) words.Append(' ');
                 words.Append(words.Length == 0 ? char.ToUpperInvariant(c) : c);

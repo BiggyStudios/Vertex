@@ -339,6 +339,10 @@ namespace Vertex.Serialization
                     case RenderTexture:
                         return false;
 
+                    // Made again by whatever made it, when it's loaded.
+                    case Mesh { Generated: true }:
+                        return false;
+
                     case Mesh mesh:
                         json.WriteStartObject();
                         json.WriteString("mesh", MeshReference(mesh));

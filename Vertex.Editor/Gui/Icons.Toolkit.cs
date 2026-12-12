@@ -28,12 +28,21 @@ namespace Vertex.Editor.Gui
         public static void TilemapCollider2D(Vector2 centre, float size, Color color)
         {
             float s = size;
-            Span<Vector2> outline =
+            Span<Vector2> corners =
             [
                 centre + new Vector2(-0.38f * s, 0.32f * s), centre + new Vector2(-0.38f * s, -0.32f * s),
-                centre + new Vector2(-0.12f * s, -0.32f * s), centre + new Vector2(-0.12f * s, -0.06f * s),
-                centre + new Vector2(0.38f * s, -0.06f * s), centre + new Vector2(0.38f * s, 0.32f * s)
+                centre + new Vector2(-0.08f * s, -0.32f * s), centre + new Vector2(-0.08f * s, -0.04f * s),
+                centre + new Vector2(0.38f * s, -0.04f * s), centre + new Vector2(0.38f * s, 0.32f * s)
             ];
+
+            // Each side in two, so every side shows a dash and a gap, as the other colliders' do.
+            Span<Vector2> outline = stackalloc Vector2[corners.Length * 2];
+            for (int i = 0; i < corners.Length; i++)
+            {
+                outline[i * 2] = corners[i];
+                outline[i * 2 + 1] = (corners[i] + corners[(i + 1) % corners.Length]) * 0.5f;
+            }
+
             Dashed(outline, color, 1.3f, closed: true);
         }
 
