@@ -138,6 +138,7 @@ namespace Vertex.Rendering.Shaders
                 vec4 probeCentre[16];   // where its picture was taken; w: how bright, negative if it isn't box projected
                 mat4 skyMatrix;         // into the view from above for sky occlusion (see skyOpen)
                 vec4 skyOcclusion;      // x: how strongly it shades (0 for none), y: how far apart its lookups are, z: its layer of shadowMap
+                vec4 screenReflections; // x: how strongly smooth things reflect what's on screen (0 for none), y: how far along it's looked for, z: which frame (for each to look a little differently), w: lastFrame's smallest copy
             } frame;
 
             // The point and spot lights reaching into the view (see Renderer.KeepLightsInView), as many as lightCounts.y.
@@ -193,6 +194,10 @@ namespace Vertex.Rendering.Shaders
             };
             layout (set = 0, binding = 10, std430) readonly buffer DecalList { uvec4 decalCount; DecalData decals[]; };
             TEXTURE(0, 11) sampler2DArray decalAtlas;
+
+            // Last frame's picture of this view for screen-space reflections (see screenReflection): its light in rgb, each
+            // smaller copy more blurred, and how far away each pixel was in a.
+            TEXTURE(0, 13) sampler2D lastFrame;
 
             const int CLUSTER_TILES_X = 16;
             const int CLUSTER_TILES_Y = 9;
@@ -1194,6 +1199,59 @@ namespace Vertex.Rendering.Shaders
             vec3 diffuseLight;
             vec3 specularLight;
 
+            // ---- Screen-space reflections ------------------------------------------------------------------------
+            // What's reflected along R from this point, found in last frame's picture (see Lighting.ScreenSpaceReflections):
+            // the reflection is followed in steps, each further than the last, until it passes just behind what was drawn
+            // there, then narrowed down between the last two steps. rgb is what's seen there, a how much to take it over
+            // the sky's or the probes' reflection: none where nothing's found, fading out towards the picture's edges, the
+            // end of the search, rough surfaces and reflections coming back towards the camera, which see the backs of
+            // things last frame's picture doesn't have.
+            vec4 screenReflection(vec3 position, vec3 normal, vec3 R, float roughness)
+            {
+                vec3 toCamera = frame.cameraPosition.xyz - position;
+                float distance = length(toCamera);
+                float strength = frame.screenReflections.x * (1.0 - smoothstep(0.35, 0.7, roughness))
+                    * (1.0 - smoothstep(0.1, 0.6, dot(R, toCamera / max(distance, 1e-4))));
+                if (strength <= 0.0) return vec4(0.0);
+
+                const int STEPS = 20;
+                float reach = frame.screenReflections.y;
+                vec3 start = position + normal * (0.02 + distance * 0.002);
+                vec2 pixel = gl_FragCoord.xy + frame.screenReflections.z * vec2(5.588238, 3.1415);
+                float jitter = fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+                float last = 0.0;
+                for (int i = 0; i < STEPS; i++)
+                {
+                    float f = (float(i) + jitter) / float(STEPS);
+                    float t = reach * f * f + 0.02;
+                    vec4 clip = frame.previousViewProjection * vec4(start + R * t, 1.0);
+                    if (clip.w <= 0.01) break;
+                    vec2 uv = NDC_TO_UV(clip.xy / clip.w);
+                    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+
+                    float behind = clip.w - textureLod(lastFrame, uv, 0.0).a;
+                    if (behind > 0.0 && behind < max((t - last) * 2.0, 0.1 + clip.w * 0.01))
+                    {
+                        float low = last, high = t;
+                        for (int k = 0; k < 5; k++)
+                        {
+                            float middle = 0.5 * (low + high);
+                            vec4 c = frame.previousViewProjection * vec4(start + R * middle, 1.0);
+                            if (c.w - textureLod(lastFrame, NDC_TO_UV(c.xy / c.w), 0.0).a > 0.0) high = middle; else low = middle;
+                        }
+
+                        vec4 hit = frame.previousViewProjection * vec4(start + R * high, 1.0);
+                        uv = NDC_TO_UV(hit.xy / hit.w);
+                        vec2 edges = smoothstep(0.0, 0.08, uv) * smoothstep(0.0, 0.08, 1.0 - uv);
+                        float fade = edges.x * edges.y * (1.0 - smoothstep(0.7, 1.0, high / reach));
+                        float blur = min(roughness * 10.0, frame.screenReflections.w);
+                        return vec4(textureLod(lastFrame, uv, blur).rgb, strength * fade);
+                    }
+                    last = t;
+                }
+                return vec4(0.0);
+            }
+
             // ---- Shadows ----------------------------------------------------------------------------------------
             // A 5x5 tent filter from 9 lookups, each already blending 4 texels' tests in hardware (Castaño's), so
             // edges are soft and smooth without noise.
@@ -1427,6 +1485,13 @@ namespace Vertex.Rendering.Shaders
                 {
                     vec4 probes = probeReflection(vWorldPosition, R, roughness);
                     reflected = probes.rgb + reflected * (1.0 - probes.a);
+                }
+
+                // What's on screen along the reflection, where it's found, in place of the sky's or the probes'.
+                if (frame.screenReflections.x > 0.0)
+                {
+                    vec4 seen = screenReflection(vWorldPosition, worldNormal, R, roughness);
+                    reflected = mix(reflected, seen.rgb, seen.a);
                 }
 
                 reflected *= clamp(1.0 + dot(R, worldNormal), 0.0, 1.0);
@@ -2024,6 +2089,11 @@ namespace Vertex.Rendering.Shaders
             VARYING(0) in vec2 vUV;
             layout (location = 0) out vec4 FragColor;
 
+            """ + ViewDepthCode;
+
+        // Distances and places from the depth image, for passes whose block (post) has the camera's projection and
+        // whether it's orthographic.
+        private const string ViewDepthCode = """
             // How far in front of the camera the scene is here. With perspective, depth d is (M33 z + M43) / -z, so
             // z = -M43 / (d + M33); orthographic, d is M33 z + M43, so z = (d - M43) / M33.
             float viewDepth(vec2 uv)
@@ -2053,18 +2123,7 @@ namespace Vertex.Rendering.Shaders
         // Halves an image, averaging 13 nearby samples (Jimenez's filter from Call of Duty: Advanced Warfare), which blurs
         // it smoothly without flickering as things move. The first step starts the bloom: what glows (the glow image, in
         // bloomImage) and whatever in the scene is brighter than the threshold.
-        public const string BloomDownsampleFragment = Post + """
-            vec3 tap(sampler2D image, float x, float y) { return texture(image, vUV + vec2(x, y) * post.texelSize).rgb; }
-
-            vec3 halve(sampler2D image)
-            {
-                vec3 a = tap(image, -2.0, 2.0), b = tap(image, 0.0, 2.0), c = tap(image, 2.0, 2.0);
-                vec3 d = tap(image, -2.0, 0.0), e = tap(image, 0.0, 0.0), f = tap(image, 2.0, 0.0);
-                vec3 g = tap(image, -2.0, -2.0), h = tap(image, 0.0, -2.0), i = tap(image, 2.0, -2.0);
-                vec3 j = tap(image, -1.0, 1.0), k = tap(image, 1.0, 1.0), l = tap(image, -1.0, -1.0), m = tap(image, 1.0, -1.0);
-                return max(e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125, vec3(0.0));
-            }
-
+        public const string BloomDownsampleFragment = Post + HalveCode + """
             void main()
             {
                 vec3 color = halve(source);
@@ -2083,6 +2142,29 @@ namespace Vertex.Rendering.Shaders
                 }
 
                 FragColor = vec4(color, 1.0);
+            }
+            """;
+
+        private const string HalveCode = """
+            vec3 tap(sampler2D image, float x, float y) { return texture(image, vUV + vec2(x, y) * post.texelSize).rgb; }
+
+            vec3 halve(sampler2D image)
+            {
+                vec3 a = tap(image, -2.0, 2.0), b = tap(image, 0.0, 2.0), c = tap(image, 2.0, 2.0);
+                vec3 d = tap(image, -2.0, 0.0), e = tap(image, 0.0, 0.0), f = tap(image, 2.0, 0.0);
+                vec3 g = tap(image, -2.0, -2.0), h = tap(image, 0.0, -2.0), i = tap(image, 2.0, -2.0);
+                vec3 j = tap(image, -1.0, 1.0), k = tap(image, 1.0, 1.0), l = tap(image, -1.0, -1.0), m = tap(image, 1.0, -1.0);
+                return max(e * 0.125 + (a + c + g + i) * 0.03125 + (b + d + f + h) * 0.0625 + (j + k + l + m) * 0.125, vec3(0.0));
+            }
+
+            """;
+
+        // Halves last frame's picture for screen-space reflections, each size smoothly blurred as bloom's are (see
+        // BloomDownsampleFragment): a plain average of each four pixels breaks thin lines into dots.
+        public const string HalveFragment = Post + HalveCode + """
+            void main()
+            {
+                FragColor = vec4(halve(source), 1.0);
             }
             """;
 
@@ -2422,6 +2504,254 @@ namespace Vertex.Rendering.Shaders
             void main()
             {
                 FragColor = vec4(texture(source, vUV).rgb, 1.0);
+            }
+            """;
+
+        // Keeps the scene's light (before the finishing) and how far away each pixel is, for next frame's screen-space
+        // reflections to find what's reflected in (see screenReflection). Its smaller copies are made after.
+        public const string KeepFrameFragment = Post + """
+            void main()
+            {
+                FragColor = vec4(textureLod(source, vUV, 0.0).rgb, viewDepth(vUV));
+            }
+            """;
+
+        // ---- Passes that look back at earlier frames, or at depth, after the composite ---------------------------------
+
+        // What they read, and their settings. Matches TemporalUniforms.
+        public const string TemporalPost = """
+            TEXTURE(0, 0) sampler2D source;
+            TEXTURE(0, 1) sampler2D history;
+            TEXTURE(0, 2) sampler2D depthImage;
+
+            layout (push_constant) uniform TemporalBlock
+            {
+                mat4 reproject;        // from where a point is on screen this frame (x and y -1 to 1, depth) to last frame
+                vec4 projection;       // the camera's: M11, M22, M33, M43
+                vec2 texelSize;        // one pixel of the view
+                float orthographic;    // 1 for an orthographic camera, whose depth is linear
+                float hasHistory;      // 1 if last frame is known
+                vec4 settings;         // each pass's own
+                vec4 more;
+            } post;
+
+            VARYING(0) in vec2 vUV;
+            layout (location = 0) out vec4 FragColor;
+
+            float storedDepth(vec2 uv) { return NDC_DEPTH(textureLod(depthImage, uv, 0.0).r); }
+
+            // Where what's at uv, this far in, was on the screen last frame, from how the camera moved.
+            vec2 lastPlace(vec2 uv, float depth)
+            {
+                vec4 before = post.reproject * vec4(UV_TO_NDC(uv), depth, 1.0);
+                // Behind where the camera was (or nowhere at all): taken as not moved.
+                if (!(before.w > 1e-6)) return uv;
+                return NDC_TO_UV(before.xy / before.w);
+            }
+
+            // A number from 0 to 1 that looks random from pixel to pixel (Jimenez's interleaved gradient noise).
+            float pixelNoise(vec2 pixel) { return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715)))); }
+
+            """ + ViewDepthCode;
+
+        // Temporal anti-aliasing: the view moves a fraction of a pixel each frame (see ViewHistory), and each pixel blends
+        // this frame's picture with what it was over the frames before, found where it was last frame. Last frame's is
+        // first kept within the colours round the pixel now, so what's moved or changed doesn't leave a trail.
+        public const string TemporalResolveFragment = TemporalPost + """
+            vec3 toYCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
+            vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+
+            // The frames before at uv, read between pixels with a sharp curve (Catmull-Rom, in five lookups), as a smooth
+            // blend would soften it a little more every frame.
+            vec3 historyAt(vec2 uv)
+            {
+                vec2 size = 1.0 / post.texelSize;
+                vec2 position = uv * size;
+                vec2 centre = floor(position - 0.5) + 0.5;
+                vec2 f = position - centre;
+                vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+                vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+                vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+                vec2 w3 = f * f * (-0.5 + 0.5 * f);
+                vec2 w12 = w1 + w2;
+                vec2 t0 = (centre - 1.0) * post.texelSize;
+                vec2 t3 = (centre + 2.0) * post.texelSize;
+                vec2 t12 = (centre + w2 / w12) * post.texelSize;
+                vec3 sum = textureLod(history, vec2(t12.x, t0.y), 0.0).rgb * (w12.x * w0.y)
+                    + textureLod(history, vec2(t0.x, t12.y), 0.0).rgb * (w0.x * w12.y)
+                    + textureLod(history, t12, 0.0).rgb * (w12.x * w12.y)
+                    + textureLod(history, vec2(t3.x, t12.y), 0.0).rgb * (w3.x * w12.y)
+                    + textureLod(history, vec2(t12.x, t3.y), 0.0).rgb * (w12.x * w3.y);
+                float weight = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+                return max(sum / weight, vec3(0.0));
+            }
+
+            void main()
+            {
+                vec3 current = textureLod(source, vUV, 0.0).rgb;
+
+                // The colours round the pixel (their range, and their average and spread), and the nearest thing drawn
+                // round it, whose movement it takes: so the edges of things in front move with them.
+                vec3 low = vec3(1e9), high = vec3(-1e9), sum = vec3(0.0), squares = vec3(0.0);
+                float nearest = 2.0;
+                vec2 nearestUV = vUV;
+                for (int y = -1; y <= 1; y++)
+                {
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        vec2 uv = vUV + vec2(x, y) * post.texelSize;
+                        vec3 c = toYCoCg(textureLod(source, uv, 0.0).rgb);
+                        low = min(low, c);
+                        high = max(high, c);
+                        sum += c;
+                        squares += c * c;
+                        float depth = storedDepth(uv);
+                        if (depth < nearest)
+                        {
+                            nearest = depth;
+                            nearestUV = uv;
+                        }
+                    }
+                }
+
+                vec2 moved = nearestUV - lastPlace(nearestUV, nearest);
+                vec2 before = vUV - moved;
+                if (post.hasHistory < 0.5 || before.x < 0.0 || before.y < 0.0 || before.x > 1.0 || before.y > 1.0)
+                {
+                    FragColor = vec4(current, 1.0);
+                    return;
+                }
+
+                // Last frame's colour, pulled into the box of colours round the pixel now (towards its middle).
+                vec3 mean = sum / 9.0;
+                vec3 spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
+                vec3 boxLow = max(low, mean - spread * 1.25);
+                vec3 boxHigh = min(high, mean + spread * 1.25);
+                vec3 middle = 0.5 * (boxHigh + boxLow);
+                vec3 extent = 0.5 * (boxHigh - boxLow) + 1e-4;
+                vec3 old = toYCoCg(historyAt(before));
+                // A pixel gone wrong (not a number) would stay wrong for good: start again from this frame.
+                if (any(isnan(old)) || any(isinf(old))) old = toYCoCg(current);
+                vec3 fromMiddle = old - middle;
+                vec3 units = abs(fromMiddle / extent);
+                float furthest = max(units.x, max(units.y, units.z));
+                if (furthest > 1.0) old = middle + fromMiddle / furthest;
+
+                // More of this frame as the view moves, so movement doesn't smear; brighter pixels count for less, so a
+                // single bright one doesn't flicker (Karis).
+                float pixelsMoved = length(moved / post.texelSize);
+                float blend = mix(post.settings.x, post.settings.y, clamp(pixelsMoved / 6.0, 0.0, 1.0));
+                vec3 now = toYCoCg(current);
+                float nowWeight = blend / (1.0 + now.x);
+                float oldWeight = (1.0 - blend) / (1.0 + old.x);
+                vec3 result = (now * nowWeight + old * oldWeight) / (nowWeight + oldWeight);
+                FragColor = vec4(max(fromYCoCg(result), vec3(0.0)), 1.0);
+            }
+            """;
+
+        // Temporal anti-aliasing's picture shown: sharpened a little to make up for the softness of blending frames, but
+        // never past the colours round each pixel, so edges get no halo.
+        public const string TemporalSharpenFragment = TemporalPost + """
+            void main()
+            {
+                vec3 centre = textureLod(source, vUV, 0.0).rgb;
+                vec3 left = textureLod(source, vUV - vec2(post.texelSize.x, 0.0), 0.0).rgb;
+                vec3 right = textureLod(source, vUV + vec2(post.texelSize.x, 0.0), 0.0).rgb;
+                vec3 up = textureLod(source, vUV - vec2(0.0, post.texelSize.y), 0.0).rgb;
+                vec3 down = textureLod(source, vUV + vec2(0.0, post.texelSize.y), 0.0).rgb;
+                vec3 low = min(centre, min(min(left, right), min(up, down)));
+                vec3 high = max(centre, max(max(left, right), max(up, down)));
+                vec3 sharp = centre + (centre * 4.0 - left - right - up - down) * post.settings.x;
+                vec3 color = clamp(sharp, low, high);
+                FragColor = vec4(color, dot(color, vec3(0.299, 0.587, 0.114)));
+            }
+            """;
+
+        // Motion blur: each pixel is smeared along the way it moved across the screen in the time the shutter is open,
+        // worked out from how the camera moved (see Lighting.MotionBlur). Things held close to the camera, which move with
+        // it, are left sharp and kept out of what's smeared round them.
+        public const string MotionBlurFragment = TemporalPost + """
+            const int SAMPLES = 12;
+
+            void main()
+            {
+                vec4 centre = textureLod(source, vUV, 0.0);
+                float near = post.settings.y;
+                if (post.hasHistory < 0.5 || post.settings.x <= 0.0 || (near > 0.0 && viewDepth(vUV) < near))
+                {
+                    FragColor = vec4(centre.rgb, 1.0);
+                    return;
+                }
+
+                vec2 moved = vUV - lastPlace(vUV, storedDepth(vUV));
+                // A jump across a good part of the screen is a cut to somewhere else, not movement.
+                if (length(moved) > 0.25)
+                {
+                    FragColor = vec4(centre.rgb, 1.0);
+                    return;
+                }
+
+                vec2 pixels = moved * post.settings.x / post.texelSize;
+                float size = length(pixels);
+                if (size < 0.5)
+                {
+                    FragColor = vec4(centre.rgb, 1.0);
+                    return;
+                }
+
+                if (size > post.settings.z) pixels *= post.settings.z / size;
+                vec2 along = pixels * post.texelSize;
+                float offset = pixelNoise(gl_FragCoord.xy + post.settings.w * 5.588238) - 0.5;
+                vec3 sum = centre.rgb;
+                float weights = 1.0;
+                for (int i = 0; i < SAMPLES; i++)
+                {
+                    vec2 uv = vUV + along * ((float(i) + 0.5 + offset) / float(SAMPLES) - 0.5);
+                    if (near > 0.0 && viewDepth(uv) < near) continue;
+                    sum += textureLod(source, uv, 0.0).rgb;
+                    weights += 1.0;
+                }
+                FragColor = vec4(sum / weights, 1.0);
+            }
+            """;
+
+        // Depth of field: each pixel is a blend of those in a disc round it as wide as it's blurred (see TemporalUniforms.
+        // BlurAt), spiralled out by the golden angle. Pixels less blurred than the disc reaches, things in focus in front
+        // of a blurred background, are left out, so they don't bleed into it.
+        public const string DepthOfFieldFragment = TemporalPost + """
+            const int SAMPLES = 40;
+            const float GOLDEN_ANGLE = 2.39996323;
+
+            float blurAt(float distance)
+            {
+                float far = post.settings.y;
+                return min(far * abs(distance - post.settings.x) / max(distance, 1e-3), far * 2.0);
+            }
+
+            void main()
+            {
+                vec4 centre = textureLod(source, vUV, 0.0);
+                float radius = blurAt(viewDepth(vUV)) * 0.5;
+                if (radius < 0.5)
+                {
+                    FragColor = vec4(centre.rgb, 1.0);
+                    return;
+                }
+
+                float turn = pixelNoise(gl_FragCoord.xy + post.settings.z * 5.588238) * 6.2831853;
+                vec3 sum = centre.rgb;
+                float weights = 1.0;
+                for (int i = 0; i < SAMPLES; i++)
+                {
+                    float away = radius * sqrt((float(i) + 0.5) / float(SAMPLES));
+                    float angle = float(i) * GOLDEN_ANGLE + turn;
+                    vec2 uv = vUV + vec2(cos(angle), sin(angle)) * away * post.texelSize;
+                    float reach = blurAt(viewDepth(uv)) * 0.5;
+                    float weight = smoothstep(away - 1.0, away + 1.0, reach);
+                    sum += textureLod(source, uv, 0.0).rgb * weight;
+                    weights += weight;
+                }
+                FragColor = vec4(sum / weights, 1.0);
             }
             """;
 

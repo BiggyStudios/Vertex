@@ -135,6 +135,15 @@ namespace Vertex.Rendering.Vulkan
         // The sun's shafts this view, for the composite to add (see SunShafts); null before they're drawn and when there are none.
         private VkImageResource? _shaftsImage;
         private Pipeline _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture;
+
+        // The passes after the composite that look at depth or back at earlier frames (see TemporalUniforms): each that can
+        // be the last in two kinds, as the composite is, drawing into the screen's format and a render texture's.
+        private PipelineLayout _temporalLayout;
+        private Pipeline _temporalResolve, _keepFrame, _halveFrame;
+        private Pipeline _sharpenToScreen, _sharpenToTexture, _motionBlurToScreen, _motionBlurToTexture, _depthOfFieldToScreen, _depthOfFieldToTexture;
+
+        // Last frame's picture of the view being drawn, for screen-space reflections (see KeepFrame); null for none.
+        private VkImageResource? _lastFrameImage;
         private readonly List<ShaderModule> _shaders = new();
 
         // Games' post effects (see PostEffect), built the first time they're used for each kind of image they draw into,
@@ -391,7 +400,9 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.StorageBuffer, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
-                (DescriptorType.StorageBuffer, fragment));
+                (DescriptorType.StorageBuffer, fragment),
+                // Last frame's picture, for screen-space reflections.
+                (DescriptorType.CombinedImageSampler, fragment));
             _materialSetLayout = VkDescriptors.CreateLayout(_context,
                 // Read by surface shaders' vertex functions too (see Shader.MovesVertices).
                 (DescriptorType.UniformBuffer, vertexAndFragment),
@@ -425,6 +436,7 @@ namespace Vertex.Rendering.Vulkan
             _postLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout], (uint)sizeof(PostUniforms), fragment);
             _fogLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _textureSetLayout], (uint)sizeof(Vector4), fragment);
             _effectLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout, _effectSetLayout], (uint)sizeof(PostUniforms), fragment);
+            _temporalLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout], (uint)sizeof(TemporalUniforms), fragment);
         }
 
         /// <summary>One of the shared shaders, built for Vulkan.</summary>
@@ -469,6 +481,12 @@ namespace Vertex.Rendering.Vulkan
             ShaderModule composite = Shader("composite.frag", fragment, ShaderLibrary.CompositeFragment);
             ShaderModule sunShafts = Shader("sunshafts.frag", fragment, ShaderLibrary.SunShaftsFragment);
             ShaderModule antiAlias = Shader("antialias.frag", fragment, ShaderLibrary.AntiAliasFragment);
+            ShaderModule keepFrame = Shader("keepframe.frag", fragment, ShaderLibrary.KeepFrameFragment);
+            ShaderModule halveFrame = Shader("halve.frag", fragment, ShaderLibrary.HalveFragment);
+            ShaderModule temporalResolve = Shader("temporalresolve.frag", fragment, ShaderLibrary.TemporalResolveFragment);
+            ShaderModule temporalSharpen = Shader("temporalsharpen.frag", fragment, ShaderLibrary.TemporalSharpenFragment);
+            ShaderModule motionBlur = Shader("motionblur.frag", fragment, ShaderLibrary.MotionBlurFragment);
+            ShaderModule depthOfField = Shader("depthoffield.frag", fragment, ShaderLibrary.DepthOfFieldFragment);
 
             Format[] sceneFormats = [VkViewTargets.HdrFormat, _context.LightFormat, _context.LightFormat];
             (uint, Format, uint)[] meshAttributes =
@@ -684,6 +702,25 @@ namespace Vertex.Rendering.Vulkan
             _compositeToTexture = Post(composite, VkViewTargets.OutputFormat);
             _antiAliasToScreen = Post(antiAlias, _swapchain.Format);
             _antiAliasToTexture = Post(antiAlias, VkViewTargets.OutputFormat);
+            _keepFrame = Post(keepFrame, VkViewTargets.HdrFormat);
+            _halveFrame = Post(halveFrame, VkViewTargets.HdrFormat);
+
+            Pipeline Temporal(ShaderModule fragmentShader, Format format) =>
+                VkPipelines.CreateGraphics(_context, new VkPipelineDescription
+                {
+                    Layout = _temporalLayout,
+                    Vertex = fullscreen,
+                    Fragment = fragmentShader,
+                    ColorFormats = [format]
+                });
+
+            _temporalResolve = Temporal(temporalResolve, VkViewTargets.HdrFormat);
+            _sharpenToScreen = Temporal(temporalSharpen, _swapchain.Format);
+            _sharpenToTexture = Temporal(temporalSharpen, VkViewTargets.OutputFormat);
+            _motionBlurToScreen = Temporal(motionBlur, _swapchain.Format);
+            _motionBlurToTexture = Temporal(motionBlur, VkViewTargets.OutputFormat);
+            _depthOfFieldToScreen = Temporal(depthOfField, _swapchain.Format);
+            _depthOfFieldToTexture = Temporal(depthOfField, VkViewTargets.OutputFormat);
         }
 
         public void Resize(int width, int height)
@@ -873,6 +910,16 @@ namespace Vertex.Rendering.Vulkan
 
                 FrameUniforms uniforms = FrameUniforms.Create(frame, frame.HasShadows ? frame.Cascades : null);
                 views.Ensure(frame.Width, frame.Height, _frame.DeleteLater);
+
+                // Temporal anti-aliasing moves the whole view a fraction of a pixel each frame; it, motion blur and
+                // screen-space reflections look back at where the camera was last frame.
+                EnvironmentData environment = frame.Environment;
+                bool temporal = environment.AntiAliasing && environment.AntiAliasingMethod == AntiAliasingMethod.Temporal && !frame.Transparent;
+                bool reflections = environment.ScreenSpaceReflections > 0f && frame.ProjectionMatrix.M44 < 0.5f && !frame.Transparent;
+                views.History.Prepare(frame, _frameNumber, jitter: temporal);
+                views.History.Apply(ref uniforms, frame);
+                _lastFrameImage = null;
+
                 _clusters = _frame.Uploads.Write(frame.Clusters.Words);
                 _clustersSize = (ulong)(frame.Clusters.Words.Length * sizeof(uint));
                 _decals = WriteDecals(frame);
@@ -903,12 +950,18 @@ namespace Vertex.Rendering.Vulkan
                     views.Fog.Forget();
                 }
 
+                if (reflections) PrepareReflections(commands, views, ref uniforms, environment);
                 DescriptorSet frameSet = WriteFrameData(in uniforms, fogImage);
                 Mark(commands, "Scene");
                 DrawScene(commands, frame, views, frameSet, in uniforms);
 
-                EnvironmentData environment = frame.Environment;
                 PostUniforms post = PostUniforms.ForView(frame);
+                if (reflections)
+                {
+                    Mark(commands, "Screen-space reflections");
+                    KeepFrame(commands, views, post);
+                }
+
                 bool occlusion = environment.AmbientOcclusion > 0f;
                 if (occlusion)
                 {
@@ -931,54 +984,82 @@ namespace Vertex.Rendering.Vulkan
                 VkImageResource bloomImage = bloom ? views.BloomLevels[0] : _white.Image;
                 VkImageResource occlusionImage = occlusion ? views.Occlusion! : _white.Image;
 
-                // A game's post effects (see PostEffect), those that build, go after everything else: the finished
-                // picture goes into an image of their own for the first to read.
+                // After the composite, each reading what the one before drew: anti-aliasing, motion blur, depth of field,
+                // then a game's own post effects (see PostEffect), those that build. The last draws into the output.
                 _effects.Clear();
                 foreach (PostEffectData effect in frame.PostEffects)
                 {
                     if (EffectPipeline(effect.Shader, VkViewTargets.OutputFormat) is { } pipeline) _effects.Add((effect, pipeline));
                 }
 
-                bool effects = _effects.Count > 0;
-                if (effects) views.EnsureEffects();
+                bool fast = environment.AntiAliasing && !temporal;
+                bool motionBlur = environment.MotionBlur > 0f && views.History.HasHistory;
+                bool depthOfField = environment.DepthOfField;
+                int after = (fast || temporal ? 1 : 0) + (motionBlur ? 1 : 0) + (depthOfField ? 1 : 0) + _effects.Count;
 
-                if (environment.AntiAliasing)
+                Mark(commands, "Composite");
+                if (after == 0)
                 {
-                    // Finished into an image of its own first, which the anti-aliasing reads to smooth into the output.
-                    Mark(commands, "Composite");
-                    RunPost(commands, _compositeToTexture, views.Finished!, post, views.Color!, bloomImage, views.Depth, occlusionImage, views.Ambient);
-
-                    post.TexelSize = new Vector2(1f / views.Finished!.Width, 1f / views.Finished.Height);
-                    Mark(commands, "Anti-aliasing");
-                    if (effects)
-                    {
-                        RunPost(commands, _antiAliasToTexture, views.Effects[0]!, post, views.Finished);
-                    }
-                    else
-                    {
-                        BeginOutput(commands, output, outputAfter, null);
-                        PostDraw(commands, toScreen ? _antiAliasToScreen : _antiAliasToTexture, outputWidth, outputHeight, post, views.Finished);
-                    }
+                    BeginOutput(commands, output, outputAfter, null);
+                    PostDraw(commands, toScreen ? _compositeToScreen : _compositeToTexture, outputWidth, outputHeight, post,
+                        views.Color!, bloomImage, views.Depth, occlusionImage, views.Ambient);
                 }
                 else
                 {
-                    Mark(commands, "Composite");
-                    if (effects)
-                    {
-                        RunPost(commands, _compositeToTexture, views.Effects[0]!, post, views.Color!, bloomImage, views.Depth, occlusionImage, views.Ambient);
-                    }
-                    else
-                    {
-                        BeginOutput(commands, output, outputAfter, null);
-                        PostDraw(commands, toScreen ? _compositeToScreen : _compositeToTexture, outputWidth, outputHeight, post,
-                            views.Color!, bloomImage, views.Depth, occlusionImage, views.Ambient);
-                    }
-                }
+                    // Finished into an image of its own first, for the next to read.
+                    RunPost(commands, _compositeToTexture, views.Finished!, post, views.Color!, bloomImage, views.Depth, occlusionImage, views.Ambient);
+                    if (after > 1) views.EnsureEffects();
 
-                if (effects)
-                {
-                    Format outputFormat = toScreen ? _swapchain.Format : VkViewTargets.OutputFormat;
-                    RunEffects(commands, views, post, output, outputAfter, outputFormat, outputWidth, outputHeight);
+                    var chain = new PostChain
+                    {
+                        Views = views,
+                        Source = views.Finished!,
+                        Left = after,
+                        Output = output,
+                        OutputAfter = outputAfter,
+                        ToScreen = toScreen,
+                        OutputWidth = outputWidth,
+                        OutputHeight = outputHeight
+                    };
+
+                    TemporalUniforms looking = TemporalUniforms.ForView(frame, views.History, hasHistory: true);
+                    if (fast)
+                    {
+                        Mark(commands, "Anti-aliasing");
+                        post.TexelSize = new Vector2(1f / views.Finished!.Width, 1f / views.Finished.Height);
+                        ChainPass(commands, ref chain, _antiAliasToTexture, _antiAliasToScreen, in post);
+                    }
+
+                    if (temporal)
+                    {
+                        Mark(commands, "Temporal anti-aliasing");
+                        chain.Source = TemporalResolve(commands, views, looking);
+                        TemporalUniforms sharpen = looking;
+                        sharpen.Settings = new Vector4(TemporalUniforms.Sharpening, 0f, 0f, 0f);
+                        ChainPass(commands, ref chain, _sharpenToTexture, _sharpenToScreen, in sharpen);
+                    }
+
+                    if (motionBlur)
+                    {
+                        Mark(commands, "Motion blur");
+                        TemporalUniforms blur = looking;
+                        blur.Settings = TemporalUniforms.MotionBlurSettings(environment, views.History.FrameSeconds, frame.Height, views.History.Frame);
+                        ChainPass(commands, ref chain, _motionBlurToTexture, _motionBlurToScreen, in blur);
+                    }
+
+                    if (depthOfField)
+                    {
+                        Mark(commands, "Depth of field");
+                        TemporalUniforms focus = looking;
+                        focus.Settings = TemporalUniforms.DepthOfFieldSettings(environment, frame.Height, views.History.Frame);
+                        ChainPass(commands, ref chain, _depthOfFieldToTexture, _depthOfFieldToScreen, in focus);
+                    }
+
+                    if (_effects.Count > 0)
+                    {
+                        Format outputFormat = toScreen ? _swapchain.Format : VkViewTargets.OutputFormat;
+                        RunEffects(commands, ref chain, post, outputFormat);
+                    }
                 }
             }
             else
@@ -1046,6 +1127,7 @@ namespace Vertex.Rendering.Vulkan
             _shadowMask = frame.ShadowMask != null ? TextureImage(frame.ShadowMask) : _white.Image;
             _skyImage = frame.Environment.Sky == SkyStyle.Texture && frame.Environment.SkyTexture is { } skyPicture && _skies.TryGetValue(skyPicture, out VkTexture? sky) ? sky.Image : _white.Image;
 
+            _lastFrameImage = null;
             Mark(commands, "Reflection probe");
             DrawScene(commands, frame, _probeViews, WriteFrameData(in uniforms, _noFog), in uniforms);
 
@@ -1669,6 +1751,7 @@ namespace Vertex.Rendering.Vulkan
             VkDescriptors.WriteBuffer(_context, set, 10, DescriptorType.StorageBuffer, _decals.Buffer, _decals.Offset, _decals.Size);
             VkDescriptors.WriteImage(_context, set, 11, (_decalAtlas.Image ?? _noDecals).View, _decalSampler);
             VkDescriptors.WriteBuffer(_context, set, 12, DescriptorType.StorageBuffer, _pointLights.Buffer, _pointLights.Offset, (ulong)sizeof(PointLightConstants));
+            VkDescriptors.WriteImage(_context, set, 13, (_lastFrameImage ?? _white.Image).View, _probeSampler);
             return set;
         }
 
@@ -2213,11 +2296,159 @@ namespace Vertex.Rendering.Vulkan
         /// The game's post effects, each reading what the one before made (the first, the finished picture in the view's
         /// first effect image) and drawing into the other effect image, the last into the output.
         /// </summary>
-        private void RunEffects(CommandBuffer commands, VkViewTargets views, PostUniforms post, VkImageResource output, Stage outputAfter,
-            Format outputFormat, int outputWidth, int outputHeight)
+        /// <summary>
+        /// Where the passes after the composite are up to (see Render): what the last one drew, how many are still to come,
+        /// and the output the last of them draws into.
+        /// </summary>
+        private struct PostChain
         {
-            VkImageResource source = views.Effects[0]!;
-            post.TexelSize = new Vector2(1f / source.Width, 1f / source.Height);
+            public VkViewTargets Views;
+            public VkImageResource Source;
+            public int Left;
+            public VkImageResource Output;
+            public Stage OutputAfter;
+            public bool ToScreen;
+            public int OutputWidth, OutputHeight;
+
+            /// <summary>What the next pass draws into if it isn't the last: whichever of the view's two images isn't being read.</summary>
+            public readonly VkImageResource Next => Source == Views.Effects[0] ? Views.Effects[1]! : Views.Effects[0]!;
+        }
+
+        /// <summary>A post pass after the composite, reading what the one before drew, into the next image or, last, the output.</summary>
+        private void ChainPass(CommandBuffer commands, ref PostChain chain, Pipeline toTexture, Pipeline toScreen, in PostUniforms post)
+        {
+            if (--chain.Left == 0)
+            {
+                BeginOutput(commands, chain.Output, chain.OutputAfter, null);
+                PostDraw(commands, chain.ToScreen ? toScreen : toTexture, chain.OutputWidth, chain.OutputHeight, post, chain.Source);
+                chain.Source = chain.Output;
+                return;
+            }
+
+            VkImageResource target = chain.Next;
+            RunPost(commands, toTexture, target, post, chain.Source);
+            chain.Source = target;
+        }
+
+        /// <summary>The same for the passes that look at depth or back at last frame (see <see cref="TemporalUniforms"/>).</summary>
+        private void ChainPass(CommandBuffer commands, ref PostChain chain, Pipeline toTexture, Pipeline toScreen, in TemporalUniforms settings)
+        {
+            if (--chain.Left == 0)
+            {
+                BeginOutput(commands, chain.Output, chain.OutputAfter, null);
+                TemporalDraw(commands, chain.ToScreen ? toScreen : toTexture, chain.OutputWidth, chain.OutputHeight, settings, chain.Source, null, chain.Views.Depth);
+                chain.Source = chain.Output;
+                return;
+            }
+
+            VkImageResource target = chain.Next;
+            RunTemporal(commands, toTexture, target, settings, chain.Source, null, chain.Views.Depth);
+            chain.Source = target;
+        }
+
+        /// <summary>
+        /// Temporal anti-aliasing's blend of the composite's picture with the frames before (see
+        /// <see cref="ShaderLibrary.TemporalResolveFragment"/>), into this frame's half of <see cref="VkViewTargets.Temporal"/>,
+        /// which it returns. Without last frame's, it's this frame's picture as it is.
+        /// </summary>
+        private VkImageResource TemporalResolve(CommandBuffer commands, VkViewTargets views, TemporalUniforms settings)
+        {
+            if (views.EnsureTemporal())
+            {
+                // Last frame's is read before anything's written to it (though not used): it has to be readable.
+                foreach (VkImageResource? image in views.Temporal)
+                    _context.Transition(commands, image!, ImageLayout.ShaderReadOnlyOptimal, Stage.None, Stage.FragmentRead, discard: true);
+            }
+
+            if (views.TemporalDrawn != _frameNumber - 1) settings.HasHistory = 0f;
+            views.TemporalCurrent = 1 - views.TemporalCurrent;
+            VkImageResource target = views.Temporal[views.TemporalCurrent]!, last = views.Temporal[1 - views.TemporalCurrent]!;
+            settings.Settings = TemporalUniforms.TemporalSettings();
+            RunTemporal(commands, _temporalResolve, target, settings, views.Finished!, last, views.Depth);
+            views.TemporalDrawn = _frameNumber;
+            return target;
+        }
+
+        /// <summary>
+        /// Readies last frame's picture for screen-space reflections to look in, and tells the shaders where it was taken
+        /// from; they're left off where there's none from the frame before (the first frame, or after a gap), as this one
+        /// is kept for the next (see <see cref="KeepFrame"/>).
+        /// </summary>
+        private void PrepareReflections(CommandBuffer commands, VkViewTargets views, ref FrameUniforms uniforms, EnvironmentData environment)
+        {
+            if (views.EnsureLastFrame())
+                _context.Transition(commands, views.LastFrame!, ImageLayout.ShaderReadOnlyOptimal, Stage.None, Stage.FragmentRead, discard: true);
+
+            _lastFrameImage = views.LastFrame;
+            if (!views.History.HasHistory || views.KeptDrawn != _frameNumber - 1) return;
+
+            uniforms.PreviousViewProjection = views.History.PreviousViewProjection;
+            uniforms.ScreenReflections = new Vector4(environment.ScreenSpaceReflections, environment.ReflectionDistance, views.History.Frame % 64,
+                views.LastFrame!.MipLevels - 1);
+        }
+
+        /// <summary>
+        /// Keeps the scene's light and depth for next frame's screen-space reflections (see
+        /// <see cref="ShaderLibrary.KeepFrameFragment"/>), then makes its smaller copies, which rough surfaces reflect.
+        /// </summary>
+        private void KeepFrame(CommandBuffer commands, VkViewTargets views, PostUniforms post)
+        {
+            VkImageResource image = views.LastFrame!;
+            for (int i = 0; i < views.LastFrameLevels.Count; i++)
+            {
+                VkImageResource level = views.LastFrameLevels[i];
+                _context.TransitionMips(commands, image, (uint)i, 1, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal,
+                    Stage.FragmentRead, Stage.ColorOutput);
+                VkPipelines.BeginRendering(_context, commands, level.Width, level.Height, [(level, (ClearColorValue?)null)]);
+                if (i == 0)
+                {
+                    PostDraw(commands, _keepFrame, level.Width, level.Height, post, views.Color!, depth: views.Depth);
+                }
+                else
+                {
+                    VkImageResource bigger = views.LastFrameLevels[i - 1];
+                    post.TexelSize = new Vector2(1f / bigger.Width, 1f / bigger.Height);
+                    PostDraw(commands, _halveFrame, level.Width, level.Height, post, bigger);
+                }
+
+                _context.Vk.CmdEndRendering(commands);
+                _context.TransitionMips(commands, image, (uint)i, 1, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                    Stage.ColorOutput, Stage.FragmentRead);
+            }
+
+            image.Layout = ImageLayout.ShaderReadOnlyOptimal;
+            views.KeptDrawn = _frameNumber;
+        }
+
+        /// <summary>One pass that looks at depth or back at last frame into <paramref name="target"/>, which is then ready to be read.</summary>
+        private void RunTemporal(CommandBuffer commands, Pipeline pipeline, VkImageResource target, in TemporalUniforms settings, VkImageResource source,
+            VkImageResource? history, VkImageResource? depth)
+        {
+            _context.Transition(commands, target, ImageLayout.ColorAttachmentOptimal, Stage.FragmentRead, Stage.ColorOutput, discard: true);
+            VkPipelines.BeginRendering(_context, commands, target.Width, target.Height, [(target, (ClearColorValue?)null)]);
+            TemporalDraw(commands, pipeline, target.Width, target.Height, settings, source, history, depth);
+            _context.Vk.CmdEndRendering(commands);
+            _context.Transition(commands, target, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
+        }
+
+        /// <summary>Draws such a pass into whatever rendering has begun: the source, last frame's picture (if it reads one) and depth.</summary>
+        private void TemporalDraw(CommandBuffer commands, Pipeline pipeline, int width, int height, TemporalUniforms settings, VkImageResource source,
+            VkImageResource? history, VkImageResource? depth)
+        {
+            DescriptorSet set = PostImages(source, history, depth);
+
+            _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, pipeline);
+            VkPipelines.SetViewport(_context, commands, width, height, flipped: false);
+            _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _temporalLayout, 0, 1, &set, 0, null);
+            _context.Vk.CmdPushConstants(commands, _temporalLayout, ShaderStageFlags.FragmentBit, 0, (uint)sizeof(TemporalUniforms), &settings);
+            _context.Vk.CmdDraw(commands, 3, 1, 0, 0);
+        }
+
+        /// <summary>A game's post effects, in order, after the built-in passes; the last draws into the output.</summary>
+        private void RunEffects(CommandBuffer commands, ref PostChain chain, PostUniforms post, Format outputFormat)
+        {
+            VkImageResource depth = chain.Views.Depth!;
+            post.TexelSize = new Vector2(1f / chain.Source.Width, 1f / chain.Source.Height);
 
             for (int i = 0; i < _effects.Count; i++)
             {
@@ -2226,22 +2457,23 @@ namespace Vertex.Rendering.Vulkan
 
                 if (i < _effects.Count - 1)
                 {
-                    VkImageResource target = views.Effects[(i + 1) % 2]!;
+                    VkImageResource target = chain.Next;
                     _context.Transition(commands, target, ImageLayout.ColorAttachmentOptimal, Stage.FragmentRead, Stage.ColorOutput, discard: true);
                     VkPipelines.BeginRendering(_context, commands, target.Width, target.Height, [(target, (ClearColorValue?)null)]);
-                    EffectDraw(commands, pipeline, target.Width, target.Height, post, source, views.Depth, effect.Values, effect.Textures);
+                    EffectDraw(commands, pipeline, target.Width, target.Height, post, chain.Source, depth, effect.Values, effect.Textures);
                     _context.Vk.CmdEndRendering(commands);
                     _context.Transition(commands, target, ImageLayout.ShaderReadOnlyOptimal, Stage.ColorOutput, Stage.FragmentRead);
-                    source = target;
+                    chain.Source = target;
                 }
                 else
                 {
                     // Its module is built already, so this can't fail. The output can be a little different in size from
                     // the view (see Render), and an effect's pixels are the output's.
                     Pipeline last = EffectPipeline(effect.Shader, outputFormat)!.Value;
-                    post.TexelSize = new Vector2(1f / outputWidth, 1f / outputHeight);
-                    BeginOutput(commands, output, outputAfter, null);
-                    EffectDraw(commands, last, outputWidth, outputHeight, post, source, views.Depth, effect.Values, effect.Textures);
+                    post.TexelSize = new Vector2(1f / chain.OutputWidth, 1f / chain.OutputHeight);
+                    BeginOutput(commands, chain.Output, chain.OutputAfter, null);
+                    EffectDraw(commands, last, chain.OutputWidth, chain.OutputHeight, post, chain.Source, depth, effect.Values, effect.Textures);
+                    chain.Source = chain.Output;
                 }
             }
         }
@@ -2410,7 +2642,8 @@ namespace Vertex.Rendering.Vulkan
             Pipeline[] pipelines =
             [
                 _lit, _unlit, _sky, _grid, _shadow, _shadowTwoSided, _shadowCutout, _shadowCutoutTwoSided, _particles, _gpuParticles, _canvas, _sprites, _fogLight, _fogTotal, _bloomDown, _bloomUp, _occlusion, _occlusionBlur, _sunShafts,
-                _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture
+                _compositeToScreen, _compositeToTexture, _antiAliasToScreen, _antiAliasToTexture, _keepFrame, _halveFrame, _temporalResolve,
+                _sharpenToScreen, _sharpenToTexture, _motionBlurToScreen, _motionBlurToTexture, _depthOfFieldToScreen, _depthOfFieldToTexture
             ];
             foreach (Pipeline pipeline in pipelines) _context.Vk.DestroyPipeline(_context.Device, pipeline, null);
             foreach (EffectShader built in _effectShaders.Values)
@@ -2430,7 +2663,7 @@ namespace Vertex.Rendering.Vulkan
             foreach (Sampler sampler in _samplers.Values) _context.Vk.DestroySampler(_context.Device, sampler, null);
 
             foreach (ShaderModule shader in _shaders) _context.Vk.DestroyShaderModule(_context.Device, shader, null);
-            foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _shadowCutoutLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout })
+            foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _shadowCutoutLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout, _temporalLayout })
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
             foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);

@@ -96,7 +96,7 @@ vec4 effect(vec2 uv)
     <table>
         <tr><th>It can read</th><th>What it is</th></tr>
         <tr><td><code>uv</code></td><td>Where on the screen, from 0 to 1 across and down, starting at the top-left corner.</td></tr>
-        <tr><td><code>picture(uv)</code></td><td>The picture so far at any place on the screen, in screen colours from 0 to 1. Lighting, fog, bloom, tone mapping and anti-aliasing have all been done.</td></tr>
+        <tr><td><code>picture(uv)</code></td><td>The picture so far at any place on the screen, in screen colours from 0 to 1. Lighting, fog, bloom, tone mapping, anti-aliasing, motion blur and depth of field have all been done.</td></tr>
         <tr><td><code>distanceAt(uv)</code></td><td>How far from the camera what's drawn there is, in metres along its view. Very large for the sky.</td></tr>
         <tr><td><code>screenSize</code></td><td>The size of the picture in pixels, as a <code>vec2</code>.</td></tr>
         <tr><td><code>time</code></td><td>Seconds since the game started, for things that move.</td></tr>

@@ -94,6 +94,7 @@ namespace Vertex.Rendering
         public float SkyOcclusionReach { get; init; }
         public float SunShafts { get; init; }
         public bool AntiAliasing { get; init; }
+        public AntiAliasingMethod AntiAliasingMethod { get; init; }
         public float Vignette { get; init; }
         public bool VolumetricFog { get; init; }
         public float VolumetricDensity { get; init; }
@@ -108,6 +109,13 @@ namespace Vertex.Rendering
         public float VertexSnapping { get; init; }
         public float AffineTextures { get; init; }
         public bool PixelatedTextures { get; init; }
+        public bool DepthOfField { get; init; }
+        public float FocusDistance { get; init; }
+        public float DepthOfFieldBlur { get; init; }
+        public float MotionBlur { get; init; }
+        public float MotionBlurIgnoreNear { get; init; }
+        public float ScreenSpaceReflections { get; init; }
+        public float ReflectionDistance { get; init; }
 
         /// <summary>A snapshot of <paramref name="lighting"/>, with its settings kept in range.</summary>
         public static EnvironmentData From(Lighting lighting) => new()
@@ -138,6 +146,7 @@ namespace Vertex.Rendering
             SkyOcclusionReach = Math.Clamp(lighting.SkyOcclusionReach, 20f, 400f),
             SunShafts = Math.Clamp(lighting.SunShafts, 0f, 4f),
             AntiAliasing = lighting.AntiAliasing,
+            AntiAliasingMethod = lighting.AntiAliasingMethod,
             Vignette = Math.Clamp(lighting.Vignette, 0f, 1f),
             VolumetricFog = lighting.VolumetricFog,
             VolumetricDensity = MathF.Max(lighting.VolumetricDensity, 0f),
@@ -151,7 +160,14 @@ namespace Vertex.Rendering
             VolumetricDistance = Math.Clamp(lighting.VolumetricDistance, 1f, 2000f),
             VertexSnapping = MathF.Max(lighting.VertexSnapping, 0f),
             AffineTextures = Math.Clamp(lighting.AffineTextures, 0f, 1f),
-            PixelatedTextures = lighting.PixelatedTextures
+            PixelatedTextures = lighting.PixelatedTextures,
+            DepthOfField = lighting.DepthOfField && lighting.DepthOfFieldBlur > 0f,
+            FocusDistance = MathF.Max(lighting.FocusDistance, 0.01f),
+            DepthOfFieldBlur = Math.Clamp(lighting.DepthOfFieldBlur, 0f, 24f),
+            MotionBlur = Math.Clamp(lighting.MotionBlur, 0f, 1f),
+            MotionBlurIgnoreNear = MathF.Max(lighting.MotionBlurIgnoreNear, 0f),
+            ScreenSpaceReflections = Math.Clamp(lighting.ScreenSpaceReflections, 0f, 1f),
+            ReflectionDistance = Math.Clamp(lighting.ReflectionDistance, 1f, 200f)
         };
     }
 
@@ -452,6 +468,12 @@ namespace Vertex.Rendering
 
         /// <summary>Seconds since the game started, for things that move on their own, like clouds.</summary>
         public float Time { get; internal set; }
+
+        /// <summary>
+        /// Seconds since the game started, as the clock on the wall goes: not slowed or stopped with the game's time, so
+        /// motion blur still knows how long a frame took while the game is paused.
+        /// </summary>
+        public double RealTime { get; internal set; }
 
         /// <summary>
         /// What to draw: solid surfaces first (lit, then unlit, each grouped by shader, material and mesh), then from

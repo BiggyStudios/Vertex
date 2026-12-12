@@ -596,6 +596,25 @@ namespace Vertex.Rendering.Vulkan
             return new VkImageResource(array.Image, default, view, array.Format, array.Aspect, array.Width, array.Height, 1) { Owned = false };
         }
 
+        /// <summary>
+        /// A view of one size (mip level) of an image, to draw into or read alone. Like <see cref="CreateLayerView"/>, it
+        /// shares the image, and is the size of that level.
+        /// </summary>
+        public VkImageResource CreateLevelView(VkImageResource image, uint level)
+        {
+            ImageViewCreateInfo viewInfo = new()
+            {
+                SType = StructureType.ImageViewCreateInfo,
+                Image = image.Image,
+                ViewType = ImageViewType.Type2D,
+                Format = image.Format,
+                SubresourceRange = new ImageSubresourceRange(image.Aspect, level, 1, 0, 1)
+            };
+            Check(Vk.CreateImageView(Device, &viewInfo, null, out ImageView view), "create an image level view");
+            int width = Math.Max(image.Width >> (int)level, 1), height = Math.Max(image.Height >> (int)level, 1);
+            return new VkImageResource(image.Image, default, view, image.Format, image.Aspect, width, height, 1) { Owned = false };
+        }
+
         public static bool IsDepth(Format format) => format is Format.D32Sfloat or Format.X8D24UnormPack32 or Format.D16Unorm;
 
         /// <param name="anisotropic">Filter sharply on surfaces seen at a slant, where the GPU can.</param>

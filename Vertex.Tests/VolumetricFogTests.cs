@@ -75,7 +75,13 @@ namespace Vertex.Tests
                 ("occlusion.frag", ShaderKind.FragmentShader, ShaderLibrary.OcclusionFragment),
                 ("occlusionblur.frag", ShaderKind.FragmentShader, ShaderLibrary.OcclusionBlurFragment),
                 ("composite.frag", ShaderKind.FragmentShader, ShaderLibrary.CompositeFragment),
-                ("antialias.frag", ShaderKind.FragmentShader, ShaderLibrary.AntiAliasFragment)
+                ("antialias.frag", ShaderKind.FragmentShader, ShaderLibrary.AntiAliasFragment),
+                ("keepframe.frag", ShaderKind.FragmentShader, ShaderLibrary.KeepFrameFragment),
+                ("halve.frag", ShaderKind.FragmentShader, ShaderLibrary.HalveFragment),
+                ("temporalresolve.frag", ShaderKind.FragmentShader, ShaderLibrary.TemporalResolveFragment),
+                ("temporalsharpen.frag", ShaderKind.FragmentShader, ShaderLibrary.TemporalSharpenFragment),
+                ("motionblur.frag", ShaderKind.FragmentShader, ShaderLibrary.MotionBlurFragment),
+                ("depthoffield.frag", ShaderKind.FragmentShader, ShaderLibrary.DepthOfFieldFragment)
             ];
 
             foreach ((string name, ShaderKind kind, string source) in shaders)

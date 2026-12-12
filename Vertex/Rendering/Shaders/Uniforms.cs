@@ -52,6 +52,7 @@ namespace Vertex.Rendering.Shaders
         public ProbeVectors ProbeCentre;
         public Matrix4x4 SkyMatrix;
         public Vector4 SkyOcclusion;
+        public Vector4 ScreenReflections;
 
         /// <summary>
         /// The uniforms for <paramref name="frame"/>. <paramref name="cascades"/> are where the shadow maps were drawn, or
@@ -450,5 +451,77 @@ namespace Vertex.Rendering.Shaders
             float t = Math.Clamp((facing - 0.1f) / 0.5f, 0f, 1f);
             post.Shafts = strength * t * t * (3f - 2f * t) * Math.Clamp((toSun.Y + 0.05f) / 0.15f, 0f, 1f);
         }
+    }
+
+    /// <summary>
+    /// The settings of the passes after the composite that look at depth or back at earlier frames (temporal
+    /// anti-aliasing, motion blur, depth of field), as <see cref="ShaderLibrary.TemporalPost"/>'s TemporalBlock has them:
+    /// their push constants, 128 bytes, the most every GPU takes.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct TemporalUniforms
+    {
+        public Matrix4x4 Reproject;
+        public Vector4 Projection;
+        public Vector2 TexelSize;
+        public float Orthographic;
+        public float HasHistory;
+        public Vector4 Settings;     // each pass's own: see the methods below
+        public Vector4 More;
+
+        /// <summary>
+        /// How much of each new frame temporal anti-aliasing takes, the rest being the frames before: a tenth with the
+        /// view still, so eight or so add up smoothly; more as it moves, so it doesn't smear.
+        /// </summary>
+        public const float StillBlend = 0.1f, MovingBlend = 0.25f;
+
+        /// <summary>How much temporal anti-aliasing's picture is sharpened as it's shown, to make up for its softness.</summary>
+        public const float Sharpening = 0.2f;
+
+        /// <summary>The longest motion blur goes, as a share of the view's height.</summary>
+        public const float LongestBlur = 0.05f;
+
+        /// <summary>Everything about the view's frame the passes share. <paramref name="hasHistory"/>: last frame's picture is there to read.</summary>
+        public static TemporalUniforms ForView(RenderFrame frame, ViewHistory history, bool hasHistory)
+        {
+            Matrix4x4 projection = frame.ProjectionMatrix;
+            return new TemporalUniforms
+            {
+                Reproject = history.Reproject,
+                Projection = new Vector4(projection.M11, projection.M22, projection.M33, projection.M43),
+                TexelSize = new Vector2(1f / Math.Max(frame.Width, 1), 1f / Math.Max(frame.Height, 1)),
+                Orthographic = projection.M44 > 0.5f ? 1f : 0f,
+                HasHistory = hasHistory && history.HasHistory ? 1f : 0f
+            };
+        }
+
+        /// <summary>Temporal anti-aliasing's: x and y are <see cref="StillBlend"/> and <see cref="MovingBlend"/>.</summary>
+        public static Vector4 TemporalSettings() => new(StillBlend, MovingBlend, 0f, 0f);
+
+        /// <summary>
+        /// Motion blur's: x is how many frames' worth of movement the shutter sees (<see cref="Lighting.MotionBlur"/>
+        /// times a thirtieth of a second, over how long the frame took), y how near the camera things are left alone,
+        /// z the longest blur in pixels, w which frame (for noise). x is 0 when the frame's length isn't known.
+        /// </summary>
+        public static Vector4 MotionBlurSettings(EnvironmentData environment, float frameSeconds, int height, int frame)
+        {
+            float shutter = environment.MotionBlur / 30f;
+            float frames = frameSeconds > 1e-5f ? shutter / frameSeconds : 0f;
+            return new Vector4(frames, environment.MotionBlurIgnoreNear, LongestBlur * height, frame);
+        }
+
+        /// <summary>
+        /// Depth of field's: x is how far away the focus is, y how many pixels across things far behind it blur (as
+        /// <see cref="Lighting.DepthOfFieldBlur"/> says for a 1080-line screen, scaled to this one), z which frame (for noise).
+        /// </summary>
+        public static Vector4 DepthOfFieldSettings(EnvironmentData environment, int height, int frame) =>
+            new(environment.FocusDistance, environment.DepthOfFieldBlur * height / 1080f, frame, 0f);
+
+        /// <summary>
+        /// How blurred something <paramref name="distance"/> away is, in pixels across, as the shader works it out: as a lens
+        /// does, more the further it is from the focus relative to how far away it is, up to twice the far blur up close.
+        /// </summary>
+        public static float BlurAt(float distance, float focus, float farBlur) =>
+            MathF.Min(farBlur * MathF.Abs(distance - focus) / MathF.Max(distance, 1e-3f), farBlur * 2f);
     }
 }

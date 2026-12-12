@@ -23,6 +23,23 @@ namespace Vertex.Rendering
         Texture
     }
 
+    /// <summary>How jagged edges are smoothed (see <see cref="Lighting.AntiAliasing"/>).</summary>
+    public enum AntiAliasingMethod
+    {
+        /// <summary>
+        /// Blurs along the edges it finds in each frame (FXAA): quick and steady, but thin lines and small bright
+        /// highlights can still crawl as things move.
+        /// </summary>
+        Fast,
+
+        /// <summary>
+        /// Moves the view a fraction of a pixel each frame and blends each with the frames before (TAA), so edges, thin
+        /// lines and highlights come out smooth and still. A little softer than Fast, and something moving fast across
+        /// the view can leave a faint trail.
+        /// </summary>
+        Temporal
+    }
+
     /// <summary>How carefully baked light is worked out: better takes longer, and is smoother.</summary>
     public enum BakeQuality
     {
@@ -155,8 +172,16 @@ namespace Vertex.Rendering
         [Range(0f, 2f)]
         public float SunShafts { get; set; }
 
-        /// <summary>Smooths jagged edges (FXAA).</summary>
+        /// <summary>Smooths jagged edges, as <see cref="AntiAliasingMethod"/> has it.</summary>
         public bool AntiAliasing { get; set; } = true;
+
+        /// <summary>
+        /// How <see cref="AntiAliasing"/> smooths edges: <see cref="Rendering.AntiAliasingMethod.Fast"/> by blurring along them
+        /// in one frame (FXAA), or <see cref="Rendering.AntiAliasingMethod.Temporal"/> over several frames (TAA), which is
+        /// smoother and steadier, thin lines and shimmering highlights especially.
+        /// </summary>
+        [ShowWhen(nameof(AntiAliasing), true)]
+        public AntiAliasingMethod AntiAliasingMethod { get; set; } = AntiAliasingMethod.Fast;
 
         /// <summary>How much the corners of the picture darken, like a camera lens, from 0 (none) to 1.</summary>
         [Range(0f, 1f)]
@@ -234,6 +259,51 @@ namespace Vertex.Rendering
 
         /// <summary>How far from the camera the fog is worked out. Nearer is sharper, as it's worked out in the same number of steps.</summary>
         public float VolumetricDistance { get; set; } = 80f;
+
+        /// <summary>
+        /// Blurs what's nearer or further than <see cref="FocusDistance"/>, as a camera lens does, so what's in focus
+        /// stands out. Things far behind it blur by <see cref="DepthOfFieldBlur"/>; things in front of it blur more the
+        /// nearer they are.
+        /// </summary>
+        [Header("Depth of Field")]
+        public bool DepthOfField { get; set; }
+
+        /// <summary>How far from the camera, in units, things are sharpest. Near 0, everything is blurred.</summary>
+        [ShowWhen(nameof(DepthOfField), true)]
+        public float FocusDistance { get; set; } = 10f;
+
+        /// <summary>How blurred things far behind the focus are: about this many pixels across on a screen 1080 pixels high.</summary>
+        [Range(0f, 24f), ShowWhen(nameof(DepthOfField), true)]
+        public float DepthOfFieldBlur { get; set; } = 6f;
+
+        /// <summary>
+        /// How much the picture smears as the camera turns and moves, from 0 (none) to 1, as a camera's would with its
+        /// shutter open for a thirtieth of a second, whatever the frame rate. Only the camera's movement blurs things, not
+        /// their own.
+        /// </summary>
+        [Header("Motion Blur")]
+        [Range(0f, 1f)]
+        public float MotionBlur { get; set; }
+
+        /// <summary>
+        /// Things nearer the camera than this, in units, are taken to move with it and aren't blurred or smeared over
+        /// what's behind them: a first-person game's weapon in hand. 0 for none.
+        /// </summary>
+        public float MotionBlurIgnoreNear { get; set; }
+
+        /// <summary>
+        /// How strongly smooth surfaces reflect what's on screen (screen-space reflections), from 0 (off) to 1: a wet
+        /// street the signs above it, a polished floor the pillars standing on it. Rougher surfaces reflect more blurrily,
+        /// and from about 0.7 roughness not at all. Where what's reflected isn't on screen, they reflect the sky or the
+        /// reflection probes as they would without it.
+        /// </summary>
+        [Header("Screen-Space Reflections")]
+        [Range(0f, 1f)]
+        public float ScreenSpaceReflections { get; set; }
+
+        /// <summary>How far, in units, reflections are looked for along each surface's reflection. Further finds more and is coarser.</summary>
+        [Range(1f, 200f)]
+        public float ReflectionDistance { get; set; } = 30f;
 
         /// <summary>How the scene's light is baked (see <see cref="BakeSettings"/>): in the editor, under Baked Lighting.</summary>
         [HideInInspector]

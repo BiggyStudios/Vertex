@@ -58,6 +58,34 @@ namespace Vertex.Rendering.Vulkan
         /// </summary>
         public VkImageResource?[] Effects { get; } = new VkImageResource?[2];
 
+        /// <summary>
+        /// Temporal anti-aliasing's pictures, made the first time the view has it: this frame's smoothed picture and last
+        /// frame's, taking turns (<see cref="TemporalCurrent"/> is this frame's). Half floats, so blending in a little of
+        /// each frame doesn't band.
+        /// </summary>
+        public VkImageResource?[] Temporal { get; } = new VkImageResource?[2];
+        public int TemporalCurrent { get; set; }
+
+        /// <summary>
+        /// Last frame's light and depth for screen-space reflections (see ShaderLibrary.KeepFrameFragment), with smaller
+        /// copies, made the first time the view has them; and a view of each size, to draw into and halve from.
+        /// </summary>
+        public VkImageResource? LastFrame { get; private set; }
+        public List<VkImageResource> LastFrameLevels { get; } = new();
+
+        /// <summary>
+        /// The backend's frame that last drew <see cref="Temporal"/> and <see cref="LastFrame"/>: what's in them is only
+        /// last frame's if that was the frame before.
+        /// </summary>
+        public long TemporalDrawn { get; set; } = long.MinValue;
+        public long KeptDrawn { get; set; } = long.MinValue;
+
+        /// <summary>Where the camera was last frame, and this frame's jitter (see <see cref="Shaders.ViewHistory"/>).</summary>
+        public Shaders.ViewHistory History { get; } = new();
+
+        // How many sizes of last frame's picture there are, each half the one before: rough surfaces reflect the smaller ones.
+        private const uint _lastFrameLevels = 6;
+
         public VkViewTargets(VkContext context)
         {
             _context = context;
@@ -104,6 +132,29 @@ namespace Vertex.Rendering.Vulkan
             for (int i = 0; i < Effects.Length; i++) Effects[i] = _context.CreateImage(Width, Height, OutputFormat, attachment);
         }
 
+        /// <summary>Makes <see cref="Temporal"/>, the size of the view, if they aren't yet. True if they were just made.</summary>
+        public bool EnsureTemporal()
+        {
+            if (Temporal[0] != null) return false;
+
+            const ImageUsageFlags attachment = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit;
+            for (int i = 0; i < Temporal.Length; i++) Temporal[i] = _context.CreateImage(Width, Height, HdrFormat, attachment);
+            TemporalDrawn = long.MinValue;
+            return true;
+        }
+
+        /// <summary>Makes <see cref="LastFrame"/>, the size of the view, if it isn't yet. True if it was just made.</summary>
+        public bool EnsureLastFrame()
+        {
+            if (LastFrame != null) return false;
+
+            uint levels = Math.Min(_lastFrameLevels, (uint)Math.Log2(Math.Max(Math.Min(Width, Height), 1)) + 1);
+            LastFrame = _context.CreateImage(Width, Height, HdrFormat, ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit, levels);
+            for (uint level = 0; level < levels; level++) LastFrameLevels.Add(_context.CreateLevelView(LastFrame, level));
+            KeptDrawn = long.MinValue;
+            return true;
+        }
+
         /// <summary>
         /// Makes the fog's images <paramref name="width"/> by <paramref name="height"/> cells, in no particular layout.
         /// True if they were just made.
@@ -148,13 +199,19 @@ namespace Vertex.Rendering.Vulkan
         {
             ReleaseFog(deleteLater);
             var images = new List<VkImageResource>(BloomLevels);
-            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Shafts, Finished, Effects[0], Effects[1] })
+            images.AddRange(LastFrameLevels);
+            LastFrameLevels.Clear();
+            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Shafts, Finished, Effects[0], Effects[1],
+                Temporal[0], Temporal[1], LastFrame })
             {
                 if (image != null) images.Add(image);
             }
 
             BloomLevels.Clear();
             Color = Ambient = Glow = Depth = Occlusion = OcclusionBlur = Shafts = Finished = Effects[0] = Effects[1] = null;
+            Temporal[0] = Temporal[1] = LastFrame = null;
+            TemporalDrawn = KeptDrawn = long.MinValue;
+            History.Forget();
             Width = Height = 0;
 
             if (images.Count > 0) deleteLater(() => images.ForEach(image => image.Destroy(_context)));

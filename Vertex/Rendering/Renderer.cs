@@ -394,7 +394,10 @@ namespace Vertex.Rendering
                     // The anti-aliasing reads how bright each pixel is from alpha, which here says what's drawn instead.
                     // The sky's still drawn, for shiny things to reflect, but it's at the far plane, so it's see-through.
                     _frame.Transparent = true;
-                    _frame.Environment = _frame.Environment with { AntiAliasing = false, Vignette = 0f, VolumetricFog = false };
+                    _frame.Environment = _frame.Environment with
+                    {
+                        AntiAliasing = false, Vignette = 0f, VolumetricFog = false, DepthOfField = false, MotionBlur = 0f, ScreenSpaceReflections = 0f
+                    };
                     _frame.PostEffectList.Clear();
                 }
 
@@ -693,7 +696,11 @@ namespace Vertex.Rendering
                     Collect(scene, _probeCamera, ReflectionProbes.Resolution, ReflectionProbes.Resolution, target: null);
                     _frame.ProbeFace = slot * 6 + face;
                     // Light as it falls, without what's only for the screen: the volumetric fog's history is the view's own.
-                    _frame.Environment = _frame.Environment with { VolumetricFog = false, AmbientOcclusion = 0f, AntiAliasing = false, Vignette = 0f, Outlines = 0f };
+                    _frame.Environment = _frame.Environment with
+                    {
+                        VolumetricFog = false, AmbientOcclusion = 0f, AntiAliasing = false, Vignette = 0f, Outlines = 0f,
+                        DepthOfField = false, MotionBlur = 0f, ScreenSpaceReflections = 0f
+                    };
                     _frame.PostEffectList.Clear();
                     Backend.Render(_frame);
                 }
@@ -748,6 +755,7 @@ namespace Vertex.Rendering
             _frame.ShadowLightIndex = -1;
             _frame.Bloom = MathF.Max(lighting.Bloom, 0f);
             _frame.Time = Time.TotalTime;
+            _frame.RealTime = Time.PreciseUnscaledTotalTime;
 
             _frame.ClearColor = camera?.ClearColor ?? Color.Black;
             _frame.HasCamera = camera != null && width > 0 && height > 0;
