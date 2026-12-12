@@ -4,15 +4,11 @@ namespace Vertex.Rendering.Shaders
 {
     /// <summary>
     /// What one view needs to remember from the frame before: where its camera was and how it saw, so each pixel can find
-    /// where it was on screen last frame (temporal anti-aliasing, motion blur, screen-space reflections), and which of the
-    /// few places within a pixel the view is moved to this frame for temporal anti-aliasing. Each backend keeps one with
-    /// each view's images.
+    /// where it was on screen last frame (motion blur, screen-space reflections). Each backend keeps one with each view's
+    /// images.
     /// </summary>
     internal sealed class ViewHistory
     {
-        /// <summary>How many places within a pixel the view moves round before it starts again.</summary>
-        public const int JitterCount = 8;
-
         private Matrix4x4 _view, _projection;
         private double _time;
         private long _drawn = long.MinValue;
@@ -21,7 +17,7 @@ namespace Vertex.Rendering.Shaders
         /// <summary>Whether last frame's view is known: the view was drawn the frame before, at the same size.</summary>
         public bool HasHistory { get; private set; }
 
-        /// <summary>Counts the frames the view's been drawn, for jitter and for noise that changes each frame.</summary>
+        /// <summary>Counts the frames the view's been drawn, for noise that changes each frame.</summary>
         public int Frame { get; private set; }
 
         /// <summary>
@@ -36,15 +32,12 @@ namespace Vertex.Rendering.Shaders
         /// <summary>How long, in real seconds, since the view was last drawn; 0 without history.</summary>
         public float FrameSeconds { get; private set; }
 
-        /// <summary>How far the view is moved this frame, in pixels, -0.5 to 0.5 each way; nothing without jitter.</summary>
-        public Vector2 Jitter { get; private set; }
-
         /// <summary>
         /// Takes in this frame of the view: works out what's needed from the last (see <see cref="HasHistory"/>) and
         /// remembers this one for the next. <paramref name="drawnFrame"/> counts the backend's frames, so a view that missed
-        /// one starts over; <paramref name="jitter"/> moves it within a pixel this frame.
+        /// one starts over.
         /// </summary>
-        public void Prepare(RenderFrame frame, long drawnFrame, bool jitter)
+        public void Prepare(RenderFrame frame, long drawnFrame)
         {
             Matrix4x4 view = frame.ViewMatrix, projection = frame.ProjectionMatrix;
             Vector3 camera = frame.CameraPosition;
@@ -69,7 +62,6 @@ namespace Vertex.Rendering.Shaders
             }
 
             Frame = (Frame + 1) % 1024;
-            Jitter = jitter ? JitterAt(Frame) : Vector2.Zero;
 
             _view = view;
             _projection = projection;
@@ -84,60 +76,5 @@ namespace Vertex.Rendering.Shaders
 
         /// <summary>The images were made again: there's nothing from before to carry on from.</summary>
         public void Forget() => _drawn = long.MinValue;
-
-        /// <summary>
-        /// The place within a pixel the view is moved to on frame <paramref name="frame"/>, -0.5 to 0.5 each way: the Halton
-        /// sequence in bases 2 and 3, which spreads any run of them evenly over the pixel.
-        /// </summary>
-        public static Vector2 JitterAt(int frame)
-        {
-            int i = frame % JitterCount + 1;
-            return new Vector2(Halton(i, 2) - 0.5f, Halton(i, 3) - 0.5f);
-        }
-
-        private static float Halton(int index, int radix)
-        {
-            float result = 0f, fraction = 1f / radix;
-            while (index > 0)
-            {
-                result += index % radix * fraction;
-                index /= radix;
-                fraction /= radix;
-            }
-            return result;
-        }
-
-        /// <summary>
-        /// <paramref name="projection"/> with the picture moved <paramref name="pixels"/> across a view
-        /// <paramref name="width"/> by <paramref name="height"/>: whatever a point's depth, it lands that much further over.
-        /// </summary>
-        public static Matrix4x4 Jittered(Matrix4x4 projection, Vector2 pixels, int width, int height)
-        {
-            float x = pixels.X * 2f / Math.Max(width, 1), y = pixels.Y * 2f / Math.Max(height, 1);
-            // A point's x and y on screen are divided by its w; adding w times the move to them moves it the same at any depth.
-            projection.M11 += x * projection.M14;
-            projection.M21 += x * projection.M24;
-            projection.M31 += x * projection.M34;
-            projection.M41 += x * projection.M44;
-            projection.M12 += y * projection.M14;
-            projection.M22 += y * projection.M24;
-            projection.M32 += y * projection.M34;
-            projection.M42 += y * projection.M44;
-            return projection;
-        }
-
-        /// <summary>
-        /// Puts this frame's jitter into <paramref name="uniforms"/>, so everything the view draws moves with it, and last
-        /// frame's view for the shaders that look back.
-        /// </summary>
-        public void Apply(ref FrameUniforms uniforms, RenderFrame frame)
-        {
-            if (Jitter != Vector2.Zero)
-            {
-                uniforms.Projection = Jittered(frame.ProjectionMatrix, Jitter, frame.Width, frame.Height);
-                Matrix4x4.Invert(frame.ViewMatrix * uniforms.Projection, out Matrix4x4 inverse);
-                uniforms.InverseViewProjection = inverse;
-            }
-        }
     }
 }

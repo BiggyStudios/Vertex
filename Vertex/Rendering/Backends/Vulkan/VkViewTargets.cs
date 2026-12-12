@@ -59,14 +59,6 @@ namespace Vertex.Rendering.Vulkan
         public VkImageResource?[] Effects { get; } = new VkImageResource?[2];
 
         /// <summary>
-        /// Temporal anti-aliasing's pictures, made the first time the view has it: this frame's smoothed picture and last
-        /// frame's, taking turns (<see cref="TemporalCurrent"/> is this frame's). Half floats, so blending in a little of
-        /// each frame doesn't band.
-        /// </summary>
-        public VkImageResource?[] Temporal { get; } = new VkImageResource?[2];
-        public int TemporalCurrent { get; set; }
-
-        /// <summary>
         /// Last frame's light and depth for screen-space reflections (see ShaderLibrary.KeepFrameFragment), with smaller
         /// copies, made the first time the view has them; and a view of each size, to draw into and halve from.
         /// </summary>
@@ -74,13 +66,12 @@ namespace Vertex.Rendering.Vulkan
         public List<VkImageResource> LastFrameLevels { get; } = new();
 
         /// <summary>
-        /// The backend's frame that last drew <see cref="Temporal"/> and <see cref="LastFrame"/>: what's in them is only
-        /// last frame's if that was the frame before.
+        /// The backend's frame that last drew <see cref="LastFrame"/>: what's in it is only last frame's if that was the
+        /// frame before.
         /// </summary>
-        public long TemporalDrawn { get; set; } = long.MinValue;
         public long KeptDrawn { get; set; } = long.MinValue;
 
-        /// <summary>Where the camera was last frame, and this frame's jitter (see <see cref="Shaders.ViewHistory"/>).</summary>
+        /// <summary>Where the camera was last frame (see <see cref="Shaders.ViewHistory"/>).</summary>
         public Shaders.ViewHistory History { get; } = new();
 
         // How many sizes of last frame's picture there are, each half the one before: rough surfaces reflect the smaller ones.
@@ -130,17 +121,6 @@ namespace Vertex.Rendering.Vulkan
 
             const ImageUsageFlags attachment = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit;
             for (int i = 0; i < Effects.Length; i++) Effects[i] = _context.CreateImage(Width, Height, OutputFormat, attachment);
-        }
-
-        /// <summary>Makes <see cref="Temporal"/>, the size of the view, if they aren't yet. True if they were just made.</summary>
-        public bool EnsureTemporal()
-        {
-            if (Temporal[0] != null) return false;
-
-            const ImageUsageFlags attachment = ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit;
-            for (int i = 0; i < Temporal.Length; i++) Temporal[i] = _context.CreateImage(Width, Height, HdrFormat, attachment);
-            TemporalDrawn = long.MinValue;
-            return true;
         }
 
         /// <summary>Makes <see cref="LastFrame"/>, the size of the view, if it isn't yet. True if it was just made.</summary>
@@ -201,16 +181,15 @@ namespace Vertex.Rendering.Vulkan
             var images = new List<VkImageResource>(BloomLevels);
             images.AddRange(LastFrameLevels);
             LastFrameLevels.Clear();
-            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Shafts, Finished, Effects[0], Effects[1],
-                Temporal[0], Temporal[1], LastFrame })
+            foreach (VkImageResource? image in new[] { Color, Ambient, Glow, Depth, Occlusion, OcclusionBlur, Shafts, Finished, Effects[0], Effects[1], LastFrame })
             {
                 if (image != null) images.Add(image);
             }
 
             BloomLevels.Clear();
             Color = Ambient = Glow = Depth = Occlusion = OcclusionBlur = Shafts = Finished = Effects[0] = Effects[1] = null;
-            Temporal[0] = Temporal[1] = LastFrame = null;
-            TemporalDrawn = KeptDrawn = long.MinValue;
+            LastFrame = null;
+            KeptDrawn = long.MinValue;
             History.Forget();
             Width = Height = 0;
 

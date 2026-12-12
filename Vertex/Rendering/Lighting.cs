@@ -23,23 +23,6 @@ namespace Vertex.Rendering
         Texture
     }
 
-    /// <summary>How jagged edges are smoothed (see <see cref="Lighting.AntiAliasing"/>).</summary>
-    public enum AntiAliasingMethod
-    {
-        /// <summary>
-        /// Blurs along the edges it finds in each frame (FXAA): quick and steady, but thin lines and small bright
-        /// highlights can still crawl as things move.
-        /// </summary>
-        Fast,
-
-        /// <summary>
-        /// Moves the view a fraction of a pixel each frame and blends each with the frames before (TAA), so edges, thin
-        /// lines and highlights come out smooth and still. A little softer than Fast, and something moving fast across
-        /// the view can leave a faint trail.
-        /// </summary>
-        Temporal
-    }
-
     /// <summary>How carefully baked light is worked out: better takes longer, and is smoother.</summary>
     public enum BakeQuality
     {
@@ -172,16 +155,8 @@ namespace Vertex.Rendering
         [Range(0f, 2f)]
         public float SunShafts { get; set; }
 
-        /// <summary>Smooths jagged edges, as <see cref="AntiAliasingMethod"/> has it.</summary>
+        /// <summary>Smooths jagged edges by blurring along the edges it finds in each frame (FXAA).</summary>
         public bool AntiAliasing { get; set; } = true;
-
-        /// <summary>
-        /// How <see cref="AntiAliasing"/> smooths edges: <see cref="Rendering.AntiAliasingMethod.Fast"/> by blurring along them
-        /// in one frame (FXAA), or <see cref="Rendering.AntiAliasingMethod.Temporal"/> over several frames (TAA), which is
-        /// smoother and steadier, thin lines and shimmering highlights especially.
-        /// </summary>
-        [ShowWhen(nameof(AntiAliasing), true)]
-        public AntiAliasingMethod AntiAliasingMethod { get; set; } = AntiAliasingMethod.Fast;
 
         /// <summary>How much the corners of the picture darken, like a camera lens, from 0 (none) to 1.</summary>
         [Range(0f, 1f)]

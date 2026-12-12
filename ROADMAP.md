@@ -87,8 +87,9 @@ Deeper features that bigger or more realistic games need.
 - [ ] **Wheel colliders and vehicles:** suspension, grip and engine torque on Jolt's vehicle support.
 - [ ] **Cloth:** capes, flags and curtains that move with wind and bodies.
 - [ ] **GPU skinning:** bend skinned meshes on the GPU for crowds.
-- [x] **More post effects:** temporal anti-aliasing, depth of field, motion blur and screen-space reflections, beside the
-  bloom, ambient occlusion and FXAA already there.
+- [x] **More post effects:** depth of field, motion blur and screen-space reflections, beside the bloom, ambient
+  occlusion and FXAA already there. (Temporal anti-aliasing was tried and taken out again: it smears and softens
+  things that move.)
 - [ ] **Particle extras:** collisions with the world, sub-emitters (sparks on impact) and particle trails.
 - [x] **Networking extras:** RPCs, synced variables, client prediction and lag compensation. Today it's synced
   transforms plus hand-written messages.

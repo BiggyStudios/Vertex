@@ -454,12 +454,12 @@ namespace Vertex.Rendering.Shaders
     }
 
     /// <summary>
-    /// The settings of the passes after the composite that look at depth or back at earlier frames (temporal
-    /// anti-aliasing, motion blur, depth of field), as <see cref="ShaderLibrary.TemporalPost"/>'s TemporalBlock has them:
+    /// The settings of the passes after the composite that look at depth or back at the frame before (motion
+    /// blur, depth of field), as <see cref="ShaderLibrary.CameraEffectPost"/>'s CameraEffectBlock has them:
     /// their push constants, 128 bytes, the most every GPU takes.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
-    internal struct TemporalUniforms
+    internal struct CameraEffectUniforms
     {
         public Matrix4x4 Reproject;
         public Vector4 Projection;
@@ -469,34 +469,22 @@ namespace Vertex.Rendering.Shaders
         public Vector4 Settings;     // each pass's own: see the methods below
         public Vector4 More;
 
-        /// <summary>
-        /// How much of each new frame temporal anti-aliasing takes, the rest being the frames before: a tenth with the
-        /// view still, so eight or so add up smoothly; more as it moves, so it doesn't smear.
-        /// </summary>
-        public const float StillBlend = 0.1f, MovingBlend = 0.25f;
-
-        /// <summary>How much temporal anti-aliasing's picture is sharpened as it's shown, to make up for its softness.</summary>
-        public const float Sharpening = 0.2f;
-
         /// <summary>The longest motion blur goes, as a share of the view's height.</summary>
         public const float LongestBlur = 0.05f;
 
-        /// <summary>Everything about the view's frame the passes share. <paramref name="hasHistory"/>: last frame's picture is there to read.</summary>
-        public static TemporalUniforms ForView(RenderFrame frame, ViewHistory history, bool hasHistory)
+        /// <summary>Everything about the view's frame the passes share.</summary>
+        public static CameraEffectUniforms ForView(RenderFrame frame, ViewHistory history)
         {
             Matrix4x4 projection = frame.ProjectionMatrix;
-            return new TemporalUniforms
+            return new CameraEffectUniforms
             {
                 Reproject = history.Reproject,
                 Projection = new Vector4(projection.M11, projection.M22, projection.M33, projection.M43),
                 TexelSize = new Vector2(1f / Math.Max(frame.Width, 1), 1f / Math.Max(frame.Height, 1)),
                 Orthographic = projection.M44 > 0.5f ? 1f : 0f,
-                HasHistory = hasHistory && history.HasHistory ? 1f : 0f
+                HasHistory = history.HasHistory ? 1f : 0f
             };
         }
-
-        /// <summary>Temporal anti-aliasing's: x and y are <see cref="StillBlend"/> and <see cref="MovingBlend"/>.</summary>
-        public static Vector4 TemporalSettings() => new(StillBlend, MovingBlend, 0f, 0f);
 
         /// <summary>
         /// Motion blur's: x is how many frames' worth of movement the shutter sees (<see cref="Lighting.MotionBlur"/>

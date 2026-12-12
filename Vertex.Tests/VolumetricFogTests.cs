@@ -78,8 +78,6 @@ namespace Vertex.Tests
                 ("antialias.frag", ShaderKind.FragmentShader, ShaderLibrary.AntiAliasFragment),
                 ("keepframe.frag", ShaderKind.FragmentShader, ShaderLibrary.KeepFrameFragment),
                 ("halve.frag", ShaderKind.FragmentShader, ShaderLibrary.HalveFragment),
-                ("temporalresolve.frag", ShaderKind.FragmentShader, ShaderLibrary.TemporalResolveFragment),
-                ("temporalsharpen.frag", ShaderKind.FragmentShader, ShaderLibrary.TemporalSharpenFragment),
                 ("motionblur.frag", ShaderKind.FragmentShader, ShaderLibrary.MotionBlurFragment),
                 ("depthoffield.frag", ShaderKind.FragmentShader, ShaderLibrary.DepthOfFieldFragment)
             ];

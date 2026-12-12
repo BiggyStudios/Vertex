@@ -94,7 +94,6 @@ namespace Vertex.Rendering
         public float SkyOcclusionReach { get; init; }
         public float SunShafts { get; init; }
         public bool AntiAliasing { get; init; }
-        public AntiAliasingMethod AntiAliasingMethod { get; init; }
         public float Vignette { get; init; }
         public bool VolumetricFog { get; init; }
         public float VolumetricDensity { get; init; }
@@ -146,7 +145,6 @@ namespace Vertex.Rendering
             SkyOcclusionReach = Math.Clamp(lighting.SkyOcclusionReach, 20f, 400f),
             SunShafts = Math.Clamp(lighting.SunShafts, 0f, 4f),
             AntiAliasing = lighting.AntiAliasing,
-            AntiAliasingMethod = lighting.AntiAliasingMethod,
             Vignette = Math.Clamp(lighting.Vignette, 0f, 1f),
             VolumetricFog = lighting.VolumetricFog,
             VolumetricDensity = MathF.Max(lighting.VolumetricDensity, 0f),

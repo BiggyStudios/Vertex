@@ -2516,15 +2516,14 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
-        // ---- Passes that look back at earlier frames, or at depth, after the composite ---------------------------------
+        // ---- Passes that look back at the frame before, or at depth, after the composite -------------------------------
 
-        // What they read, and their settings. Matches TemporalUniforms.
-        public const string TemporalPost = """
+        // What they read, and their settings. Matches CameraEffectUniforms.
+        public const string CameraEffectPost = """
             TEXTURE(0, 0) sampler2D source;
-            TEXTURE(0, 1) sampler2D history;
             TEXTURE(0, 2) sampler2D depthImage;
 
-            layout (push_constant) uniform TemporalBlock
+            layout (push_constant) uniform CameraEffectBlock
             {
                 mat4 reproject;        // from where a point is on screen this frame (x and y -1 to 1, depth) to last frame
                 vec4 projection;       // the camera's: M11, M22, M33, M43
@@ -2554,123 +2553,10 @@ namespace Vertex.Rendering.Shaders
 
             """ + ViewDepthCode;
 
-        // Temporal anti-aliasing: the view moves a fraction of a pixel each frame (see ViewHistory), and each pixel blends
-        // this frame's picture with what it was over the frames before, found where it was last frame. Last frame's is
-        // first kept within the colours round the pixel now, so what's moved or changed doesn't leave a trail.
-        public const string TemporalResolveFragment = TemporalPost + """
-            vec3 toYCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
-            vec3 fromYCoCg(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
-
-            // The frames before at uv, read between pixels with a sharp curve (Catmull-Rom, in five lookups), as a smooth
-            // blend would soften it a little more every frame.
-            vec3 historyAt(vec2 uv)
-            {
-                vec2 size = 1.0 / post.texelSize;
-                vec2 position = uv * size;
-                vec2 centre = floor(position - 0.5) + 0.5;
-                vec2 f = position - centre;
-                vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-                vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-                vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-                vec2 w3 = f * f * (-0.5 + 0.5 * f);
-                vec2 w12 = w1 + w2;
-                vec2 t0 = (centre - 1.0) * post.texelSize;
-                vec2 t3 = (centre + 2.0) * post.texelSize;
-                vec2 t12 = (centre + w2 / w12) * post.texelSize;
-                vec3 sum = textureLod(history, vec2(t12.x, t0.y), 0.0).rgb * (w12.x * w0.y)
-                    + textureLod(history, vec2(t0.x, t12.y), 0.0).rgb * (w0.x * w12.y)
-                    + textureLod(history, t12, 0.0).rgb * (w12.x * w12.y)
-                    + textureLod(history, vec2(t3.x, t12.y), 0.0).rgb * (w3.x * w12.y)
-                    + textureLod(history, vec2(t12.x, t3.y), 0.0).rgb * (w12.x * w3.y);
-                float weight = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
-                return max(sum / weight, vec3(0.0));
-            }
-
-            void main()
-            {
-                vec3 current = textureLod(source, vUV, 0.0).rgb;
-
-                // The colours round the pixel (their range, and their average and spread), and the nearest thing drawn
-                // round it, whose movement it takes: so the edges of things in front move with them.
-                vec3 low = vec3(1e9), high = vec3(-1e9), sum = vec3(0.0), squares = vec3(0.0);
-                float nearest = 2.0;
-                vec2 nearestUV = vUV;
-                for (int y = -1; y <= 1; y++)
-                {
-                    for (int x = -1; x <= 1; x++)
-                    {
-                        vec2 uv = vUV + vec2(x, y) * post.texelSize;
-                        vec3 c = toYCoCg(textureLod(source, uv, 0.0).rgb);
-                        low = min(low, c);
-                        high = max(high, c);
-                        sum += c;
-                        squares += c * c;
-                        float depth = storedDepth(uv);
-                        if (depth < nearest)
-                        {
-                            nearest = depth;
-                            nearestUV = uv;
-                        }
-                    }
-                }
-
-                vec2 moved = nearestUV - lastPlace(nearestUV, nearest);
-                vec2 before = vUV - moved;
-                if (post.hasHistory < 0.5 || before.x < 0.0 || before.y < 0.0 || before.x > 1.0 || before.y > 1.0)
-                {
-                    FragColor = vec4(current, 1.0);
-                    return;
-                }
-
-                // Last frame's colour, pulled into the box of colours round the pixel now (towards its middle).
-                vec3 mean = sum / 9.0;
-                vec3 spread = sqrt(max(squares / 9.0 - mean * mean, vec3(0.0)));
-                vec3 boxLow = max(low, mean - spread * 1.25);
-                vec3 boxHigh = min(high, mean + spread * 1.25);
-                vec3 middle = 0.5 * (boxHigh + boxLow);
-                vec3 extent = 0.5 * (boxHigh - boxLow) + 1e-4;
-                vec3 old = toYCoCg(historyAt(before));
-                // A pixel gone wrong (not a number) would stay wrong for good: start again from this frame.
-                if (any(isnan(old)) || any(isinf(old))) old = toYCoCg(current);
-                vec3 fromMiddle = old - middle;
-                vec3 units = abs(fromMiddle / extent);
-                float furthest = max(units.x, max(units.y, units.z));
-                if (furthest > 1.0) old = middle + fromMiddle / furthest;
-
-                // More of this frame as the view moves, so movement doesn't smear; brighter pixels count for less, so a
-                // single bright one doesn't flicker (Karis).
-                float pixelsMoved = length(moved / post.texelSize);
-                float blend = mix(post.settings.x, post.settings.y, clamp(pixelsMoved / 6.0, 0.0, 1.0));
-                vec3 now = toYCoCg(current);
-                float nowWeight = blend / (1.0 + now.x);
-                float oldWeight = (1.0 - blend) / (1.0 + old.x);
-                vec3 result = (now * nowWeight + old * oldWeight) / (nowWeight + oldWeight);
-                FragColor = vec4(max(fromYCoCg(result), vec3(0.0)), 1.0);
-            }
-            """;
-
-        // Temporal anti-aliasing's picture shown: sharpened a little to make up for the softness of blending frames, but
-        // never past the colours round each pixel, so edges get no halo.
-        public const string TemporalSharpenFragment = TemporalPost + """
-            void main()
-            {
-                vec3 centre = textureLod(source, vUV, 0.0).rgb;
-                vec3 left = textureLod(source, vUV - vec2(post.texelSize.x, 0.0), 0.0).rgb;
-                vec3 right = textureLod(source, vUV + vec2(post.texelSize.x, 0.0), 0.0).rgb;
-                vec3 up = textureLod(source, vUV - vec2(0.0, post.texelSize.y), 0.0).rgb;
-                vec3 down = textureLod(source, vUV + vec2(0.0, post.texelSize.y), 0.0).rgb;
-                vec3 low = min(centre, min(min(left, right), min(up, down)));
-                vec3 high = max(centre, max(max(left, right), max(up, down)));
-                vec3 sharp = centre + (centre * 4.0 - left - right - up - down) * post.settings.x;
-                vec3 color = clamp(sharp, low, high);
-                FragColor = vec4(color, dot(color, vec3(0.299, 0.587, 0.114)));
-            }
-            """;
-
         // Motion blur: each pixel is smeared along the way it moved across the screen in the time the shutter is open,
         // worked out from how the camera moved (see Lighting.MotionBlur). Things held close to the camera, which move with
         // it, are left sharp and kept out of what's smeared round them.
-        public const string MotionBlurFragment = TemporalPost + """
+        public const string MotionBlurFragment = CameraEffectPost + """
             const int SAMPLES = 12;
 
             void main()
@@ -2715,10 +2601,10 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
-        // Depth of field: each pixel is a blend of those in a disc round it as wide as it's blurred (see TemporalUniforms.
+        // Depth of field: each pixel is a blend of those in a disc round it as wide as it's blurred (see CameraEffectUniforms.
         // BlurAt), spiralled out by the golden angle. Pixels less blurred than the disc reaches, things in focus in front
         // of a blurred background, are left out, so they don't bleed into it.
-        public const string DepthOfFieldFragment = TemporalPost + """
+        public const string DepthOfFieldFragment = CameraEffectPost + """
             const int SAMPLES = 40;
             const float GOLDEN_ANGLE = 2.39996323;
 
