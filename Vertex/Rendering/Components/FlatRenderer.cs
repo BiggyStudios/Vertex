@@ -35,6 +35,9 @@ namespace Vertex.Rendering
         /// <summary>Adds what it draws this view, in the world, to <paramref name="into"/>.</summary>
         internal abstract void Collect(List<WorldQuad> into, in ViewAxes view);
 
+        /// <summary>The same, knowing what the camera sees, so a big one (a tilemap) can leave out what's out of view.</summary>
+        internal virtual void Collect(List<WorldQuad> into, in ViewAxes view, in Frustum frustum) => Collect(into, view);
+
         /// <summary>Its object's world matrix, turned to face the camera if it's a billboard.</summary>
         private protected Matrix4x4 DrawMatrix(in ViewAxes view)
         {

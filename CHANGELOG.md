@@ -8,6 +8,19 @@ changed for whoever makes games with Vertex).
 
 Not released yet.
 
+### Added
+
+- **Tilemaps:** a `Tilemap` (Create › 2D › Tilemap) is a grid of tiles from a `TileSet` (Create › Data Asset › Tile Set: one picture of tiles in a grid, so many pixels each, with spacing and a margin), painted in the scene view: select it, pick a tool on its inspector card (Paint, Erase, Box, Fill, Pick) and a tile from its palette (drag across several for a bigger brush), and paint, a see-through preview showing where, each stroke one undo; Shift takes tiles away. From code, `SetTile`, `GetTile`, `Fill`, `CellAt` and `CellCentre`. A big map only draws the pieces in view. A `TilemapCollider2D` makes its tiles solid, joined into as few boxes as cover them so things slide along without catching on seams, and rebuilt as tiles change; tiles marked passable on the palette (Edit Collision), such as grass and signs, aren't.
+- **2D lights:** `Light2D` (Create › 2D › Light 2D) lights sprites and tilemaps: Global for a scene's overall light, Point for a circle that fades out to its radius (full brightness out to `InnerRadius`, `Falloff` for how it fades) and Spot for a cone along the object's up, with a colour, an intensity and the layers it lights. Once a scene has a 2D light, lit sprites and tiles (`Lit`, on unless changed) are as bright as the light on them; scenes without any look as they did. Lit by more than 1 they glow into the bloom.
+- **One-way platforms:** `OneWayPlatform` beside any collider lets things jump up through it from below and pass its sides while landing on its top, as a platformer's ledges do, for rigidbodies (2D and 3D) and Character Controllers; turn the object to change which way is up. `LetThrough(player)` drops one thing through, for pressing down on a ledge.
+- **Sliced and tiled sprites:** a Sprite Renderer's **Draw Mode** Sliced draws its picture `DrawSize` big with the `Border`'s corners and edges kept their size (9-slicing), so one picture makes panels, frames and platforms of any size; Tiled repeats the picture (between its borders) to fill the size instead of stretching it.
+- **Sprite atlases:** a `SpriteAtlas` (Create › Data Asset › Sprite Atlas) packs pictures (listed, or every picture in a folder) into one texture, so sprites and tiles using any of them draw together in one go. Nothing else changes: sprites, tilemaps and animations using a packed picture draw from the atlas by themselves. The inspector shows what it packed.
+- **Sprite clips:** a Sprite Animator plays named clips (`Play("Walk")`), each a stretch of the sheet or separate pictures shown in turn, with their own speed and looping; asked to play the clip it's already playing, it carries on, so it can be called every frame. `StartClip`, `Speed`, and `FrameShown` (a footstep on a walk's third frame).
+
+### Fixed
+
+- Things resting on scenery that's removed, or whose shape is rebuilt (tiles painted away, a mesh collider's mesh swapped), fall instead of hanging asleep in the air.
+
 ## Pre-alpha 0.4
 
 Released 2026-12-12.

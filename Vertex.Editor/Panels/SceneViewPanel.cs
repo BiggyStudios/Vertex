@@ -69,7 +69,7 @@ namespace Vertex.Editor.Panels
                 if (_graph != null) return _graphView.Views(_graph);
                 if (_gameTab) return _gameTexture != null && Vertex.Rendering.Camera.Main is { } main ? [new RenderView(main, _gameTexture, Name: "Game View")] : [];
                 Vertex.Rendering.Camera? effects = _context.Preferences.ShowEffects ? Vertex.Rendering.Camera.Main : null;
-                return _texture != null ? [new RenderView(Camera.Camera, _texture, _context.Preferences.ShowGrid, Camera.Is2D, effects, Overlay: _context.NavigationOverlay, Name: "Scene View")] : [];
+                return _texture != null ? [new RenderView(Camera.Camera, _texture, _context.Preferences.ShowGrid, Camera.Is2D, effects, Overlay: _context.SceneOverlay, Name: "Scene View")] : [];
             }
         }
 
@@ -555,6 +555,22 @@ namespace Vertex.Editor.Panels
             {
                 terrainTools.Finish(_context.History);
             }
+
+            // The same for a tilemap and its brush.
+            TilemapTools tilemapTools = _context.TilemapTools;
+            bool painting = !sculpting && tilemapTools.ActiveOn(selected);
+            if (painting)
+            {
+                tilemapTools.Draw(selected!.GetComponent<Tilemap>()!, view, _context.History, mouseFree);
+                if (tilemapTools.Stroking) Ui.ActiveId = id;
+            }
+            else
+            {
+                if (tilemapTools.Stroking) tilemapTools.Finish(_context.History);
+                tilemapTools.Preview.Clear();
+            }
+
+            sculpting |= painting;
 
             bool handleTookPress = !sculpting && selected != null && _handles.Draw(selected.Transform, _context.Tool, view, _context.History, _context.Snap, mouseFree, others);
 
@@ -1260,6 +1276,7 @@ namespace Vertex.Editor.Panels
                 {
                     _context.Tool = tools[i].Tool;
                     _context.TerrainTools.Tool = TerrainTool.None;
+                    _context.TilemapTools.Tool = TilemapTool.None;
                 }
             }
 

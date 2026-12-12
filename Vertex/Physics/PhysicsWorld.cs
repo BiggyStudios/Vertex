@@ -281,6 +281,7 @@ namespace Vertex.Physics
             if (_layersVersion != Layers.Version) UseLayerCollisions();
             SyncBodies(deltaTime);
             SyncJoints();
+            SyncOneWay();
 
             PhysicsUpdateError error = _system.Update(deltaTime, 1, _jobSystem);
             if (error != PhysicsUpdateError.None) Log.Warning($"Physics step failed: {error}");
@@ -397,6 +398,7 @@ namespace Vertex.Physics
                 if (FirstEnabledCollider(collider.GameObject) != collider) continue;
                 if (collider is ConvexCollider { Mesh: null } or MeshCollider { Mesh: null }) continue;
                 if (collider is TerrainCollider terrainCollider && terrainCollider.Terrain?.Data == null) continue;
+                if (collider is TilemapCollider2D { CurrentBoxes.Count: 0 }) continue;
 
                 Rigidbody? rigidbody = collider.GetComponent<Rigidbody>();
                 // Jolt can only collide a mesh's (or terrain's) triangles with things that move, so it never moves itself.
@@ -685,8 +687,39 @@ namespace Vertex.Physics
                 case TerrainCollider { Terrain.Data: { } terrain }:
                     return CreateHeightField(terrain, size);
 
+                case TilemapCollider2D tilemap:
+                    return CreateTileShape(tilemap, size);
+
                 default:
                     throw new NotSupportedException($"{collider.GetType().Name} is not supported by the physics world.");
+            }
+        }
+
+        /// <summary>A box for each run of solid tiles (see <see cref="TilemapCollider2D.Boxes"/>), all as one shape.</summary>
+        private static Shape CreateTileShape(TilemapCollider2D collider, Vector3 scale)
+        {
+            Vector2 cell = collider.Tilemap!.SafeCellSize * new Vector2(scale.X, scale.Y);
+            float halfDepth = MathF.Max(collider.Depth * scale.Z * 0.5f, 0.01f);
+            // Built from settings, so the shape made owns its boxes; the settings are let go once it's made.
+            var boxes = new List<BoxShapeSettings>();
+            try
+            {
+                using var settings = new StaticCompoundShapeSettings();
+                foreach ((int x, int y, int width, int height) in collider.CurrentBoxes)
+                {
+                    var half = new Vector3(width * cell.X * 0.5f, height * cell.Y * 0.5f, halfDepth);
+                    var centre = new Vector3(x * cell.X + half.X, y * cell.Y + half.Y, 0f);
+                    Quaternion rotation = Quaternion.Identity;
+                    var box = new BoxShapeSettings(in half, MathF.Min(Foundation.DefaultConvexRadius, MathF.Min(half.X, MathF.Min(half.Y, half.Z))));
+                    boxes.Add(box);
+                    settings.AddShape(in centre, in rotation, box, 0);
+                }
+
+                return settings.Create();
+            }
+            finally
+            {
+                foreach (BoxShapeSettings box in boxes) box.Dispose();
             }
         }
 
@@ -762,11 +795,35 @@ namespace Vertex.Physics
         {
             // Jolt mustn't be left with a joint holding a body that's gone.
             RemoveJointsOn(body.Id);
+            // What rests on scenery that's gone (or being rebuilt: tiles or ground painted away) would stay asleep in the air.
+            if (body.Motion == MotionType.Static) WakeAround(body.Id);
             _bodyInterface.RemoveAndDestroyBody(body.Id);
             body.DisposeShapes();
 
             _bodies.Remove(body.Collider);
             EndContacts(body);
+        }
+
+        /// <summary>Wakes the bodies touching (or near) <paramref name="id"/>'s bounds.</summary>
+        private void WakeAround(BodyID id)
+        {
+            BodyLockInterface locks = _system.BodyLockInterface;
+            locks.LockRead(id, out BodyLockRead bodyLock);
+            BoundingBox bounds;
+            try
+            {
+                if (!bodyLock.Succeeded || bodyLock.Body is not { } body) return;
+                bounds = body.WorldSpaceBounds;
+            }
+            finally
+            {
+                locks.UnlockRead(bodyLock);
+            }
+
+            var reach = new Vector3(0.1f);
+            var around = new BoundingBox(bounds.Min - reach, bounds.Max + reach);
+            _raycastLayers.Mask = uint.MaxValue;
+            _bodyInterface.ActivateBodiesInAABox(in around, _anyBroadPhaseLayer, _raycastLayers);
         }
 
         private void EndContacts(PhysicsObject removed)
@@ -1191,15 +1248,108 @@ namespace Vertex.Physics
             _unjoinedPairs = pairs;
         }
 
-        // Called on Jolt's worker threads, before two bodies' contact is made: joined bodies that shouldn't collide don't.
+        // Called on Jolt's worker threads, before two bodies' contact is made: joined bodies that shouldn't collide don't,
+        // and one-way platforms let things through from below.
         private ValidateResult OnContactValidate(PhysicsSystem system, in JoltPhysicsSharp.Body body1, in JoltPhysicsSharp.Body body2, RVector3 baseOffset,
             in CollideShapeResult result)
         {
+            Dictionary<uint, OneWaySurface> oneWay = _oneWay;
+            if (oneWay.Count > 0)
+            {
+                bool first = oneWay.TryGetValue(body1.ID.ID, out OneWaySurface? surface1);
+                bool second = oneWay.TryGetValue(body2.ID.ID, out OneWaySurface? surface2);
+                if (first != second)
+                {
+                    // The way that pushes the other thing out of the platform: Jolt's axis points from body 1 to body 2.
+                    Vector3 axis = result.PenetrationAxis;
+                    Vector3 push = axis.LengthSquared() > 1e-12f ? Vector3.Normalize(axis) : Vector3.Zero;
+                    OneWaySurface surface = first ? surface1! : surface2!;
+                    uint other = first ? body2.ID.ID : body1.ID.ID;
+                    Vector3 velocity = first ? body2.GetLinearVelocity() - body1.GetLinearVelocity() : body1.GetLinearVelocity() - body2.GetLinearVelocity();
+                    if (!surface.Holds(other, first ? push : -push, velocity)) return ValidateResult.RejectContact;
+                }
+            }
+
             HashSet<(uint, uint)> pairs = _unjoinedPairs;
             if (pairs.Count == 0) return ValidateResult.AcceptAllContactsForThisBodyPair;
 
             uint a = body1.ID.ID, b = body2.ID.ID;
             return pairs.Contains(a < b ? (a, b) : (b, a)) ? ValidateResult.RejectAllContactsForThisBodyPair : ValidateResult.AcceptAllContactsForThisBodyPair;
+        }
+
+        // ---- One-way platforms -------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// A one-way platform's body as contacts are checked against it: its up, how far along it a push out must point,
+        /// and the bodies let through just now.
+        /// </summary>
+        private sealed class OneWaySurface(Vector3 up, float leastAlong, HashSet<uint>? letThrough)
+        {
+            /// <summary>
+            /// Whether a contact pushing <paramref name="other"/> out along <paramref name="push"/>, while it moves at
+            /// <paramref name="velocity"/> (against the platform), holds it up: it's on the top and not rising out through it.
+            /// </summary>
+            public bool Holds(uint other, Vector3 push, Vector3 velocity)
+            {
+                if (letThrough != null && letThrough.Contains(other)) return false;
+                if (Vector3.Dot(push, up) < leastAlong) return false;
+                // Moving out of the top (jumping up through from below) rather than into it or along it.
+                return Vector3.Dot(velocity, push) <= 0.05f;
+            }
+        }
+
+        private static readonly Dictionary<uint, OneWaySurface> _noOneWay = new();
+
+        // Read from Jolt's threads during a step, so swapped whole, never changed.
+        private volatile Dictionary<uint, OneWaySurface> _oneWay = _noOneWay;
+
+        /// <summary>The scene's one-way platforms' bodies, before a step (or a character's move).</summary>
+        private void SyncOneWay()
+        {
+            Dictionary<uint, OneWaySurface>? found = null;
+            foreach (OneWayPlatform platform in _scene.FindComponents<OneWayPlatform>())
+            {
+                platform.Tidy();
+                HashSet<uint>? letThrough = null;
+                foreach (PhysicsObject body in _bodiesById.Values)
+                {
+                    if (!platform.IsLettingThrough(body.Collider.GameObject)) continue;
+                    (letThrough ??= new HashSet<uint>()).Add(body.Id.ID);
+                    // Woken, and made to check its contacts again: a resting body keeps the last step's otherwise.
+                    BodyID id = body.Id;
+                    if (body.Motion != MotionType.Static)
+                    {
+                        _bodyInterface.ActivateBody(id);
+                        _bodyInterface.InvalidateContactCache(id);
+                    }
+                }
+
+                (Vector3 up, float leastAlong) = platform.Surface;
+                var surface = new OneWaySurface(up, leastAlong, letThrough);
+                foreach (Collider collider in platform.GameObject.GetComponents<Collider>())
+                {
+                    if (_bodies.TryGetValue(collider, out Body? body)) (found ??= new Dictionary<uint, OneWaySurface>())[body.Id.ID] = surface;
+                }
+            }
+
+            _oneWay = found ?? _noOneWay;
+        }
+
+        /// <summary>A character's contact: kept unless it's with a one-way platform it's rising through, or being let through.</summary>
+        private bool ValidateCharacterContact(CharacterVirtual jolt, in CharacterContact contact)
+        {
+            Dictionary<uint, OneWaySurface> oneWay = _oneWay;
+            if (oneWay.Count == 0 || !oneWay.TryGetValue(contact.BodyB.ID, out OneWaySurface? surface)) return true;
+
+            uint self = 0;
+            foreach (Character character in _characters.Values)
+            {
+                if (character.Jolt != jolt) continue;
+                self = character.Id.ID;
+                break;
+            }
+
+            return surface.Holds(self, contact.ContactNormal, jolt.LinearVelocity - contact.LinearVelocity);
         }
 
         /// <summary>A Jolt joint and what it was made from, so changes can be spotted.</summary>
@@ -1336,6 +1486,7 @@ namespace Vertex.Physics
 
             Vector3 position = controller.Transform.WorldPosition;
             var jolt = new CharacterVirtual(settings, position, Quaternion.Identity, 0, _system);
+            jolt.OnContactValidate += ValidateCharacterContact;
 
             // A kinematic body that follows the character, so rigidbodies (thrown balls, falling crates), triggers and
             // other characters notice it. Jolt can make one itself, but doesn't remove it when the character goes away.

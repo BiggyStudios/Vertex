@@ -20,6 +20,7 @@ namespace Vertex.Tests
             UI.UISystem.Reset();
             Audio.Sound.ResetMixer();
             Localization.Clear();
+            Rendering.SpriteAtlas.Forget();
             Debug.Clear();
             Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;
@@ -51,6 +52,7 @@ namespace Vertex.Tests
             UI.UISystem.Reset();
             Audio.Sound.ResetMixer();
             Localization.Clear();
+            Rendering.SpriteAtlas.Forget();
             Debug.Clear();
             Debug.ShowLines = true;
             Time.FixedDeltaTime = 1f / 60f;

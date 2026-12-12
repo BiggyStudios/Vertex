@@ -117,6 +117,8 @@ namespace Vertex.Rendering.Vulkan
         private DescriptorSetLayout _textureSetLayout;
         private DescriptorSetLayout _postSetLayout;
         private DescriptorSetLayout _effectSetLayout;
+        // A view's 2D lights, for the sprite shader (see WriteLights2D).
+        private DescriptorSetLayout _lights2DSetLayout;
         private PipelineLayout _sceneLayout;
         private PipelineLayout _shadowLayout;
 
@@ -417,6 +419,7 @@ namespace Vertex.Rendering.Vulkan
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment));
             _textureSetLayout = VkDescriptors.CreateLayout(_context, (DescriptorType.CombinedImageSampler, fragment));
+            _lights2DSetLayout = VkDescriptors.CreateLayout(_context, (DescriptorType.StorageBuffer, fragment));
             _postSetLayout = VkDescriptors.CreateLayout(_context,
                 (DescriptorType.CombinedImageSampler, fragment),
                 (DescriptorType.CombinedImageSampler, fragment),
@@ -432,7 +435,7 @@ namespace Vertex.Rendering.Vulkan
             _shadowLayout = VkDescriptors.CreatePipelineLayout(_context, [], (uint)sizeof(Matrix4x4), ShaderStageFlags.VertexBit);
             _shadowCutoutLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _materialSetLayout], (uint)sizeof(Matrix4x4), ShaderStageFlags.VertexBit);
             _canvasLayout = VkDescriptors.CreatePipelineLayout(_context, [_textureSetLayout], (uint)sizeof(Vector2), ShaderStageFlags.VertexBit);
-            _spriteLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _textureSetLayout], 0, 0);
+            _spriteLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _textureSetLayout, _lights2DSetLayout], 0, 0);
             _postLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout], (uint)sizeof(PostUniforms), fragment);
             _fogLayout = VkDescriptors.CreatePipelineLayout(_context, [_frameSetLayout, _textureSetLayout], (uint)sizeof(Vector4), fragment);
             _effectLayout = VkDescriptors.CreatePipelineLayout(_context, [_postSetLayout, _effectSetLayout], (uint)sizeof(PostUniforms), fragment);
@@ -1947,9 +1950,11 @@ namespace Vertex.Rendering.Vulkan
             }
 
             (VkBuffer buffer, ulong offset) = _frame.Uploads.Write<float>(_spriteVertices.AsSpan(0, vertex * floats));
+            DescriptorSet lights = WriteLights2D(frame);
             _context.Vk.CmdBindPipeline(commands, PipelineBindPoint.Graphics, _sprites);
             _context.Vk.CmdBindVertexBuffers(commands, 0, 1, &buffer, &offset);
             _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _spriteLayout, 0, 1, &frameSet, 0, null);
+            _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _spriteLayout, 2, 1, &lights, 0, null);
 
             foreach ((Texture? texture, bool pixelated, int first, int count) in _spriteBatches)
             {
@@ -1960,6 +1965,46 @@ namespace Vertex.Rendering.Vulkan
 
             // What's drawn after (particles) uses the scene's layout, whose sets this replaced.
             _context.Vk.CmdBindDescriptorSets(commands, PipelineBindPoint.Graphics, _sceneLayout, 0, 1, &frameSet, 0, null);
+        }
+
+        /// <summary>
+        /// The view's 2D lights as the sprite shader reads them (see ShaderLibrary.SpriteFragment): how many and whether the
+        /// scene has any, then 64 bytes each.
+        /// </summary>
+        private DescriptorSet WriteLights2D(RenderFrame frame)
+        {
+            int count = Math.Min(frame.Lights2D.Count, Light2D.MaxInView);
+            ulong size = 16 + (ulong)Math.Max(count, 1) * 64;
+            (VkBuffer buffer, ulong offset, nint pointer) = _frame.Uploads.Allocate(size);
+            var words = new Span<uint>((void*)pointer, 4);
+            words.Clear();
+            words[0] = (uint)count;
+            words[1] = frame.Lighting2D ? 1u : 0u;
+            var floats = new Span<float>((void*)(pointer + 16), Math.Max(count, 1) * 16);
+            floats.Clear();
+            for (int i = 0; i < count; i++)
+            {
+                Light2DData light = frame.Lights2D[i];
+                Span<float> f = floats.Slice(i * 16, 16);
+                f[0] = light.Position.X;
+                f[1] = light.Position.Y;
+                f[2] = light.Position.Z;
+                f[3] = light.Radius;
+                f[4] = light.Color.X;
+                f[5] = light.Color.Y;
+                f[6] = light.Color.Z;
+                f[7] = light.InnerRadius;
+                f[8] = light.Direction.X;
+                f[9] = light.Direction.Y;
+                f[10] = light.ConeOuter;
+                f[11] = light.ConeInner;
+                f[12] = BitConverter.UInt32BitsToSingle(light.Layers);
+                f[13] = light.Falloff;
+            }
+
+            DescriptorSet set = _frame.Descriptors.Allocate(_lights2DSetLayout);
+            VkDescriptors.WriteBuffer(_context, set, 0, DescriptorType.StorageBuffer, buffer, offset, size);
+            return set;
         }
 
         private DescriptorSet SpriteSet(Texture texture, bool pixelated)
@@ -2625,7 +2670,7 @@ namespace Vertex.Rendering.Vulkan
             foreach (ShaderModule shader in _shaders) _context.Vk.DestroyShaderModule(_context.Device, shader, null);
             foreach (PipelineLayout layout in new[] { _sceneLayout, _shadowLayout, _shadowCutoutLayout, _gpuParticleLayout, _canvasLayout, _spriteLayout, _postLayout, _fogLayout, _effectLayout, _cameraEffectLayout })
                 _context.Vk.DestroyPipelineLayout(_context.Device, layout, null);
-            foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout })
+            foreach (DescriptorSetLayout layout in new[] { _frameSetLayout, _materialSetLayout, _textureSetLayout, _postSetLayout, _effectSetLayout, _lights2DSetLayout })
                 _context.Vk.DestroyDescriptorSetLayout(_context.Device, layout, null);
             foreach (Sampler sampler in new[] { _repeatSampler, _clampSampler, _shadowSampler, _spriteSampler, _pixelSampler, _skySampler, _probeSampler, _decalSampler })
                 _context.Vk.DestroySampler(_context.Device, sampler, null);

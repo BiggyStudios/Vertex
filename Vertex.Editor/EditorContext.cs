@@ -569,6 +569,7 @@ namespace Vertex.Editor
             Application.BaseDirectory = project.Directory;
             // Its own string tables, read when first wanted.
             Localization.Clear();
+            Rendering.SpriteAtlas.Forget();
             Application.Name = project.Name;
             Application.Company = project.Settings.Company;
             Application.Version = project.Settings.Version;

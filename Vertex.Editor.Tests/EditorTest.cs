@@ -23,6 +23,7 @@ namespace Vertex.Editor.Tests
             Camera.Main = null;
             InputSystem.Reset();
             Canvas.FixedScale = 1f;
+            SpriteAtlas.Forget();
             Ui.ActiveId = 0;
             Ui.FocusId = 0;
             Menu.Close();
@@ -72,6 +73,7 @@ namespace Vertex.Editor.Tests
             InputSystem.Reset();
             Canvas.FixedScale = 0f;
             Layers.Reset();
+            SpriteAtlas.Forget();
         }
     }
 }

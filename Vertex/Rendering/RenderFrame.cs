@@ -268,7 +268,13 @@ namespace Vertex.Rendering
         /// <summary>Drawn with sharp, square pixels instead of smoothed between them: for pixel art.</summary>
         public bool Pixelated { get; init; }
 
-        /// <summary>The floats each corner has on the GPU: position, texture coordinates, colour, and whether the texture is premultiplied.</summary>
+        /// <summary>Lit by the scene's 2D lights (see <see cref="Light2D"/>), when it has any.</summary>
+        public bool Lit { get; init; }
+
+        /// <summary>The layer of the object it's drawn for (see <see cref="Layers"/>), which says which 2D lights light it.</summary>
+        public int Layer { get; init; }
+
+        /// <summary>The floats each corner has on the GPU: position, texture coordinates, colour, and flags (see <see cref="Flags"/>).</summary>
         internal const int FloatsPerVertex = 10;
 
         /// <summary>
@@ -286,6 +292,12 @@ namespace Vertex.Rendering
             return vertex;
         }
 
+        /// <summary>
+        /// Whether the texture is premultiplied (1), whether it's lit (2), and its layer (times 4), in one float, as the
+        /// sprite shaders take them.
+        /// </summary>
+        internal float Flags => (PremultipliedTexture ? 1 : 0) | (Lit ? 2 : 0) | (Math.Clamp(Layer, 0, 31) << 2);
+
         private void WriteCorner(float[] into, int vertex, Vector3 position, Vector2 uv)
         {
             Span<float> v = into.AsSpan(vertex * FloatsPerVertex, FloatsPerVertex);
@@ -298,7 +310,7 @@ namespace Vertex.Rendering
             v[6] = Color.G;
             v[7] = Color.B;
             v[8] = Color.A;
-            v[9] = PremultipliedTexture ? 1f : 0f;
+            v[9] = Flags;
         }
     }
 
@@ -359,6 +371,9 @@ namespace Vertex.Rendering
         internal readonly List<FogVolumeData> FogVolumeList = new();
         internal readonly List<ReflectionProbeData> ReflectionProbeList = new();
         internal readonly List<DecalData> DecalList = new();
+
+        /// <summary>The 2D lights reaching into view, nearest first (see <see cref="Light2D"/>).</summary>
+        internal readonly List<Light2DData> Light2DList = new();
         internal readonly List<PostEffectData> PostEffectList = new();
 
         /// <summary>The scene's baked light, which draws with <see cref="BakedLight.Lightmapped"/> on read; null if it has none.</summary>
@@ -497,6 +512,12 @@ namespace Vertex.Rendering
         /// <summary>Decals reaching into the view, nearest first if there are more than <see cref="Decal.MaxInView"/>, in the order they're painted (later on top).</summary>
         public IReadOnlyList<DecalData> Decals => DecalList;
 
+        /// <summary>The 2D lights reaching into view (at most <see cref="Light2D.MaxInView"/>, nearest kept), global ones too.</summary>
+        public IReadOnlyList<Light2DData> Lights2D => Light2DList;
+
+        /// <summary>Whether the scene has 2D lights, so lit sprites are lit by them (even if none reach into view).</summary>
+        public bool Lighting2D { get; internal set; }
+
         /// <summary>
         /// For a view that takes a reflection probe's picture rather than drawing to a target: which face of which slot
         /// it's for (slot * 6 + face), and -1 for every other view.
@@ -530,6 +551,8 @@ namespace Vertex.Rendering
             FogVolumeList.Clear();
             ReflectionProbeList.Clear();
             DecalList.Clear();
+            Light2DList.Clear();
+            Lighting2D = false;
             ProbeFace = -1;
             PostEffectList.Clear();
             foreach (List<DrawCall> casters in ShadowCasterLists) casters.Clear();

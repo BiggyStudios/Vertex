@@ -49,6 +49,8 @@ namespace Vertex.Tests
             public readonly List<(int Face, List<DrawCall> Draws, Vector3 Forward)> ProbeFaces = new();
             public List<ReflectionProbeData> LastProbes = new();
             public List<DecalData> LastDecals = new();
+            public List<Light2DData> LastLights2D = new();
+            public bool LastLighting2D;
             public int ProbeFaceDecals;
 
             public string Name => "Recording";
@@ -79,6 +81,8 @@ namespace Vertex.Tests
 
                 LastProbes = frame.ReflectionProbes.ToList();
                 LastDecals = frame.Decals.ToList();
+                LastLights2D = frame.Lights2D.ToList();
+                LastLighting2D = frame.Lighting2D;
                 Frames.Add((frame.Target, frame.HasCamera, frame.Width, frame.Height, frame.DrawCalls.Count, frame.CanvasQuads.Count));
                 Settings.Add((frame.Environment, frame.Transparent));
                 LastParticles = frame.Particles.ToList();

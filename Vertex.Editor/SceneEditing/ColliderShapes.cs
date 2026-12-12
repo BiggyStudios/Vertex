@@ -95,6 +95,21 @@ namespace Vertex.Editor.SceneEditing
                     Box(lines, origin, right, up, back, new Vector3(box.Size * new Vector2(size.X, size.Y), box.Depth * size.Z) * 0.5f);
                     break;
 
+                // Each box the solid tiles were joined into, from the tilemap's corner (cell 0, 0) at the object.
+                case TilemapCollider2D tiles when tiles.Tilemap is { } tilemap:
+                {
+                    Vector2 cell = tilemap.SafeCellSize * new Vector2(size.X, size.Y);
+                    float halfDepth = MathF.Max(tiles.Depth * size.Z * 0.5f, 0.01f);
+                    foreach ((int x, int y, int width, int height) in tiles.CurrentBoxes)
+                    {
+                        var half = new Vector3(width * cell.X * 0.5f, height * cell.Y * 0.5f, halfDepth);
+                        Vector3 centre = origin + right * (x * cell.X + half.X) + up * (y * cell.Y + half.Y);
+                        Box(lines, centre, right, up, back, half);
+                    }
+
+                    break;
+                }
+
                 case SphereCollider sphere:
                     Sphere(lines, origin, right, up, back, sphere.Radius * MathF.Max(size.X, MathF.Max(size.Y, size.Z)), eye);
                     break;

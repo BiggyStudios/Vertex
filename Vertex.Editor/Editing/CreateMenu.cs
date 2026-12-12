@@ -106,10 +106,27 @@ namespace Vertex.Editor.Editing
                             camera.Projection = CameraProjection.Orthographic;
                             camera.ClearColor = new Color(0.16f, 0.17f, 0.2f);
                             gameObject.Transform.Position = gameObject.Transform.Position with { Z = 10f };
-                        })) { Icon = Icons.Camera }
+                        })) { Icon = Icons.Camera },
+                        MenuItem.Separator,
+                        new MenuItem("Tilemap", () => Make("Tilemap", gameObject => gameObject.AddComponent<Tilemap>())) { Icon = Icons.Tilemap },
+                        new MenuItem("Tilemap with Collider", () => Make("Tilemap", gameObject =>
+                        {
+                            gameObject.AddComponent<Tilemap>();
+                            gameObject.AddComponent<Vertex.Physics.TilemapCollider2D>();
+                        })) { Icon = Icons.TilemapCollider2D },
+                        MenuItem.Separator,
+                        new MenuItem("Light 2D", () => Make("Light 2D", gameObject => gameObject.AddComponent<Light2D>())) { Icon = Icons.Light2D },
+                        new MenuItem("Global Light 2D", () => Make("Global Light 2D", gameObject =>
+                        {
+                            // Dim, so the other lights show: a night, not a day.
+                            Light2D light = gameObject.AddComponent<Light2D>();
+                            light.Type = Light2DType.Global;
+                            light.Intensity = 0.35f;
+                        })) { Icon = Icons.Light2D }
                     ]
                 },
                 new MenuItem("UI")
+
                 {
                     Icon = Icons.UI,
                     Children =

@@ -1053,12 +1053,14 @@ namespace Vertex.Rendering
             _flatRuns.Clear();
             Transform eye = camera.Transform;
             var view = new ViewAxes(eye.WorldPosition, eye.Right, eye.Up, eye.Forward);
+            SpriteAtlas.RefreshAll();
+            CollectLights2D(scene, eye.WorldPosition, frustum);
 
             foreach (FlatRenderer flat in scene.FindComponents<FlatRenderer>())
             {
                 if (!camera.CullingMask.Contains(flat.GameObject.Layer)) continue;
                 int start = _flatQuads.Count;
-                flat.Collect(_flatQuads, view);
+                flat.Collect(_flatQuads, view, frustum);
                 int count = _flatQuads.Count - start;
                 if (count == 0) continue;
 
@@ -1087,6 +1089,42 @@ namespace Vertex.Rendering
             }
 
             Stats.DrawCalls += _flatRuns.Count;
+        }
+
+        private readonly List<(Light2DData Light, float Distance)> _lights2D = new();
+
+        /// <summary>
+        /// The 2D lights reaching into view, into the frame: global ones, then the nearest of the rest (across the picture)
+        /// up to <see cref="Light2D.MaxInView"/>.
+        /// </summary>
+        private void CollectLights2D(Scene scene, Vector3 eye, in Frustum frustum)
+        {
+            _lights2D.Clear();
+            foreach (Light2D light in scene.FindComponents<Light2D>())
+            {
+                _frame.Lighting2D = true;
+                Light2DData data = light.Data;
+                if (data.Radius == 0f || data.Color == Vector3.Zero) continue;
+                if (data.Radius > 0f)
+                {
+                    // It lights whatever's in its circle however near or far, so its reach along Z is as deep as can be seen.
+                    if (!frustum.Intersects(data.Position, new Vector3(data.Radius, data.Radius, 1e5f))) continue;
+                    var offset = new Vector2(data.Position.X - eye.X, data.Position.Y - eye.Y);
+                    _lights2D.Add((data, MathF.Max(offset.Length() - data.Radius, 0f)));
+                }
+                else
+                {
+                    _lights2D.Add((data, -1f));
+                }
+            }
+
+            if (_lights2D.Count > Light2D.MaxInView)
+            {
+                _lights2D.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+                _lights2D.RemoveRange(Light2D.MaxInView, _lights2D.Count - Light2D.MaxInView);
+            }
+
+            foreach ((Light2DData light, _) in _lights2D) _frame.Light2DList.Add(light);
         }
 
         public void Dispose() => Backend.Dispose();

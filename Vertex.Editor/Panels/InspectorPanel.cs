@@ -205,6 +205,7 @@ namespace Vertex.Editor.Panels
                     y += 26f;
                     y = Note($"Give it to anything with a {ComponentCatalog.DisplayName(data.GetType())} slot: everything given it shares it, and changes are saved to the file as you make them.", x, y, width) + 8f;
                     y = _grid.Draw(data, x, y, width);
+                    if (data is SpriteAtlas atlas) y = AtlasPreview(atlas, x, y, width);
                     break;
                 }
 
@@ -900,6 +901,7 @@ namespace Vertex.Editor.Panels
                         (folder, name) => _context.CreateAudioGraph(folder, name), "audio graphs", x, y, width), width),
                 Vertex.Animation.Animator animator => AnimatorBody(animator, x, y, width),
                 Terrain terrain => TerrainBody(terrain, x, y, width),
+                Tilemap tilemap => TilemapBody(tilemap, x, y, width),
                 Vertex.AI.BehaviorTree tree => GraphValues(tree, tree.Tree, nameof(Vertex.AI.BehaviorTree.Variables), tree.Variables, "Variables", "tree",
                     x, GraphButtons(component, tree.Tree, nameof(Vertex.AI.BehaviorTree.Tree), "Edit Behavior Tree", "New Behavior Tree", "AI",
                         (folder, name) => _context.CreateBehaviorTree(folder, name), "behaviour trees", x, y, width), width),

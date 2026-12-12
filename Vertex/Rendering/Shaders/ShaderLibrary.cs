@@ -1901,55 +1901,98 @@ namespace Vertex.Rendering.Shaders
         // ---- Sprites and world text ---------------------------------------------------------------------------------
         // Flat pieces of picture in the world (see WorldQuad), built on the CPU. Colours are straight sRGB; textures are
         // straight alpha, as image files are, unless the corner says they're premultiplied, as the font's letters are.
+        // Its flags (WorldQuad.Flags): 1 premultiplied, 2 lit by 2D lights, and the object's layer times 4.
         public const string SpriteVertex = Frame + """
             layout (location = 0) in vec3 aPosition;
             layout (location = 1) in vec2 aUV;
             layout (location = 2) in vec4 aColor;
-            layout (location = 3) in float aPremultiplied;
+            layout (location = 3) in float aFlags;
 
             VARYING(0) out vec2 vUV;
             VARYING(1) out vec4 vColor;
-            VARYING(2) out float vPremultiplied;
+            VARYING(2) flat out uint vFlags;
             VARYING(3) out vec3 vToCamera;
 
             void main()
             {
                 vUV = aUV;
                 vColor = aColor;
-                vPremultiplied = aPremultiplied;
+                vFlags = uint(aFlags + 0.5);
                 vToCamera = frame.cameraPosition.xyz - aPosition;
                 gl_Position = frame.projection * frame.view * vec4(aPosition, 1.0);
             }
             """;
 
         // Blended with premultiplied alpha over the scene, and into its ambient and glow images, so a sprite covers the
-        // light and glow behind it as much as it covers its colour.
+        // light and glow behind it as much as it covers its colour. Lit ones (with 2D lights in the scene) are as bright as
+        // the 2D lights on them: see Light2D.Brightness, which this must match.
         public const string SpriteFragment = Frame + """
             TEXTURE(1, 0) sampler2D spriteTexture;
 
+            struct Light2D
+            {
+                vec4 positionRadius;    // w: how far it reaches, negative for a global light
+                vec4 colorInner;        // linear colour times intensity; w: how far out it stays full
+                vec4 directionCone;     // xy: a spot's way; z, w: the cosines of its cone's edge and where that starts fading (z < -1 for none)
+                vec4 layersFalloff;     // x: the layers it lights (bits); y: its falloff
+            };
+            layout (set = 2, binding = 0, std430) readonly buffer Lights2DList { uvec4 lights2DCount; Light2D lights2D[]; };
+
             VARYING(0) in vec2 vUV;
             VARYING(1) in vec4 vColor;
-            VARYING(2) in float vPremultiplied;
+            VARYING(2) flat in uint vFlags;
             VARYING(3) in vec3 vToCamera;
 
             layout (location = 0) out vec4 FragColor;
             layout (location = 1) out vec4 AmbientColor;
             layout (location = 2) out vec4 GlowColor;
 
+            vec3 light2DAt(vec3 position, uint layer)
+            {
+                vec3 total = vec3(0.0);
+                for (uint i = 0u; i < lights2DCount.x; i++)
+                {
+                    Light2D light = lights2D[i];
+                    if ((floatBitsToUint(light.layersFalloff.x) & (1u << layer)) == 0u) continue;
+                    if (light.positionRadius.w < 0.0)
+                    {
+                        total += light.colorInner.rgb;
+                        continue;
+                    }
+
+                    vec2 offset = position.xy - light.positionRadius.xy;
+                    float distance = length(offset);
+                    if (distance >= light.positionRadius.w) continue;
+                    float brightness = pow(1.0 - smoothstep(light.colorInner.w, max(light.positionRadius.w, light.colorInner.w + 1e-6), distance), light.layersFalloff.y);
+                    if (light.directionCone.z >= -1.0 && distance > 1e-4)
+                    {
+                        float along = dot(offset / distance, light.directionCone.xy);
+                        brightness *= smoothstep(light.directionCone.z, max(light.directionCone.w, light.directionCone.z + 1e-6), along);
+                    }
+
+                    total += light.colorInner.rgb * brightness;
+                }
+
+                return total;
+            }
+
             void main()
             {
                 vec4 texel = texture(spriteTexture, vUV);
-                if (vPremultiplied > 0.5 && texel.a > 0.0) texel.rgb /= texel.a;
+                if ((vFlags & 1u) != 0u && texel.a > 0.0) texel.rgb /= texel.a;
 
                 float alpha = texel.a * vColor.a;
                 if (alpha <= 0.004) discard;
 
                 vec3 color = toLinear(texel.rgb * vColor.rgb);
+                vec3 position = frame.cameraPosition.xyz - vToCamera;
+                if ((vFlags & 2u) != 0u && lights2DCount.y != 0u) color *= light2DAt(position, vFlags >> 2);
+
                 float distance = length(vToCamera);
                 float fog = fogAmount(distance);
                 color = mix(color, fogColor(-vToCamera / max(distance, 1e-4)), fog);
 
-                vec4 haze = fogAtPoint(frame.cameraPosition.xyz - vToCamera);
+                vec4 haze = fogAtPoint(position);
                 FragColor = vec4((color * haze.a + haze.rgb) * alpha, alpha);
                 AmbientColor = vec4(0.0, 0.0, 0.0, alpha);
                 GlowColor = vec4(0.0, 0.0, 0.0, alpha);
