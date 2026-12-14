@@ -79,6 +79,14 @@ namespace Vertex.Rendering
         /// </summary>
         public LayerMask CullingMask { get; set; } = LayerMask.Everything;
 
+        /// <summary>
+        /// Whether the scene's depth of field (<see cref="Lighting.DepthOfField"/>) blurs what this camera sees. On to start with;
+        /// turn it off for a camera that should stay sharp while the main view is blurred, such as one showing a close-up in a
+        /// menu over a blurred game.
+        /// </summary>
+        [Tooltip("Whether the scene's depth of field blurs this camera's picture. Off keeps it sharp while the main view is blurred")]
+        public bool DepthOfField { get; set; } = true;
+
         /// <summary>Takes the world to what the camera sees: it looks along its +Z, with its +X to the right (see <see cref="MathHelper.ViewMatrix(Vector3, Quaternion)"/>).</summary>
         public Matrix4x4 ViewMatrix => MathHelper.ViewMatrix(Transform.WorldPosition, Transform.WorldRotation);
 

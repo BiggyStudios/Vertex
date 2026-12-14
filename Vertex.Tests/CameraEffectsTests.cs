@@ -180,5 +180,28 @@ namespace Vertex.Tests
             Assert.Equal(0f, environment.MotionBlur);
             Assert.Equal(0f, environment.ScreenSpaceReflections);
         }
+
+        [Fact]
+        public void A_camera_can_stay_sharp_while_the_scenes_depth_of_field_blurs_the_rest()
+        {
+            var backend = new RendererTests.RecordingBackend();
+            var renderer = new Renderer(backend);
+            renderer.Resize(1280, 720);
+
+            var stage = new Scene();
+            stage.Lighting.DepthOfField = true;
+            stage.Lighting.MotionBlur = 1f;
+            var sharp = new GameObject("Close-up", stage).AddComponent<Camera>();
+            sharp.DepthOfField = false;
+            var blurred = new GameObject("Camera", stage).AddComponent<Camera>();
+            stage.ApplyChanges();
+            Assert.True(blurred.DepthOfField);
+
+            renderer.Render(Scene.Active, Camera.Main, [new RenderView(sharp, new RenderTexture(64, 64), Scene: stage), new RenderView(blurred, new RenderTexture(64, 64), Scene: stage)]);
+
+            Assert.False(backend.Settings[0].Environment.DepthOfField);
+            Assert.Equal(1f, backend.Settings[0].Environment.MotionBlur);
+            Assert.True(backend.Settings[1].Environment.DepthOfField);
+        }
     }
 }

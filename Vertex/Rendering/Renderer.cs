@@ -766,6 +766,7 @@ namespace Vertex.Rendering
             _frame.ProjectionMatrix = camera.GetProjectionMatrix((float)width / height);
             _frame.CameraPosition = camera.Transform.WorldPosition;
             _frame.CameraForward = camera.Transform.Forward;
+            if (!(effectsFrom ?? camera).DepthOfField) _frame.Environment = _frame.Environment with { DepthOfField = false };
 
             // Only those on the layers the camera draws.
             LayerMask layers = camera.CullingMask;
