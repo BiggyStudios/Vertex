@@ -134,7 +134,7 @@ namespace Vertex.Editor.Editing
             progress?.Invoke(settings.AssetsAsFolder ? "Copying the assets…" : "Packing the assets…");
             PutAssets(project.AssetsDirectory, published, settings.AssetsAsFolder);
             File.WriteAllText(Path.Combine(published, BuiltGame.SettingsFile), settings.ToPlayerSettings().ToJson());
-            Tidy(published, gameAssembly, platform, keepSymbols: settings.DebugBuild);
+            Tidy(published, gameAssembly, keepSymbols: settings.DebugBuild);
 
             // The program's named after the game.
             string fileName = FileName(name);
@@ -409,14 +409,16 @@ namespace Vertex.Editor.Editing
 
         /// <summary>
         /// What the built game doesn't use: the engine's doc comments, and from a game whose code is a program of its own,
-        /// that program's starter and its settings (the built game starts through its own).
+        /// that program's starter and its settings (the built game starts through its own). The starter is removed by both
+        /// names: it's made for the system the editor runs on, so a Linux build made on Windows had a Windows .exe left in it.
         /// </summary>
-        private static void Tidy(string folder, string? gameAssembly, BuildPlatform platform, bool keepSymbols)
+        internal static void Tidy(string folder, string? gameAssembly, bool keepSymbols)
         {
             var unused = new List<string> { "Vertex.xml" };
             if (gameAssembly != null && gameAssembly != PlayerAssembly)
             {
-                unused.Add(gameAssembly + (platform == BuildPlatform.Windows ? ".exe" : ""));
+                unused.Add(gameAssembly);
+                unused.Add(gameAssembly + ".exe");
                 unused.Add(gameAssembly + ".deps.json");
                 unused.Add(gameAssembly + ".runtimeconfig.json");
             }

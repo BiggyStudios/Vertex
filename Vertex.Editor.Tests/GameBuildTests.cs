@@ -157,6 +157,25 @@ namespace Vertex.Editor.Tests
         }
 
         [Fact]
+        public void A_game_whose_code_is_a_program_leaves_no_starter_of_its_own_in_the_build_whatever_system_its_for()
+        {
+            // A game made in code is a program too: building its code for the system the editor's on leaves a starter
+            // made for that system (Game.exe on Windows), which a Linux or Mac build mustn't have in it.
+            foreach (string starter in new[] { "Game.exe", "Game" })
+            {
+                string built = Path.Combine(_folder, "Built" + starter.Length);
+                Directory.CreateDirectory(built);
+                foreach (string file in new[] { starter, "Game.dll", "Game.deps.json", "Game.runtimeconfig.json", GameBuilder.PlayerAssembly, "Vertex.xml", "game.json" })
+                {
+                    File.WriteAllText(Path.Combine(built, file), "");
+                }
+
+                GameBuilder.Tidy(built, "Game", keepSymbols: false);
+                Assert.Equal(["Game.dll", GameBuilder.PlayerAssembly, "game.json"], Directory.GetFiles(built).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+            }
+        }
+
+        [Fact]
         public void A_builds_assets_are_packed_into_one_file_unless_theyre_to_be_a_folder()
         {
             string assets = Path.Combine(_folder, "Assets");
