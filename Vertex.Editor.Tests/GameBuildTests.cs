@@ -157,6 +157,41 @@ namespace Vertex.Editor.Tests
         }
 
         [Fact]
+        public void A_linux_build_is_packed_with_its_program_marked_as_one_even_when_made_on_windows()
+        {
+            string build = Path.Combine(_folder, "Builds", "Linux");
+            Directory.CreateDirectory(Path.Combine(build, "Assets", "Scenes"));
+            File.WriteAllText(Path.Combine(build, "Moon Base"), "the program");
+            File.WriteAllText(Path.Combine(build, "game.json"), "{}");
+            File.WriteAllText(Path.Combine(build, "Assets", "Scenes", "Main.scene"), "{ }");
+
+            string archive = GameBuilder.LinuxArchiveFor(build, "Moon Base");
+            Assert.Equal(Path.Combine(_folder, "Builds", "Moon Base-Linux.tar.gz"), archive);
+            GameBuilder.WriteLinuxArchive(build, archive, "Moon Base", ["Moon Base"]);
+
+            var entries = new Dictionary<string, (UnixFileMode Mode, string Text)>();
+            using (var tar = new System.Formats.Tar.TarReader(new System.IO.Compression.GZipStream(File.OpenRead(archive), System.IO.Compression.CompressionMode.Decompress)))
+            {
+                while (tar.GetNextEntry() is { } entry)
+                {
+                    entries[entry.Name] = (entry.Mode, entry.DataStream != null ? new StreamReader(entry.DataStream).ReadToEnd() : "");
+                }
+            }
+
+            Assert.Equal(["Moon Base/", "Moon Base/Assets/", "Moon Base/Assets/Scenes/", "Moon Base/Assets/Scenes/Main.scene", "Moon Base/Moon Base", "Moon Base/game.json"],
+                entries.Keys.Order(StringComparer.Ordinal).ToArray());
+            Assert.Equal("the program", entries["Moon Base/Moon Base"].Text);
+            Assert.Equal("{ }", entries["Moon Base/Assets/Scenes/Main.scene"].Text);
+
+            // The program runs for anyone; the rest are read and opened, not run.
+            const UnixFileMode runs = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            Assert.Equal(runs, entries["Moon Base/Moon Base"].Mode & runs);
+            Assert.Equal((UnixFileMode)0, entries["Moon Base/game.json"].Mode & runs);
+            Assert.Equal(runs, entries["Moon Base/Assets/"].Mode & runs);
+            Assert.False(File.Exists(archive + ".part"));
+        }
+
+        [Fact]
         public void A_game_whose_code_is_a_program_leaves_no_starter_of_its_own_in_the_build_whatever_system_its_for()
         {
             // A game made in code is a program too: building its code for the system the editor's on leaves a starter
@@ -171,7 +206,7 @@ namespace Vertex.Editor.Tests
                 }
 
                 GameBuilder.Tidy(built, "Game", keepSymbols: false);
-                Assert.Equal(["Game.dll", GameBuilder.PlayerAssembly, "game.json"], Directory.GetFiles(built).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+                Assert.Equal(["Game.dll", GameBuilder.PlayerAssembly, "game.json"], Directory.GetFiles(built).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal).ToArray());
             }
         }
 

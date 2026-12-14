@@ -1,3 +1,5 @@
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Reflection;
 using System.Security;
 using System.Text;
@@ -20,7 +22,8 @@ namespace Vertex.Editor.Editing
     /// that system, the assets (packed into one file, <see cref="AssetPack"/>, unless they're to be an Assets folder), and
     /// game.json with how it opens. The program is one file with all of that code (and .NET) packed inside, so the folder
     /// is just it, the assets and game.json. On Windows the program is the game's .exe
-    /// (with its icon and details); on Linux it has its icon beside it; on macOS it all goes in a .app.
+    /// (with its icon and details); on Linux it has its icon beside it, and the build is packed as a .tar.gz too, to keep
+    /// the program marked as one; on macOS it all goes in a .app.
     /// <para>
     /// The program is made with <c>dotnet publish</c>, self-contained, so the .NET SDK has to be there to build (as it
     /// does for a game's code), and the first build for each system downloads that system's runtime.
@@ -147,7 +150,6 @@ namespace Vertex.Editor.Editing
             {
                 if (icon != null) GameIcons.WritePng(Path.Combine(published, "icon.png"), icon);
                 Executable(renamed);
-                if (OperatingSystem.IsWindows()) notes.Add($"Built on Windows: on Linux, mark {fileName} as a program before it'll run (chmod +x \"{fileName}\").");
             }
             else if (platform == BuildPlatform.Mac)
             {
@@ -177,6 +179,16 @@ namespace Vertex.Editor.Editing
                 File.WriteAllText(opener, MacOpener(fileName));
                 Executable(opener);
                 File.WriteAllText(Path.Combine(final, "How to open on a Mac.txt"), MacOpenerHelp(fileName));
+            }
+
+            // Linux only runs a file marked as a program, and that mark can't be kept on a Windows disk or in most zips, so
+            // the build comes packed as a .tar.gz too, which keeps it: what to give Linux players.
+            if (platform == BuildPlatform.Linux)
+            {
+                progress?.Invoke("Packing for Linux players…");
+                string archive = LinuxArchiveFor(final, fileName);
+                WriteLinuxArchive(final, archive, fileName, [fileName]);
+                notes.Add($"For Linux players: {Path.GetFileName(archive)}, beside the Linux folder. Unpacked on Linux, {fileName} runs as it is; copied over as a folder or a zip, it has to be marked as a program first (chmod +x \"{fileName}\").");
             }
 
             return new Result(true, log, final, notes);
@@ -465,6 +477,51 @@ namespace Vertex.Editor.Editing
 
             Directory.Delete(from, recursive: true);
         }
+        /// <summary>Where a Linux build's .tar.gz goes: beside its folder, named after the game.</summary>
+        internal static string LinuxArchiveFor(string buildFolder, string fileName) =>
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(buildFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!, fileName + "-Linux.tar.gz");
+
+        /// <summary>
+        /// Packs <paramref name="folder"/> into a .tar.gz, everything inside a folder called <paramref name="top"/>, with
+        /// the files named in <paramref name="programs"/> (paths inside the folder) marked as programs, as a Linux disk keeps
+        /// them. Made on Windows too, where files have no such mark, so it's set here rather than read from the disk.
+        /// </summary>
+        internal static void WriteLinuxArchive(string folder, string archive, string top, IReadOnlyCollection<string> programs)
+        {
+            const UnixFileMode readable = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+            const UnixFileMode runnable = readable | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            var marked = new HashSet<string>(programs.Select(p => p.Replace('\\', '/')), StringComparer.Ordinal);
+
+            string temporary = archive + ".part";
+            using (FileStream file = File.Create(temporary))
+            using (var gzip = new GZipStream(file, CompressionLevel.Optimal))
+            using (var tar = new TarWriter(gzip, TarEntryFormat.Pax))
+            {
+                void Add(string directory, string inside)
+                {
+                    tar.WriteEntry(new PaxTarEntry(TarEntryType.Directory, inside + "/") { Mode = runnable, ModificationTime = Directory.GetLastWriteTimeUtc(directory) });
+                    foreach (string path in Directory.GetFiles(directory).Order(StringComparer.Ordinal))
+                    {
+                        string name = Path.GetFileName(path);
+                        string relative = (inside + "/" + name)[(top.Length + 1)..];
+                        using FileStream data = File.OpenRead(path);
+                        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, inside + "/" + name)
+                        {
+                            Mode = marked.Contains(relative) ? runnable : readable,
+                            ModificationTime = File.GetLastWriteTimeUtc(path),
+                            DataStream = data
+                        });
+                    }
+
+                    foreach (string child in Directory.GetDirectories(directory).Order(StringComparer.Ordinal)) Add(child, inside + "/" + Path.GetFileName(child));
+                }
+
+                Add(folder, top);
+            }
+
+            File.Move(temporary, archive, overwrite: true);
+        }
+
         private static void Executable(string file)
         {
             if (OperatingSystem.IsWindows() || !File.Exists(file)) return;
