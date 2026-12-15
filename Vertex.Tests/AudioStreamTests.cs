@@ -29,5 +29,15 @@ namespace Vertex.Tests
             Assert.Equal(0, Microphone.Read(new short[480]));
             Assert.Equal(0, Microphone.Available);
         }
+
+        [Fact]
+        public void Without_an_audio_device_there_are_no_outputs_to_choose_and_none_can_be_chosen()
+        {
+            Assert.False(Sound.IsAvailable);
+            Assert.Empty(Sound.OutputDevices);
+            Assert.Equal("", Sound.OutputDevice);
+            Assert.False(Sound.UseOutputDevice("Speakers"));
+            Assert.False(Sound.UseOutputDevice(null));
+        }
     }
 }

@@ -153,6 +153,87 @@ namespace Vertex.Audio.OpenAL
             for (int i = 0; i < _voices.Length; i++) _voices[i] = _al.GenSource();
         }
 
+        // ---------------------------------------------------------------- Which output
+
+        // ALC_ENUMERATE_ALL_EXT's full device names (ALC_DEVICE_SPECIFIER's, without it), and ALC_SOFT_reopen_device's call,
+        // which moves an open device to another output with every voice, buffer and effect kept. Silk.NET's binding has
+        // neither, so they're looked up by name.
+        private const int _allDevicesSpecifier = 0x1013, _deviceSpecifier = 0x1005;
+        private delegate* unmanaged[Cdecl]<void*, int, byte*> _getString;
+        private delegate* unmanaged[Cdecl]<void*, byte*, int*, byte> _reopen;
+        private bool _looked;
+
+        private void LookUp()
+        {
+            if (_looked) return;
+            _looked = true;
+            _getString = (delegate* unmanaged[Cdecl]<void*, int, byte*>)_alc.Context.GetProcAddress("alcGetString");
+            if (_alc.IsExtensionPresent(_device, "ALC_SOFT_reopen_device"))
+            {
+                _reopen = (delegate* unmanaged[Cdecl]<void*, byte*, int*, byte>)_alc.Context.GetProcAddress("alcReopenDeviceSOFT");
+            }
+        }
+
+        private int NamesSpecifier => _alc.IsExtensionPresent(null, "ALC_ENUMERATE_ALL_EXT") ? _allDevicesSpecifier : _deviceSpecifier;
+
+        /// <summary>The outputs there are (speakers, headphones), by name, asked afresh each time.</summary>
+        public List<string> OutputNames()
+        {
+            LookUp();
+            var names = new List<string>();
+            if (_getString == null) return names;
+
+            // A list of names, each ending in a zero, with one more zero after the last.
+            byte* text = _getString(null, NamesSpecifier);
+            while (text != null && *text != 0)
+            {
+                string name = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)text) ?? "";
+                names.Add(name);
+                text += System.Text.Encoding.UTF8.GetByteCount(name) + 1;
+            }
+
+            return names;
+        }
+
+        /// <summary>The name of the output sound plays through now.</summary>
+        public string OutputName
+        {
+            get
+            {
+                LookUp();
+                byte* text = _getString != null ? _getString(_device, NamesSpecifier) : null;
+                return text == null ? "" : System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)text) ?? "";
+            }
+        }
+
+        /// <summary>Whether sound can be moved to another output while it plays (OpenAL Soft's ALC_SOFT_reopen_device).</summary>
+        public bool CanChangeOutput
+        {
+            get
+            {
+                LookUp();
+                return _reopen != null;
+            }
+        }
+
+        /// <summary>Moves all sound to the output called <paramref name="name"/> ("" for the system's own), still playing. False if it couldn't.</summary>
+        public bool ChangeOutput(string name)
+        {
+            LookUp();
+            if (_reopen == null) return false;
+            int* attributes = stackalloc int[] { OpenALEffects.MaxSendsAttribute, 4, 0 };
+            if (name.Length == 0) return _reopen(_device, null, attributes) != 0;
+            byte* text = (byte*)System.Runtime.InteropServices.Marshal.StringToCoTaskMemUTF8(name);
+            try
+            {
+                return _reopen(_device, text, attributes) != 0;
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.FreeCoTaskMem((IntPtr)text);
+            }
+        }
+
         /// <summary>Starts a clip on a free voice. Returns which voice, and which of the sounds it has played this is.</summary>
         public (int Voice, int Generation) Play(AudioClip clip, in SoundPlacement placement, float volume, float pitch, bool loop = false)
         {

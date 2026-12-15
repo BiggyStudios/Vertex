@@ -43,6 +43,28 @@ namespace Vertex.Audio
         public static bool IsAvailable => _device != null;
 
         /// <summary>
+        /// The outputs sound can play through (speakers, headphones, a headset), by the names the system gives them, asked
+        /// afresh each time (one may have been plugged in). Empty without an audio device.
+        /// </summary>
+        public static IReadOnlyList<string> OutputDevices => _device?.OutputNames() ?? [];
+
+        /// <summary>The output sound plays through now, by name ("" without an audio device).</summary>
+        public static string OutputDevice => _device?.OutputName ?? "";
+
+        /// <summary>
+        /// Moves all sound to the output called <paramref name="name"/> (as <see cref="OutputDevices"/> names it; null or ""
+        /// for the system's own), carrying on with whatever's playing. False if it couldn't: there's no such output, or no
+        /// audio device.
+        /// </summary>
+        public static bool UseOutputDevice(string? name)
+        {
+            if (_device == null || !_device.CanChangeOutput) return false;
+            bool moved = _device.ChangeOutput(name ?? "");
+            if (!moved) Log.Warning($"Couldn't play sound through \"{name}\".");
+            return moved;
+        }
+
+        /// <summary>
         /// Where sound is heard from: the first switched-on <see cref="AudioListener"/> in the scene, or the main camera
         /// if there's none. Null if there's neither.
         /// </summary>
