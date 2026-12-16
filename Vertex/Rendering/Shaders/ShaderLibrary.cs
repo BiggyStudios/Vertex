@@ -1842,9 +1842,153 @@ namespace Vertex.Rendering.Shaders
             }
             """;
 
+        // The shapes a particle can have besides the first few (see ParticleLook, whose numbers these are): how much of it
+        // is there at `c`, the particle running from -1 to 1 each way, up being +y.
+        public const string ParticleShapes = """
+            float particleFill(float away) { return clamp(0.5 - away * 10.0, 0.0, 1.0); }
+
+            // How far `p` is from the line between two points.
+            float particleLine(vec2 p, vec2 a, vec2 b)
+            {
+                vec2 along = b - a;
+                return length(p - a - along * clamp(dot(p - a, along) / dot(along, along), 0.0, 1.0));
+            }
+
+            float particleShape(int look, vec2 c)
+            {
+                const float pi = 3.14159265;
+                switch (look)
+                {
+                    case 5: // Shard
+                        return particleFill(max(max(dot(c, vec2(0.26, -0.966)) - 0.6, dot(c, vec2(0.827, 0.562)) - 0.42), dot(c, vec2(-0.963, 0.27)) - 0.34)) * (c.x > c.y * 0.2 ? 1.0 : 0.65);
+                    case 6: // Flame: round at the foot, licking up to a tip.
+                    {
+                        float x = c.x - 0.16 * sin(c.y * 3.6 + 0.6);
+                        float wide = c.y < -0.35 ? sqrt(max(0.3 - (c.y + 0.35) * (c.y + 0.35), 0.0)) : 0.55 * pow(max(1.0 - (c.y + 0.35) / 1.3, 0.0), 1.15);
+                        if (c.y < -0.9 || c.y > 0.95) return 0.0;
+                        return particleFill((abs(x) - wide) * 0.6) * mix(1.0, 0.55, clamp(abs(x) / max(wide, 0.01), 0.0, 1.0));
+                    }
+                    case 7: // Drop
+                    {
+                        float wide = c.y < -0.3 ? sqrt(max(0.25 - (c.y + 0.3) * (c.y + 0.3), 0.0)) : 0.5 * pow(max(1.0 - (c.y + 0.3) / 1.2, 0.0), 1.3);
+                        if (c.y < -0.82 || c.y > 0.9) return 0.0;
+                        return particleFill((abs(c.x) - wide) * 0.6) * (length(c - vec2(-0.18, -0.25)) < 0.13 ? 1.0 : 0.75);
+                    }
+                    case 8: // Petal
+                    {
+                        float t = (c.y + 0.9) / 1.8;
+                        if (t <= 0.0 || t >= 1.0) return 0.0;
+                        return particleFill((abs(c.x) - 0.56 * pow(sin(pi * pow(t, 1.5)), 0.7)) * 0.6) * (0.65 + 0.35 * t);
+                    }
+                    case 9: // Leaf
+                    {
+                        float t = (c.y + 0.92) / 1.84;
+                        if (t <= 0.0 || t >= 1.0) return 0.0;
+                        return particleFill((abs(c.x) - 0.46 * sin(pi * pow(t, 0.8))) * 0.6) * (abs(c.x) < 0.05 ? 0.45 : 1.0);
+                    }
+                    case 10: // Feather
+                    {
+                        float x = c.x - 0.22 * c.y * c.y + 0.08, t = (c.y + 0.6) / 1.52;
+                        float quill = c.y < 0.8 ? particleFill((abs(x) - 0.04) * 0.8) : 0.0;
+                        if (t <= 0.0 || t >= 1.0) return c.y < -0.95 ? 0.0 : quill;
+                        float barbs = fract(c.y * 4.0 - abs(x) * 3.0) < 0.16 ? 0.35 : 0.85;
+                        return max(particleFill((abs(x) - 0.34 * sin(pi * pow(t, 0.75))) * 0.6) * barbs, quill);
+                    }
+                    case 11: // Star
+                    {
+                        float part = pi * 2.0 / 5.0, angle = abs(mod(atan(c.x, c.y) + part * 0.5, part) - part * 0.5);
+                        vec2 p = length(c) * vec2(cos(angle), sin(angle)), tip = vec2(0.95, 0.0), notch = 0.42 * vec2(cos(part * 0.5), sin(part * 0.5));
+                        vec2 edge = normalize(notch - tip);
+                        return particleFill(dot(p - tip, vec2(edge.y, -edge.x)));
+                    }
+                    case 12: // Heart
+                    {
+                        vec2 p = vec2(c.x, c.y * 1.05 + 0.18 - 0.62 * sqrt(abs(c.x)));
+                        return particleFill((length(p) - 0.74) * 0.7);
+                    }
+                    case 13: // Moon
+                        return particleFill(max(length(c) - 0.88, 0.76 - length(c - vec2(0.42, 0.12))));
+                    case 14: // Snowflake
+                    {
+                        float part = pi / 3.0, angle = abs(mod(atan(c.y, c.x) + part * 0.5, part) - part * 0.5);
+                        vec2 p = length(c) * vec2(cos(angle), sin(angle));
+                        float away = particleLine(p, vec2(0.0), vec2(0.92, 0.0)) - 0.06;
+                        away = min(away, particleLine(p, vec2(0.48, 0.0), vec2(0.66, 0.3)) - 0.05);
+                        away = min(away, particleLine(p, vec2(0.2, 0.0), vec2(0.32, 0.2)) - 0.05);
+                        return particleFill(away);
+                    }
+                    case 15: // Bolt
+                    {
+                        float away = particleLine(c, vec2(0.25, 0.9), vec2(-0.25, 0.08)) - 0.13;
+                        away = min(away, particleLine(c, vec2(-0.25, 0.08), vec2(0.26, 0.06)) - 0.1);
+                        away = min(away, particleLine(c, vec2(0.26, 0.06), vec2(-0.2, -0.9)) - mix(0.02, 0.14, clamp((c.y + 0.9) / 0.96, 0.0, 1.0)));
+                        return particleFill(away);
+                    }
+                    case 16: // Bubble
+                    {
+                        float r = length(c);
+                        float shine = particleFill(length((c - vec2(-0.36, 0.4)) * vec2(1.0, 1.3)) - 0.15);
+                        return r > 0.95 ? 0.0 : max(max(particleFill(abs(r - 0.84) - 0.06), shine), 0.14 + 0.16 * r * r);
+                    }
+                    case 17: // Gear
+                    {
+                        float r = length(c), teeth = 0.7 + 0.22 * smoothstep(-0.15, 0.15, cos(atan(c.y, c.x) * 8.0));
+                        return particleFill(max(r - teeth, 0.3 - r));
+                    }
+                    case 18: // Note
+                    {
+                        float away = (length((c - vec2(-0.25, -0.62)) / vec2(0.36, 0.27)) - 1.0) * 0.3;
+                        away = min(away, particleLine(c, vec2(0.06, -0.58), vec2(0.06, 0.82)) - 0.06);
+                        away = min(away, particleLine(c, vec2(0.06, 0.8), vec2(0.52, 0.32)) - 0.11);
+                        return particleFill(away);
+                    }
+                    case 19: // Skull
+                    {
+                        float away = min(length(c - vec2(0.0, 0.2)) - 0.68, max(abs(c.x) - 0.38, abs(c.y + 0.58) - 0.3));
+                        away = max(away, 0.2 - length(vec2(abs(c.x) - 0.28, c.y - 0.12)));
+                        away = max(away, 0.09 - length(c - vec2(0.0, -0.18)));
+                        if (c.y < -0.5 && abs(fract(c.x * 3.6 + 0.5) - 0.5) < 0.1) away = max(away, 0.02);
+                        return particleFill(away);
+                    }
+                    case 20: // Bone
+                    {
+                        vec2 p = abs(c);
+                        return particleFill(min(max(p.x - 0.14, p.y - 0.7), length(p - vec2(0.17, 0.7)) - 0.21));
+                    }
+                    case 21: // Paper
+                    {
+                        float lines = abs(c.x) < 0.45 && abs(c.y) < 0.72 && fract(c.y * 2.6) < 0.28 ? 0.5 : 1.0;
+                        return particleFill(max(abs(c.x) - 0.62, abs(c.y) - 0.86)) * lines;
+                    }
+                    case 22: // Eye
+                    {
+                        float lens = particleFill((abs(c.y) - 0.52 * (1.0 - c.x * c.x)) * 0.7), r = length(c);
+                        return lens * (r < 0.17 ? 0.0 : r < 0.42 ? 1.0 : 0.6);
+                    }
+                    case 23: // Puff
+                    {
+                        float away = min(length(c - vec2(-0.4, -0.15)) - 0.42, length(c - vec2(0.42, -0.2)) - 0.38);
+                        away = min(away, min(length(c - vec2(0.05, 0.25)) - 0.5, length(c - vec2(0.05, -0.3)) - 0.42));
+                        return clamp(-away * 3.5, 0.0, 1.0);
+                    }
+                    case 24: // Rune
+                    {
+                        float away = particleLine(c, vec2(-0.3, -0.85), vec2(-0.3, 0.85));
+                        away = min(away, particleLine(c, vec2(-0.3, 0.8), vec2(0.42, 0.42)));
+                        away = min(away, particleLine(c, vec2(0.42, 0.42), vec2(-0.3, 0.02)));
+                        away = min(away, particleLine(c, vec2(-0.3, 0.02), vec2(0.46, -0.8)));
+                        return particleFill(away - 0.09);
+                    }
+                    default:
+                        return 0.0;
+                }
+            }
+
+            """;
+
         // A soft round dot (or another shape: see ParticleLook), blended with premultiplied alpha: an alpha of 0 adds
         // light, anything else covers what's behind. Glowing ones are brighter than white, so they bloom.
-        public const string ParticleFragment = Frame + """
+        public const string ParticleFragment = Frame + ParticleShapes + """
             VARYING(0) in vec2 vCorner;
             VARYING(1) in vec4 vColor;
             VARYING(2) in float vGlow;
@@ -1860,7 +2004,8 @@ namespace Vertex.Rendering.Shaders
 
             void main()
             {
-                // The shape drawn (see ParticleLook): a soft dot, a disc, a square, a ring, or a spark with four rays.
+                // The shape drawn (see ParticleLook): a soft dot, a disc, a square, a ring, a spark with four rays, or one of
+                // particleShape's.
                 float look = floor(vLook + 0.5);
                 vec2 c = vCorner;
                 float r2 = dot(c, c);
@@ -1873,6 +2018,7 @@ namespace Vertex.Rendering.Shaders
                 else if (look < 1.5) shape = clamp((1.0 - sqrt(r2)) * 12.0, 0.0, 1.0);
                 else if (look < 2.5) shape = clamp((1.0 - max(abs(c.x), abs(c.y))) * 12.0, 0.0, 1.0);
                 else if (look < 3.5) shape = clamp(1.0 - abs(sqrt(r2) - 0.75) * 6.0, 0.0, 1.0);
+                else if (look > 4.5) shape = particleShape(int(look), c);
                 else
                 {
                     float rays = max(1.0 - abs(c.x) * 8.0, 0.0) * (1.0 - abs(c.y)) + max(1.0 - abs(c.y) * 8.0, 0.0) * (1.0 - abs(c.x));

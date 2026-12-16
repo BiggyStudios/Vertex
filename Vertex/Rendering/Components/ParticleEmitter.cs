@@ -27,7 +27,62 @@ namespace Vertex.Rendering
         Ring,
 
         /// <summary>A bright point with four rays: twinkles, magic, glints.</summary>
-        Spark
+        Spark,
+
+        /// <summary>A sharp sliver: glass, ice, splinters.</summary>
+        Shard,
+
+        /// <summary>A tongue of flame, its tip up: fire, candles.</summary>
+        Flame,
+
+        /// <summary>A drop, its point up: rain, blood, sap.</summary>
+        Drop,
+
+        /// <summary>A flower's petal.</summary>
+        Petal,
+
+        /// <summary>A leaf with a rib down it.</summary>
+        Leaf,
+
+        /// <summary>A curved feather with barbs.</summary>
+        Feather,
+
+        /// <summary>A five-pointed star.</summary>
+        Star,
+
+        Heart,
+
+        /// <summary>A crescent moon.</summary>
+        Moon,
+
+        Snowflake,
+
+        /// <summary>A fork of lightning.</summary>
+        Bolt,
+
+        /// <summary>A thin ring with a highlight: soap, water, poison.</summary>
+        Bubble,
+
+        /// <summary>A cogwheel.</summary>
+        Gear,
+
+        /// <summary>A musical note.</summary>
+        Note,
+
+        Skull,
+
+        Bone,
+
+        /// <summary>A sheet with lines of writing: pages, notes, money.</summary>
+        Paper,
+
+        Eye,
+
+        /// <summary>A lumpy little cloud: puffs, spores, dust.</summary>
+        Puff,
+
+        /// <summary>A letter of an old alphabet: spells, curses.</summary>
+        Rune
     }
 
     /// <summary>Where a <see cref="ParticleSystem"/>'s particles start.</summary>

@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **More particle shapes:** a particle system's **Look** (and a VFX graph's Output Particles) can now be a shard, flame, drop, petal, leaf, feather, star, heart, moon, snowflake, lightning bolt, bubble, gear, musical note, skull, bone, sheet of paper, eye, puff or rune, as well as the dot, disc, square, ring and spark, with no pictures needed: pair one with a colour, `Glow`, `Spin` and `Gravity` for falling leaves, drifting feathers or a shower of cogs.
 - **Choosing the output:** `Sound.OutputDevices` lists the speakers and headphones there are, `Sound.OutputDevice` says which one sound plays through, and `Sound.UseOutputDevice(name)` moves all sound to another (null or "" for the system's own) while it carries on playing, so a game's settings can offer a choice of output as they do of microphone.
 - **Cameras can stay sharp under depth of field:** a camera's **Depth Of Field** switch (on unless changed) can be turned off so the scene's depth of field doesn't blur what that camera sees, such as a close-up of a character drawn into a menu while the game behind the menu is blurred.
 - **Linux builds ready to run:** File › Build Game for Linux also packs the build as `<Game>-Linux.tar.gz` beside its folder, with the program marked as one, so players unpack it and play, even when it was built on Windows (which can't keep that mark, so the folder's program had to be marked with `chmod +x` first).

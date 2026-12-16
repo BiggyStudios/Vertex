@@ -1,6 +1,7 @@
 using System.Numerics;
 
 using Vertex.Rendering;
+using Vertex.Rendering.Shaders;
 
 namespace Vertex.Tests
 {
@@ -119,6 +120,15 @@ namespace Vertex.Tests
             ParticleData drawn = Assert.Single(Drawn(particles));
             Assert.Equal(ParticleLook.Square, drawn.Look);
             Assert.Equal(MathF.PI, drawn.Rotation, 3);
+        }
+
+        [Fact]
+        public void Every_look_has_a_shape_in_the_shader()
+        {
+            foreach (ParticleLook look in Enum.GetValues<ParticleLook>().Where(l => l > ParticleLook.Spark))
+            {
+                Assert.Contains($"case {(int)look}: // {look}", ShaderLibrary.ParticleShapes);
+            }
         }
 
         [Fact]
