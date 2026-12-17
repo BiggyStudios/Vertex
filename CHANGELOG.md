@@ -24,6 +24,7 @@ Not released yet.
 
 ### Fixed
 
+- **Other players no longer judder or sink through the floor for the rest of a session** once their messages start coming more than half a second later than before (a slower line, or their window minimised in the editor): a `NetworkTransform` settles on the new delay. While updates are late, a copy with a Character Controller also stops at floors and walls instead of guessing on through them.
 - A Linux or Mac build of a game whose code is a program of its own, made on Windows, no longer has a Windows .exe of the game left in it beside the real program.
 - Component names with "2D" in them read "Box Collider 2D" in the inspector and Add Component list, not "Box Collider 2 D".
 - Things resting on scenery that's removed, or whose shape is rebuilt (tiles painted away, a mesh collider's mesh swapped), fall instead of hanging asleep in the air.

@@ -142,6 +142,51 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void When_the_line_gets_far_slower_a_copy_soon_moves_steadily_again_instead_of_guessing_for_good()
+        {
+            NetworkTransform copy = Copy(10);
+
+            // Back and forth, each way half a second, so a copy that guesses on overshoots at each turn. From 3 s on,
+            // every message takes 0.7 s longer.
+            const float speed = 6f;
+            static float At(double t) => speed * (float)Math.Abs(t % 1.0 - 0.5);
+            List<Vector3> shown = Play(copy, 10, 600, t => new Vector3(At(t), 0f, 0f), sent => sent * 0.05 > 3 ? 0.7 : 0);
+
+            Assert.All(shown.Skip(300), p => Assert.InRange(p.X, -0.1f, speed * 0.5f + 0.1f));
+            Assert.True(shown.Skip(300).Min(p => p.X) < 0.5f && shown.Skip(300).Max(p => p.X) > speed * 0.5f - 0.5f, "It should still go all the way both ways");
+            List<float> steps = shown.Skip(300).Zip(shown.Skip(301), (a, b) => MathF.Abs(b.X - a.X)).ToList();
+            Assert.True(steps.Max() < speed * (float)Frame * 1.3f, $"It jumped {steps.Max()} in a frame");
+        }
+
+        [Fact]
+        public void A_characters_copy_never_guesses_its_way_through_the_floor_or_a_wall()
+        {
+            var floor = new GameObject("Floor");
+            floor.Transform.Position = new Vector3(0f, -0.5f, 0f);
+            floor.AddComponent<Vertex.Physics.BoxCollider>().Size = new Vector3(60f, 1f, 60f);
+            var wall = new GameObject("Wall");
+            wall.Transform.Position = new Vector3(5f, 2f, 0f);
+            wall.AddComponent<Vertex.Physics.BoxCollider>().Size = new Vector3(1f, 4f, 10f);
+            NetworkTransform copy = Copy(11);
+            float radius = copy.GameObject.AddComponent<Vertex.Physics.CharacterController>().Radius;
+            copy.GameObject.RemoveComponent(copy);
+            copy = copy.GameObject.AddComponent<NetworkTransform>();
+
+            // Falling and running at the wall, landing and stopping at it at 1 s; nothing gets through from just before till 1.6 s.
+            Vector3 Path(double t)
+            {
+                float left = (float)Math.Max(1.0 - t, 0.0);
+                return new Vector3(4.5f - radius - 6f * left, 8f * left, 0f);
+            }
+
+            List<Vector3> shown = Play(copy, 11, 150, Path, _ => 0, t => t < 0.96 || t > 1.6);
+            Assert.True(shown.Min(p => p.Y) > -0.02f, $"It sank to {shown.Min(p => p.Y):0.00}");
+            Assert.True(shown.Max(p => p.X) < 4.5f - radius + 0.1f, $"It went on to {shown.Max(p => p.X):0.00}, into the wall");
+            Assert.Equal(0f, shown[^1].Y, 0.02f);
+            Assert.Equal(4.5f - radius, shown[^1].X, 0.02f);
+        }
+
+        [Fact]
         public void The_owner_sends_all_its_things_moves_together_a_few_times_a_second()
         {
             var mine = new List<NetworkTransform>();

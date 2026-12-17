@@ -1,12 +1,15 @@
 using System.Numerics;
 
+using Vertex.Physics;
+
 namespace Vertex.Networking
 {
     /// <summary>
     /// Shows an object's moves on everyone's machine: its owner sends where it is several times a second, stamped with
     /// its clock, and everyone else's copy plays those moves back a steady moment behind, gliding between them however
     /// unevenly they arrive. When updates are late, a copy carries on the way it was going for a little while, and if
-    /// that guess was wrong it works the difference off smoothly instead of jumping. Needs a <see cref="NetworkObject"/>
+    /// that guess was wrong it works the difference off smoothly instead of jumping. A guess never takes a character (one
+    /// with a <see cref="CharacterController"/>) through a floor or a wall. Needs a <see cref="NetworkObject"/>
     /// (one's added if it hasn't).
     /// <para>
     /// How far behind copies are is worked out for each player's line as it goes: about one update's gap, plus twice
@@ -38,6 +41,7 @@ namespace Vertex.Networking
         internal readonly record struct Pose(double Time, Vector3 Position, Quaternion Rotation);
 
         private NetworkObject? _networked;
+        private CharacterController? _character;
 
         // A copy's updates, oldest first (the owner's clock), or the owner's own past (its own clock).
         private readonly List<Pose> _poses = new();
@@ -56,6 +60,7 @@ namespace Vertex.Networking
         protected internal override void Start()
         {
             _networked = GameObject.GetComponent<NetworkObject>() ?? GameObject.AddComponent<NetworkObject>();
+            _character = GameObject.GetComponent<CharacterController>();
             NetworkScene.Register(this);
         }
 
@@ -113,7 +118,35 @@ namespace Vertex.Networking
             if (between <= 0 || Jumped(previous, last)) return (last.Position, last.Rotation);
             float on = (float)Math.Min(time - last.Time, MostGuess);
             Vector3 velocity = (last.Position - previous.Position) / (float)between;
-            return (last.Position + velocity * on, last.Rotation);
+            return (last.Position + Unblocked(last.Position, velocity * on), last.Rotation);
+        }
+
+        /// <summary>
+        /// How much of <paramref name="move"/> a character at <paramref name="from"/> could really make: along until it meets a
+        /// wall, then down until it meets the floor. The updates of someone landing say they're falling, and a late next one
+        /// had their copy fall on through the floor.
+        /// </summary>
+        private Vector3 Unblocked(Vector3 from, Vector3 move)
+        {
+            if (_character is not { Enabled: true } character || move == Vector3.Zero) return move;
+            const float gap = 0.05f;
+            PhysicsWorld physics = GameObject.Scene.Physics;
+            Vector3 foot = from + Vector3.UnitY * (character.Radius + gap);
+
+            // A ball as wide as it is: along above what it would step over, down from just above its feet.
+            var along = new Vector3(move.X, 0f, move.Z);
+            if (physics.SphereCast(foot + Vector3.UnitY * character.StepHeight, character.Radius, along, along.Length(), out RaycastHit wall, character))
+            {
+                along *= MathF.Max(wall.Distance - gap, 0f) / along.Length();
+            }
+
+            float up = move.Y;
+            if (up < 0f && physics.SphereCast(foot + along, character.Radius, -Vector3.UnitY, gap - up, out RaycastHit floor, character))
+            {
+                up = -MathF.Max(floor.Distance - gap, 0f);
+            }
+
+            return along + Vector3.UnitY * up;
         }
 
         private bool Jumped(Pose from, Pose to)

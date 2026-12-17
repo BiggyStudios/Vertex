@@ -21,6 +21,16 @@ namespace Vertex.Networking
 
         private bool _started;
 
+        /// <summary>Nothing but messages later than <see cref="TooLate"/> for this long (seconds) is how the line is now, not a hitch.</summary>
+        private const double SlowFor = 0.5;
+
+        /// <summary>Later than this (seconds) is left out, as a hitch on one side or the other.</summary>
+        private const double TooLate = 0.5;
+
+        // While every message comes too late: since when (our clock), how many, and what the quickest of them shows.
+        private double _lateSince, _lateOffset;
+        private int _lateCount;
+
         /// <summary>Their clock, now.</summary>
         public double Now => NetworkScene.Now + Offset;
 
@@ -68,6 +78,13 @@ namespace Vertex.Networking
             }
 
             double late = Offset - offset;
+            if (late >= TooLate)
+            {
+                WayLate(offset);
+                return;
+            }
+
+            _lateCount = 0;
             if (late < -0.25)
             {
                 // Far earlier than any before: their clock jumped. Start again from this one.
@@ -79,14 +96,32 @@ namespace Vertex.Networking
                 // Quicker than the quickest so far: move towards it fairly quickly.
                 Offset += -late * 0.2;
             }
-            else if (late < 0.5)
+            else
             {
                 // Late, as most are: the offset drifts down slowly (it may have been a lucky one), and the lateness counts.
                 Offset -= late * 0.01;
                 Jitter += (late - Jitter) * 0.05;
             }
+        }
 
-            // Later than half a second is a hitch on one side or the other, not how the line usually is: it's left out.
+        /// <summary>
+        /// A message came far later than usual. One, or a burst of them, is a hitch, and is left out. But when nothing else
+        /// comes for a while, the line has got that much slower (or their clock stopped for a bit): start again from these.
+        /// Left out for good, everything of theirs was shown too far ahead from then on, always guessing.
+        /// </summary>
+        private void WayLate(double offset)
+        {
+            if (_lateCount++ == 0)
+            {
+                _lateSince = NetworkScene.Now;
+                _lateOffset = offset;
+            }
+
+            _lateOffset = Math.Max(_lateOffset, offset);
+            if (_lateCount < 5 || NetworkScene.Now - _lateSince < SlowFor) return;
+
+            Offset = _lateOffset;
+            _lateCount = 0;
         }
 
         /// <summary>A reply to a ping sent at <paramref name="sentAt"/> (our clock) arrived.</summary>
