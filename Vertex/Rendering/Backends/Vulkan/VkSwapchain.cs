@@ -13,6 +13,7 @@ namespace Vertex.Rendering.Vulkan
     {
         private readonly VkContext _context;
         private SwapchainKHR _swapchain;
+        private readonly SwapchainRules _rules = new();
 
         public VkImageResource[] Images { get; private set; } = [];
 
@@ -37,6 +38,7 @@ namespace Vertex.Rendering.Vulkan
         /// <summary>Makes the images again at the window's new size. Waits for the GPU first, as they may still be in use.</summary>
         public void Recreate(int width, int height)
         {
+            if (width != RequestedWidth || height != RequestedHeight || PickPresentMode() != PresentMode) _rules.Changed();
             _context.Vk.DeviceWaitIdle(_context.Device);
             SwapchainKHR old = _swapchain;
             DestroyImages();
@@ -78,7 +80,8 @@ namespace Vertex.Rendering.Vulkan
             };
 
             Result result = _context.KhrSwapchain.QueuePresent(_context.Queue, &info);
-            if (result is Result.ErrorOutOfDateKhr or Result.SuboptimalKhr) return false;
+            if (result == Result.ErrorOutOfDateKhr) return false;
+            if (result == Result.SuboptimalKhr) return !_rules.RemakeWhenSuboptimal();
             VkContext.Check(result, "show the frame");
             return true;
         }
@@ -136,13 +139,10 @@ namespace Vertex.Rendering.Vulkan
                     Math.Clamp((uint)width, capabilities.MinImageExtent.Width, capabilities.MaxImageExtent.Width),
                     Math.Clamp((uint)height, capabilities.MinImageExtent.Height, capabilities.MaxImageExtent.Height));
 
-            // As few as the driver allows (two where it can): one on screen and one being drawn. Every extra image is
-            // another finished frame that can queue up in front of the screen, a whole refresh of input lag each.
             // Without vsync, Immediate shows each frame at once; where there is only Mailbox, it replaces the waiting image with
-            // each newer one, and needs a third image to draw into while one's shown and one waits.
+            // each newer one.
             PresentModeKHR presentMode = PickPresentMode();
-            uint imageCount = Math.Max(capabilities.MinImageCount, presentMode == PresentModeKHR.MailboxKhr ? 3u : 2u);
-            if (capabilities.MaxImageCount > 0) imageCount = Math.Min(imageCount, capabilities.MaxImageCount);
+            uint imageCount = SwapchainRules.ImageCount(presentMode, capabilities.MinImageCount, capabilities.MaxImageCount);
 
             CompositeAlphaFlagsKHR alpha = (capabilities.SupportedCompositeAlpha & CompositeAlphaFlagsKHR.OpaqueBitKhr) != 0
                 ? CompositeAlphaFlagsKHR.OpaqueBitKhr
