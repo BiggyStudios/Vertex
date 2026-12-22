@@ -205,6 +205,17 @@ namespace Vertex.UI
         [Range(0f, 64f)]
         public float ShadowBlur { get; set; } = 12f;
 
+        [Header("Raised edge")]
+        [Tooltip("A lit band along its top and a shaded one along its bottom, this many UI units deep, inside any outline: it looks raised, like a block lit from above (square corners suit it). 0 for none")]
+        [Range(0f, 16f)]
+        public float Bevel { get; set; }
+
+        [Tooltip("The band along its top")]
+        public Color BevelLight { get; set; } = new(1f, 1f, 1f, 0.12f);
+
+        [Tooltip("The band along its bottom")]
+        public Color BevelShade { get; set; } = new(0f, 0f, 0f, 0.3f);
+
         protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
             if (ShadowColor.A > 0f) Canvas.DrawShadow(position + ShadowOffset, size, ShadowColor, CornerRadius, ShadowBlur);
@@ -226,7 +237,20 @@ namespace Vertex.UI
                     break;
             }
 
+            if (Bevel > 0f) DrawBevel(position, size);
             if (OutlineColor.A > 0f && OutlineWidth > 0f) Canvas.DrawRectOutline(position, size, OutlineColor, OutlineWidth, CornerRadius);
+        }
+
+        // The two bands, inside the outline so it doesn't cover them; no deeper than half of what's inside.
+        private void DrawBevel(Vector2 position, Vector2 size)
+        {
+            float inset = OutlineColor.A > 0f ? OutlineWidth : 0f;
+            var inside = new Vector2(size.X - inset * 2f, size.Y - inset * 2f);
+            float deep = MathF.Min(Bevel, inside.Y * 0.5f);
+            if (inside.X <= 0f || deep <= 0f) return;
+            var at = position + new Vector2(inset);
+            if (BevelLight.A > 0f) Canvas.DrawRect(at, new Vector2(inside.X, deep), BevelLight);
+            if (BevelShade.A > 0f) Canvas.DrawRect(at + new Vector2(0f, inside.Y - deep), new Vector2(inside.X, deep), BevelShade);
         }
     }
 

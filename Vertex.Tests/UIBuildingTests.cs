@@ -482,6 +482,79 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_raised_panel_has_a_lit_band_along_its_top_and_a_shaded_one_along_its_bottom_inside_its_outline()
+        {
+            var light = new Color(1f, 1f, 1f, 0.5f);
+            var shade = new Color(0f, 0f, 0f, 0.6f);
+            UIPanel panel = Piece("Slab", new Vector2(100f, 40f)).AddComponent<UIPanel>();
+            panel.CornerRadius = 0f;
+            panel.Color = new Color(0.2f, 0.2f, 0.25f, 1f);
+            panel.OutlineColor = Color.Black;
+            panel.OutlineWidth = 2f;
+            panel.Bevel = 3f;
+            panel.BevelLight = light;
+            panel.BevelShade = shade;
+
+            List<(Vector2 From, Vector2 To)> Drawn(Color color)
+            {
+                Canvas.BeginFrame(1280, 720);
+                panel.Draw(new Vector2(10f, 20f), new Vector2(100f, 40f), hovered: false, pressed: false);
+                Canvas.EndFrame();
+                var premultiplied = new Vector4(color.R * color.A, color.G * color.A, color.B * color.A, color.A);
+                return Canvas.ReadyQuads.Where(quad => Vector4.Distance(quad.TopLeft.Color, premultiplied) < 0.001f)
+                    .Select(quad => (quad.TopLeft.Position / Canvas.Scale, quad.BottomRight.Position / Canvas.Scale)).ToList();
+            }
+
+            // Inside the 2 wide outline: from 12 to 108 across, 3 deep at the top (22 to 25) and the bottom (55 to 58).
+            var top = Assert.Single(Drawn(light));
+            Assert.Equal(new Vector2(12f, 22f), top.From);
+            Assert.Equal(new Vector2(108f, 25f), top.To);
+            var bottom = Assert.Single(Drawn(shade));
+            Assert.Equal(new Vector2(12f, 55f), bottom.From);
+            Assert.Equal(new Vector2(108f, 58f), bottom.To);
+
+            panel.Bevel = 0f;
+            Assert.Empty(Drawn(light));
+            Assert.Empty(Drawn(shade));
+        }
+
+        [Fact]
+        public void A_switch_and_a_slider_can_be_outlined_round_their_track_and_knob()
+        {
+            var ink = new Color(0.02f, 0.03f, 0.04f, 1f);
+            int Outlines(Action draw)
+            {
+                Canvas.BeginFrame(1280, 720);
+                draw();
+                Canvas.EndFrame();
+                return Canvas.ReadyQuads.Count(quad => quad.ShapeStyle.Y > 0f && Vector4.Distance(quad.TopLeft.Color, new Vector4(ink.R, ink.G, ink.B, 1f)) < 0.001f);
+            }
+
+            UISlider slider = Piece("Volume", new Vector2(200f, 22f)).AddComponent<UISlider>();
+            slider.Square = true;
+            slider.Value = 0.5f;
+            UIToggle toggle = Piece("Switch", new Vector2(200f, 22f)).AddComponent<UIToggle>();
+            toggle.Square = true;
+            toggle.Look = ToggleLook.Switch;
+            toggle.Label = "";
+            void DrawSlider() => slider.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false);
+            void DrawToggle() => toggle.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false);
+
+            // None till asked for, as before.
+            Assert.Equal(0, Outlines(DrawSlider));
+            Assert.Equal(0, Outlines(DrawToggle));
+
+            slider.OutlineColor = ink;
+            toggle.OutlineColor = ink;
+            Assert.Equal(2, Outlines(DrawSlider));
+            Assert.Equal(2, Outlines(DrawToggle));
+
+            // A round knob gets a ring.
+            slider.Square = false;
+            Assert.Equal(2, Outlines(DrawSlider));
+        }
+
+        [Fact]
         public void Text_measures_itself_and_cuts_a_long_line_short()
         {
             var text = new UIText { Text = "One line", FontSize = 20f, Wrap = false };
