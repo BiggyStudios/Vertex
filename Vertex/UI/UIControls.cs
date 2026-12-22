@@ -62,6 +62,9 @@ namespace Vertex.UI
         [ShowWhen(nameof(Look), ToggleLook.Switch)]
         public Color KnobColor { get; set; } = Color.White;
 
+        [Tooltip("Square corners on the box, or on the switch and its knob, rather than round")]
+        public bool Square { get; set; }
+
         [Tooltip("How quickly it eases on and off")]
         [Range(1f, 60f)]
         public float Speed { get; set; } = 20f;
@@ -96,13 +99,13 @@ namespace Vertex.UI
             var at = new Vector2(position.X, position.Y + (size.Y - box) * 0.5f);
             Color boxColor = Interactable ? BoxColor : UIButton.Faded(BoxColor);
             if (hovered && Interactable) boxColor = Color.Lerp(boxColor, Color.White, 0.08f);
-            Canvas.DrawRect(at, new Vector2(box), boxColor, box * 0.2f);
+            Canvas.DrawRect(at, new Vector2(box), boxColor, Square ? 0f : box * 0.2f);
 
             if (_shown > 0.01f)
             {
                 // Ticked, the box fills with its colour and a white tick is drawn on, stroke by stroke.
                 Color fill = Interactable ? CheckColor : UIButton.Faded(CheckColor);
-                Canvas.DrawRect(at, new Vector2(box), fill with { A = fill.A * _shown }, box * 0.2f);
+                Canvas.DrawRect(at, new Vector2(box), fill with { A = fill.A * _shown }, Square ? 0f : box * 0.2f);
 
                 Vector2 a = at + new Vector2(box * 0.24f, box * 0.52f), b = at + new Vector2(box * 0.42f, box * 0.7f), c = at + new Vector2(box * 0.76f, box * 0.32f);
                 float first = Math.Clamp(_shown / 0.4f, 0f, 1f), second = Math.Clamp((_shown - 0.4f) / 0.6f, 0f, 1f);
@@ -124,9 +127,11 @@ namespace Vertex.UI
             Vector2 pill = Vector2.Min(SwitchSize, size);
             var at = new Vector2(position.X + size.X - pill.X, position.Y + (size.Y - pill.Y) * 0.5f);
             Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
-            Canvas.DrawRect(at, pill, Shown(Color.Lerp(OffColor, CheckColor, _shown)), pill.Y * 0.5f);
+            Canvas.DrawRect(at, pill, Shown(Color.Lerp(OffColor, CheckColor, _shown)), Square ? 0f : pill.Y * 0.5f);
             float knob = MathF.Max(pill.Y * 0.5f - 3f, 1f);
-            Canvas.DrawCircle(at + new Vector2(pill.Y * 0.5f + (pill.X - pill.Y) * _shown, pill.Y * 0.5f), knob, Shown(KnobColor));
+            var knobAt = at + new Vector2(pill.Y * 0.5f + (pill.X - pill.Y) * _shown, pill.Y * 0.5f);
+            if (Square) Canvas.DrawRect(knobAt - new Vector2(knob), new Vector2(knob * 2f), Shown(KnobColor));
+            else Canvas.DrawCircle(knobAt, knob, Shown(KnobColor));
 
             if (Label.Length == 0) return;
             UIText.DrawText(Font ?? UI.Font.Default, Label, FontSize, Shown(LabelColor), TextAlign.Left, TextVerticalAlign.Middle, wrap: false, shadow: false,
@@ -192,6 +197,9 @@ namespace Vertex.UI
         [Tooltip("How far the knob's shadow sits under it, in UI units")]
         public Vector2 KnobShadowOffset { get; set; } = new(0f, 1.5f);
 
+        [Tooltip("A square knob on a square-ended track, rather than round ones")]
+        public bool Square { get; set; }
+
         [Tooltip("How quickly the knob's hover eases in and out")]
         [Range(1f, 60f)]
         public float HoverSpeed { get; set; } = 16f;
@@ -243,7 +251,7 @@ namespace Vertex.UI
             return (position.X + knob * 0.5f, MathF.Max(size.X - knob, 0f));
         }
 
-        private bool Styled => FullWidthTrack || TrackHeight > 0f || KnobRadius > 0f || KnobHoverGrow != 0f || KnobShadowColor.A > 0f || KnobHoverColor.A > 0f;
+        private bool Styled => Square || FullWidthTrack || TrackHeight > 0f || KnobRadius > 0f || KnobHoverGrow != 0f || KnobShadowColor.A > 0f || KnobHoverColor.A > 0f;
 
         protected internal override void Draw(Vector2 position, Vector2 size, bool hovered, bool pressed)
         {
@@ -280,13 +288,21 @@ namespace Vertex.UI
             float knobX = start + travel * Fraction;
 
             Color Shown(Color color) => Interactable ? color : UIButton.Faded(color);
-            Canvas.DrawRect(new Vector2(start, y), new Vector2(travel, trackHeight), Shown(TrackColor), trackHeight * 0.5f);
-            Canvas.DrawRect(new Vector2(start, y), new Vector2(knobX - start, trackHeight), Shown(FillColor), trackHeight * 0.5f);
+            float ends = Square ? 0f : trackHeight * 0.5f;
+            Canvas.DrawRect(new Vector2(start, y), new Vector2(travel, trackHeight), Shown(TrackColor), ends);
+            Canvas.DrawRect(new Vector2(start, y), new Vector2(knobX - start, trackHeight), Shown(FillColor), ends);
 
             var middle = new Vector2(knobX, y + trackHeight * 0.5f);
             float radius = knob + KnobHoverGrow * _hover;
-            if (KnobShadowColor.A > 0f) Canvas.DrawCircle(middle + KnobShadowOffset, radius + 1f, Shown(KnobShadowColor));
             Color color = KnobHoverColor.A > 0f ? Color.Lerp(KnobColor, KnobHoverColor, _hover) : KnobColor;
+            if (Square)
+            {
+                if (KnobShadowColor.A > 0f) Canvas.DrawRect(middle + KnobShadowOffset - new Vector2(radius + 1f), new Vector2((radius + 1f) * 2f), Shown(KnobShadowColor));
+                Canvas.DrawRect(middle - new Vector2(radius), new Vector2(radius * 2f), Shown(color));
+                return;
+            }
+
+            if (KnobShadowColor.A > 0f) Canvas.DrawCircle(middle + KnobShadowOffset, radius + 1f, Shown(KnobShadowColor));
             Canvas.DrawCircle(middle, radius, Shown(color));
         }
     }

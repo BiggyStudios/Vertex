@@ -445,6 +445,43 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void A_square_slider_switch_and_box_are_drawn_with_no_round_corners()
+        {
+            float RoundestDrawn(Action draw)
+            {
+                Canvas.BeginFrame(1280, 720);
+                draw();
+                Canvas.EndFrame();
+                Assert.NotEmpty(Canvas.ReadyQuads);
+                // (Lines, such as the tick, and circles keep other numbers in ShapeStyle: rectangles are those with 0 in W.)
+                return Canvas.ReadyQuads.Where(quad => quad.ShapeStyle.W == 0f).Max(quad => quad.ShapeStyle.X);
+            }
+
+            UISlider slider = Piece("Volume", new Vector2(200f, 22f)).AddComponent<UISlider>();
+            slider.Square = true;
+            slider.Value = 0.5f;
+            slider.KnobShadowColor = new Color(0f, 0f, 0f, 0.4f);
+            UIToggle toggle = Piece("Switch", new Vector2(200f, 22f)).AddComponent<UIToggle>();
+            toggle.Square = true;
+            toggle.Look = ToggleLook.Switch;
+            toggle.Label = "";
+            toggle.IsOn = true;
+            UIToggle box = Piece("Box", new Vector2(200f, 22f)).AddComponent<UIToggle>();
+            box.Square = true;
+            box.Label = "";
+            box.IsOn = true;
+            Assert.Equal(0f, RoundestDrawn(() => slider.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false)));
+            Assert.Equal(0f, RoundestDrawn(() => toggle.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false)));
+            Assert.Equal(0f, RoundestDrawn(() => box.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false)));
+
+            // Not square, as they always were: a round knob and a pill.
+            slider.Square = false;
+            toggle.Square = false;
+            Assert.True(RoundestDrawn(() => slider.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false)) > 0f);
+            Assert.True(RoundestDrawn(() => toggle.Draw(Vector2.Zero, new Vector2(200f, 22f), hovered: false, pressed: false)) > 0f);
+        }
+
+        [Fact]
         public void Text_measures_itself_and_cuts_a_long_line_short()
         {
             var text = new UIText { Text = "One line", FontSize = 20f, Wrap = false };
