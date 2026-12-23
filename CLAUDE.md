@@ -15,7 +15,7 @@ A C# game engine (.NET 10) with its own visual editor, plus a sample game (a sho
 | `ThirdParty/` | `NuGet/` holds every NuGet package `Vertex.slnx` uses (49, about 130 MB), a package source through the root `nuget.config` beside nuget.org, so the repository builds offline. After adding or updating a `PackageReference`, run `ThirdParty/Update.ps1` and commit its changes; `test.yml` restores from that folder alone and fails if one is missing. `.gitignore` ignores `*.nupkg` except there. |
 | `VertexSampleGame/` | **A separate git repository** cloned inside this one and ignored by it. Commit it on its own. |
 | `AnarchyTest/` | The user's horror game (BiggyStudios/AnarchyTest, branch `main`): **another separate repo** cloned inside and ignored. Its scenes are edited in the editor (the first, `Ward.scene`, came from a one-off builder outside the repo). The story is in its local, git-excluded `STORY.md` only, and the in-game documents in its git-excluded `AnarchyTest/Assets/Text/` (a missing one reads as corrupted): never commit them or put plot details in its README, comments or commit messages. |
-| `Deadnight/` | The user's game: **another separate private repo** (branch `main`) cloned inside and ignored. Everything about it is in its own `CLAUDE.md` (local, git-ignored): read that when working there. |
+| `Deadnight/` | The user's game: **another separate private repo** (branch `dungeons`) cloned inside and ignored. Everything about it is in its own `CLAUDE.md`: read that when working there. |
 
 ## Roadmap
 
