@@ -10,6 +10,7 @@ Not released yet.
 
 ### Added
 
+- **Hearing the mouse on UI:** `UISystem.HoverStarted` is raised once each time the mouse comes onto a button, switch, slider or anything else that takes it, and `UISystem.Pressed` each time one is pressed, so a game can play one hover tick and one click sound for its whole UI.
 - **Raised panels and inked controls:** a UI Panel has a **Bevel**: a lit band along its top and a shaded one along its bottom, inside its outline, so it looks like a block lit from above (**Bevel Light** and **Bevel Shade** set their colours). UI Toggles and UI Sliders take an **Outline Color** and **Outline Width**, drawn round the box or switch and its knob, or the slider's track and knob.
 - **Square switches and sliders:** UI Toggles and UI Sliders have a **Square** setting that draws the box, the switch and its knob, or the slider's track and knob with square corners, to go with square panels and buttons.
 - **More particle shapes:** a particle system's **Look** (and a VFX graph's Output Particles) can now be a shard, flame, drop, petal, leaf, feather, star, heart, moon, snowflake, lightning bolt, bubble, gear, musical note, skull, bone, sheet of paper, eye, puff or rune, as well as the dot, disc, square, ring and spark, with no pictures needed: pair one with a colour, `Glow`, `Spin` and `Gravity` for falling leaves, drifting feathers or a shower of cogs.

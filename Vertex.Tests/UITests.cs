@@ -56,6 +56,38 @@ namespace Vertex.Tests
         }
 
         [Fact]
+        public void The_game_hears_once_when_the_mouse_comes_onto_a_button_and_each_time_one_is_pressed()
+        {
+            GameObject left = Piece("Left", new Vector2(100f, 40f)), right = Piece("Right", new Vector2(100f, 40f));
+            RectOf(left).Position = new Vector2(-100f, 0f);
+            RectOf(right).Position = new Vector2(100f, 0f);
+            UIClickable leftButton = left.AddComponent<UIClickable>(), rightButton = right.AddComponent<UIClickable>();
+            var came = new List<UIGraphic>();
+            var pressed = new List<UIGraphic>();
+            UISystem.HoverStarted += graphic => came.Add(graphic);
+            UISystem.Pressed += graphic => pressed.Add(graphic);
+
+            GameLoop loop = Start();
+            InputSystem.MoveMouse(new Vector2(540f, 360f));
+            RunFrames(loop, 3);
+            Assert.Equal([leftButton], came);
+
+            // Off it onto nothing and back counts again; staying doesn't.
+            InputSystem.MoveMouse(new Vector2(640f, 600f));
+            RunFrames(loop, 1);
+            Click(loop, new Vector2(540f, 360f));
+            Click(loop, new Vector2(740f, 360f));
+            Assert.Equal([leftButton, leftButton, rightButton], came);
+            Assert.Equal([leftButton, rightButton], pressed);
+
+            // A press on nothing isn't heard.
+            Click(loop, new Vector2(640f, 600f));
+            Assert.Equal(2, pressed.Count);
+        }
+
+        private static UIRect RectOf(GameObject piece) => piece.GetComponent<UIRect>()!;
+
+        [Fact]
         public void A_toggle_switches_when_clicked_and_tells_code_and_visual_scripts()
         {
             GameObject piece = Piece("Sound On", new Vector2(200f, 32f));

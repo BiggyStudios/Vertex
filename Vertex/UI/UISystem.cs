@@ -75,6 +75,20 @@ namespace Vertex.UI
         /// <summary>Whether a text box is being typed in, so the game can leave the keys alone (not jump on Space, say).</summary>
         public static bool Typing => FocusedInput != null;
 
+        /// <summary>
+        /// Raised when the mouse comes onto a piece of UI that takes it (a button, a switch, a slider), once each time it
+        /// comes: for a game to play a soft tick as the pointer moves along its menu. Not raised again while it stays.
+        /// </summary>
+        public static event Action<UIGraphic>? HoverStarted;
+
+        /// <summary>
+        /// Raised when the left button (or a click key) goes down on a piece of UI that takes the mouse, before the piece
+        /// hears it: for a game to play one click sound for every button, switch and slider it has.
+        /// </summary>
+        public static event Action<UIGraphic>? Pressed;
+
+        private static UIGraphic? _lastHovered;
+
         /// <summary>What was laid out last frame, in the order drawn (so the last is on top): for an editor picking pieces out.</summary>
         internal static IReadOnlyList<Element> Elements => _elements;
 
@@ -161,11 +175,18 @@ namespace Vertex.UI
             }
 
             MouseOverUI = hovered != null;
+            if (hovered != _lastHovered)
+            {
+                _lastHovered = hovered;
+                if (hovered != null) Tell(HoverStarted, "HoverStarted", hovered);
+            }
+
             if (canPoint && ClickDown())
             {
                 // Pressing anywhere but the text box being typed in lets it go.
                 if (hovered != _focused) _focused = null;
                 _pressed = hovered;
+                if (hovered != null) Tell(Pressed, "Pressed", hovered);
                 if (hovered is { } target) Guarded(target, "Press", () => target.Press(hoveredElement.ToLocal(mouse), hoveredElement.Rect.ScreenPosition, hoveredElement.Rect.ScreenSize));
             }
 
@@ -234,6 +255,11 @@ namespace Vertex.UI
             {
                 Failed(graphic, what, exception);
             }
+        }
+
+        private static void Tell(Action<UIGraphic>? heard, string what, UIGraphic graphic)
+        {
+            if (heard != null) Guarded(graphic, what, () => heard(graphic));
         }
 
         private static void Failed(UIGraphic graphic, string what, Exception exception)
@@ -500,6 +526,9 @@ namespace Vertex.UI
             _elements.Clear();
             _pressed = null;
             _focused = null;
+            _lastHovered = null;
+            HoverStarted = null;
+            Pressed = null;
             MouseOverUI = false;
             ClickKeys.Clear();
             RightClickKeys.Clear();
